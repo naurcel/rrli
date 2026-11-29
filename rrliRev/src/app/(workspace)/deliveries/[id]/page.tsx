@@ -910,21 +910,28 @@ function DeliveryDetailsPageContent({
 
               <span className="simple-hero-badge-sep">·</span>
 
-              <span
-                className={`simple-hero-badge ${delivery.podStatus === "Verified" ? "positive" : "neutral"}`}
-              >
-                {delivery.podStatus === "Verified" ? (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                ) : (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                  </svg>
-                )}
-                <span>{delivery.podStatus === "Verified" ? "POD Attached" : "Pending POD"}</span>
-              </span>
+              {(() => {
+                const allPodsAttached =
+                  delivery.podStatus === "Verified" ||
+                  (delivery.dropoffs.length > 0 && delivery.dropoffs.every((stop) => stop.podSubmitted));
+                return (
+                  <span
+                    className={`simple-hero-badge ${allPodsAttached ? "positive" : "neutral"}`}
+                  >
+                    {allPodsAttached ? (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    ) : (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                      </svg>
+                    )}
+                    <span>{allPodsAttached ? "POD Attached" : "Pending POD"}</span>
+                  </span>
+                );
+              })()}
 
               <span className="simple-hero-badge-sep">·</span>
 

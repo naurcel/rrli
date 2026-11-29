@@ -447,13 +447,9 @@ export function DashboardFinancialChart({
 
         <div className="chart-toolbar-actions">
           <div
-            className="chart-comparison-key"
+            className={`chart-comparison-key${metric === "comparison" ? " is-visible" : " is-hidden"}`}
             aria-label="Chart series legend"
             aria-hidden={metric !== "comparison"}
-            style={{
-              visibility: metric === "comparison" ? "visible" : "hidden",
-              pointerEvents: metric === "comparison" ? "auto" : "none",
-            }}
           >
             <span className="chart-key-item">
               <i className="legend-dot-revenue" /> Revenue
@@ -637,7 +633,8 @@ export function DashboardFinancialChart({
 
           {/* Data Layer: Lines or Bars if hasData, otherwise clean minimal overlay */}
           {hasData ? (
-            viewMode === "line" ? (
+            <g key={`${metric}-${viewMode}`} className="chart-series-stage">
+            {viewMode === "line" ? (
               <>
                 {metric !== "comparison" ? (
                   <>
@@ -852,7 +849,8 @@ export function DashboardFinancialChart({
                   );
                 })}
               </g>
-            )
+            )}
+            </g>
           ) : (
             <g className="chart-empty-state-group" pointerEvents="none">
               <text

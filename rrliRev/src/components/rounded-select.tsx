@@ -47,6 +47,7 @@ export function RoundedSelect({
     maxWidth: number;
   } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
@@ -85,7 +86,7 @@ export function RoundedSelect({
       return;
     }
     if (searchable) {
-      window.setTimeout(() => searchRef.current?.focus(), 0);
+      window.setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 0);
     }
   }, [open, searchable]);
 
@@ -132,8 +133,9 @@ export function RoundedSelect({
     const MARGIN = 8;
 
     const updatePosition = () => {
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const anchor = triggerRef.current ?? containerRef.current;
+      const rect = anchor?.getBoundingClientRect();
+      if (!rect || (rect.width === 0 && rect.height === 0)) return;
 
       // Close dropdown if the trigger is completely scrolled off screen
       if (rect.bottom < 0 || rect.top > window.innerHeight) {
@@ -185,6 +187,7 @@ export function RoundedSelect({
       className={`rounded-select${open ? " is-open" : ""}${opensAbove ? " opens-above" : ""}${alignRight ? " align-right" : ""}${className ? ` ${className}` : ""}`}
     >
       <button
+        ref={triggerRef}
         type="button"
         className="rounded-select-trigger"
         aria-label={ariaLabel}
@@ -201,38 +204,26 @@ export function RoundedSelect({
 
       {open && typeof document !== "undefined" && createPortal(
         <div
-          className={`rounded-select-portal-wrapper ${className}`}
+          ref={menuRef}
+          id={listboxId}
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`rounded-select-menu is-portaled${className ? ` ${className}` : ""}${opensAbove ? " opens-above" : ""}${alignRight ? " align-right" : ""}`}
           style={{
             position: "fixed",
-            top: 0,
-            left: 0,
-            width: 0,
-            height: 0,
+            top: menuPos?.top ?? -9999,
+            left: menuPos?.left ?? -9999,
+            minWidth: menuPos?.minWidth,
+            maxWidth: menuPos?.maxWidth,
+            right: "auto",
+            bottom: "auto",
+            margin: 0,
             zIndex: 99999,
-            pointerEvents: "none",
+            visibility: menuPos ? "visible" : "hidden",
+            pointerEvents: "auto",
+            transformOrigin: `${opensAbove ? "bottom" : "top"} ${alignRight ? "right" : "left"}`,
           }}
         >
-          <div
-            ref={menuRef}
-            id={listboxId}
-            role="listbox"
-            aria-label={ariaLabel}
-            className={`rounded-select-menu is-portaled${opensAbove ? " opens-above" : ""}${alignRight ? " align-right" : ""}`}
-            style={{
-              position: "fixed",
-              top: menuPos?.top ?? -9999,
-              left: menuPos?.left ?? -9999,
-              minWidth: menuPos?.minWidth,
-              maxWidth: menuPos?.maxWidth,
-              right: "auto",
-              bottom: "auto",
-              margin: 0,
-              zIndex: 99999,
-              visibility: menuPos ? "visible" : "hidden",
-              pointerEvents: "auto",
-              transformOrigin: `${opensAbove ? "bottom" : "top"} ${alignRight ? "right" : "left"}`,
-            }}
-          >
             {searchable ? (
               <div className="rounded-select-search-wrap">
                 <input
@@ -317,7 +308,6 @@ export function RoundedSelect({
                 ) : null}
               </>
             )}
-          </div>
         </div>,
         document.body,
       )}

@@ -1433,6 +1433,7 @@ body:has(> .record-detail-layer) .app-shell {
   z-index: 99999 !important;
   bottom: auto !important;
   right: auto !important;
+  width: max-content !important;
   margin: 0 !important;
 }
 
@@ -2514,8 +2515,7 @@ html[data-theme="dark"] .waybill-code,
 html[data-theme="dark"] .truck-code,
 html[data-theme="dark"] .client-name-label,
 html[data-theme="dark"] .stat-card strong,
-html[data-theme="dark"] .records-heading h2,
-html[data-theme="dark"] .page-intro h1 {
+html[data-theme="dark"] .records-heading h2 {
   color: #f8fafc !important;
 }
 
@@ -2566,7 +2566,19 @@ html[data-theme="dark"] .secondary-button:hover:not(:disabled) {
   container-name: breakdown-card;
 }
 
-@container breakdown-card (max-width: 650px) {
+@container breakdown-card (max-width: 600px) {
+  .breakdown-chart-wrapper.is-large {
+    grid-template-columns: 190px minmax(0, 1fr) !important;
+    gap: 14px !important;
+  }
+
+  .breakdown-donut-container.is-large {
+    width: 190px !important;
+    height: 190px !important;
+  }
+}
+
+@container breakdown-card (max-width: 440px) {
   .breakdown-chart-wrapper,
   .breakdown-chart-wrapper.is-large {
     grid-template-columns: 1fr !important;
@@ -2744,6 +2756,119 @@ html[data-theme="dark"] .breakdown-donut-svg {
   .image-viewer-body.has-notes .image-viewer-notes-section {
     border-left: none;
     border-top: 1px solid var(--line);
+  }
+}
+
+/* ==========================================================================
+   CHARTS & GRAPHS: IN & OUT TRANSITIONS
+   Smooth entrance, metric/view switching, and hover transitions across
+   DashboardFinancialChart and ExpenseDonutPieChart.
+   ========================================================================== */
+@keyframes routex-chart-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes routex-donut-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.chart-series-stage {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: routex-chart-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.chart-comparison-key {
+  transition: opacity 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 200ms ease;
+}
+
+.chart-comparison-key.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.chart-comparison-key.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+.chart-bar-rect {
+  transition:
+    opacity 180ms ease,
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    y 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease;
+}
+
+.chart-line,
+.chart-area,
+.chart-line-revenue,
+.chart-line-expenses,
+.chart-line-profit,
+.chart-area-comp-revenue,
+.chart-area-comp-expenses,
+.chart-area-comp-profit {
+  transition: opacity 220ms ease;
+}
+
+.chart-point,
+.chart-point-group {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.breakdown-donut-container {
+  animation: routex-donut-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.breakdown-donut-svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.donut-arc-segment {
+  transform-origin: 100px 100px;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, filter 200ms ease;
+}
+
+.breakdown-legend-row {
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, opacity 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-series-stage,
+  .breakdown-donut-container {
+    animation: none !important;
+  }
+
+  .chart-comparison-key,
+  .chart-bar-rect,
+  .chart-line,
+  .chart-area,
+  .chart-point,
+  .chart-point-group,
+  .breakdown-donut-container,
+  .breakdown-donut-svg,
+  .donut-arc-segment,
+  .breakdown-legend-row {
+    transition: none !important;
   }
 }
 
