@@ -397,15 +397,30 @@ export default function DeliveriesPage() {
           ];
           setDeliveries(sortDeliveryLedgerItems(combined, sortField, direction as TableSortDirection));
           const remoteClients = data.filters?.clients ?? [];
-          const existingClientIds = new Set(remoteClients.map((c) => c.id));
-          const extraPreviewClients: DeliveryFilterOption[] = [];
-          for (const item of local) {
-            if (item.clientId && !existingClientIds.has(item.clientId)) {
-              existingClientIds.add(item.clientId);
-              extraPreviewClients.push({ id: item.clientId, label: item.clientName });
+          const seenClientIds = new Set<string>();
+          const seenClientNames = new Set<string>();
+          const mergedClients: DeliveryFilterOption[] = [];
+          for (const client of remoteClients) {
+            const normalizedName = client.label.trim().toLowerCase();
+            if (!seenClientIds.has(client.id) && (!normalizedName || !seenClientNames.has(normalizedName))) {
+              seenClientIds.add(client.id);
+              if (normalizedName) seenClientNames.add(normalizedName);
+              mergedClients.push(client);
             }
           }
-          setClients([...remoteClients, ...extraPreviewClients]);
+          for (const item of local) {
+            const normalizedName = item.clientName?.trim().toLowerCase() ?? "";
+            if (
+              item.clientId &&
+              !seenClientIds.has(item.clientId) &&
+              (!normalizedName || !seenClientNames.has(normalizedName))
+            ) {
+              seenClientIds.add(item.clientId);
+              if (normalizedName) seenClientNames.add(normalizedName);
+              mergedClients.push({ id: item.clientId, label: item.clientName });
+            }
+          }
+          setClients(mergedClients);
           setTrucks(data.filters?.trucks ?? []);
 
           const remoteDrivers = data.filters?.drivers ?? [];

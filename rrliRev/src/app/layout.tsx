@@ -15,9 +15,9 @@ import "@/styles/overrides.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "RouteX | Delivery Operations & Trucks",
+  title: "RouteX | Logistics Operations & Finance",
   description:
-    "RouteX delivery operations, multi-store drop-off tracking, POD documents, and truck performance system for Redeemed Route Logistics Inc.",
+    "RouteX delivery operations, drop-off tracking, POD documents, fleet profitability, and company finance system for Redeemed Route Logistics Inc.",
 };
 
 const themeInitScript = `
