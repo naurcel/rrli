@@ -275,9 +275,10 @@ export function getDeliveryIncompleteIssues(delivery: DeliveryTripRecord): strin
     }
   }
 
-  // 5. Missing core operational personnel (driver)
+  // 5. Missing core operational personnel (driver) — owned trucks only
+  const isSubcontracted = (delivery as unknown as { truckOwnership?: string }).truckOwnership === "Subcontracted";
   const dName = (delivery as unknown as { driverName?: string | null }).driverName;
-  if (dName !== undefined && (!dName || dName.trim() === "")) {
+  if (!isSubcontracted && dName !== undefined && (!dName || dName.trim() === "")) {
     issues.push("No driver assigned");
   }
 

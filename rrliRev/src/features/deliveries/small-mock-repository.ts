@@ -653,11 +653,17 @@ export function correctSmallMockDelivery(input: {
   return { ok: true, version: rec.version, record: updated };
 }
 
-export function deleteSmallMockDelivery(deliveryId: string): { ok: true } | { ok: false; error: string } {
+export function deleteSmallMockDelivery(
+  deliveryId: string,
+  expectedVersion?: number,
+): { ok: true } | { ok: false; error: string } {
   loadPersistedMockDeliveries();
   const found = findSmallMockDelivery(deliveryId);
   if (!found || deletedDeliveryIds.has(found.record.id)) {
     return { ok: false, error: "DELIVERY_NOT_FOUND" };
+  }
+  if (expectedVersion !== undefined && (found.record.version ?? 1) !== expectedVersion) {
+    return { ok: false, error: "VERSION_CONFLICT: Expected version does not match current version." };
   }
   const targetId = found.record.id;
   deletedDeliveryIds.add(targetId);

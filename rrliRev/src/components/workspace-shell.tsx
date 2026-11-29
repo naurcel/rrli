@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
+import { AccessRestrictedToast } from "@/components/access-restricted-toast";
 import { AuthActorProvider } from "@/components/auth-context";
 import { GlobalDateRangeProvider } from "@/components/global-date-range-picker";
 import { OperationalSidebar } from "@/components/operational-sidebar";
@@ -24,6 +25,7 @@ export async function WorkspaceShellLayout({
       <GlobalDateRangeProvider>
         <SidebarStateProvider>
           <div className="app-shell">
+            <AccessRestrictedToast />
             <OperationalSidebar />
             <div className="main-content">
               {children}

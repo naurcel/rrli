@@ -366,8 +366,17 @@ export function parseDeliveryImportFromTable(
 
   // Map header row to indices
   const header = table[0].map((h) => h.toLowerCase().trim());
-  const findIdx = (...keywords: string[]) =>
-    header.findIndex((h) => keywords.some((k) => h === k || h.includes(k)));
+  const findIdx = (...keywords: string[]) => {
+    for (const k of keywords) {
+      const exact = header.findIndex((h) => h === k);
+      if (exact >= 0) return exact;
+    }
+    for (const k of keywords) {
+      const partial = header.findIndex((h) => h.includes(k));
+      if (partial >= 0) return partial;
+    }
+    return -1;
+  };
 
   const wbIdx = findIdx("waybill", "wb", "waybill number", "waybill #");
   const dateIdx = findIdx("delivery date", "trip date", "date");

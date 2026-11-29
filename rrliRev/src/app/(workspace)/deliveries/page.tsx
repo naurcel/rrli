@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import { useAuthenticatedActor } from "@/components/auth-context";
@@ -185,6 +186,9 @@ export default function DeliveriesPage() {
   const [returnLabelParam, setReturnLabelParam] = useState<string | null>(null);
   const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
   const [selectedTripIds, setSelectedTripIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+  const [bulkDeleteConfirmText, setBulkDeleteConfirmText] = useState("");
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const [flagsVersion, setFlagsVersion] = useState(0);
 
   useEffect(() => {
@@ -257,7 +261,7 @@ export default function DeliveriesPage() {
     setDeleteDeliveryError(null);
 
     try {
-      await deleteDeliveryRecord(deliveryToDelete.id);
+      await deleteDeliveryRecord(deliveryToDelete.id, deliveryToDelete.version);
       setDeliveries((prev) => prev.filter((d) => d.id !== deliveryToDelete.id));
       const deletedMsg = `Delivery record "${deliveryToDelete.waybillNumber}" was successfully deleted.`;
       setFinancialActionMessage(deletedMsg);
@@ -276,22 +280,52 @@ export default function DeliveriesPage() {
     }
   }
 
-  async function handleBulkDeleteDeliveries() {
+  function handleBulkDeleteDeliveries() {
     if (selectedTripIds.size === 0 || isDeletingDelivery) return;
-    const count = selectedTripIds.size;
-    if (!window.confirm(`Are you sure you want to delete ${count} selected delivery record${count > 1 ? "s" : ""}?`)) {
-      return;
-    }
+    setBulkDeleteConfirmText("");
+    setBulkDeleteError(null);
+    setBulkDeleteModalOpen(true);
+  }
+
+  async function handleConfirmBulkDeleteDeliveries() {
+    if (selectedTripIds.size === 0 || isDeletingDelivery) return;
+    const idsToDelete = Array.from(selectedTripIds);
     setIsDeletingDelivery(true);
+    setBulkDeleteError(null);
+    const deletedIds = new Set<string>();
+    let lastErrorMessage: string | null = null;
+
     try {
-      for (const id of Array.from(selectedTripIds)) {
-        await deleteDeliveryRecord(id).catch(() => {});
+      for (const id of idsToDelete) {
+        const expectedVersion = deliveries.find((d) => d.id === id)?.version;
+        try {
+          await deleteDeliveryRecord(id, expectedVersion);
+          deletedIds.add(id);
+        } catch (err) {
+          lastErrorMessage = err instanceof Error ? err.message : "Failed to delete delivery record.";
+        }
       }
-      setDeliveries((prev) => prev.filter((d) => !selectedTripIds.has(d.id)));
-      setSelectedTripIds(new Set());
-      toast.success(`Deleted ${count} delivery record${count > 1 ? "s" : ""}`);
-    } catch {
-      toast.error("Failed to delete some selected deliveries.");
+
+      if (deletedIds.size > 0) {
+        setDeliveries((prev) => prev.filter((d) => !deletedIds.has(d.id)));
+        setSelectedTripIds((prev) => {
+          const next = new Set(prev);
+          for (const id of deletedIds) next.delete(id);
+          return next;
+        });
+      }
+
+      if (deletedIds.size === idsToDelete.length) {
+        setBulkDeleteModalOpen(false);
+        setBulkDeleteConfirmText("");
+        toast.success(`Deleted ${deletedIds.size} delivery record${deletedIds.size > 1 ? "s" : ""}`);
+      } else {
+        const msg =
+          lastErrorMessage ??
+          `Deleted ${deletedIds.size} of ${idsToDelete.length} records. Refresh and retry remaining items.`;
+        setBulkDeleteError(msg);
+        toast.error("Some deliveries could not be deleted", { description: msg });
+      }
     } finally {
       setIsDeletingDelivery(false);
     }
@@ -1442,6 +1476,72 @@ export default function DeliveriesPage() {
         onCancel={closeDeleteDeliveryModal}
         onConfirm={handleConfirmDeleteDelivery}
       />
+
+      {bulkDeleteModalOpen && typeof document !== "undefined" && createPortal(
+        <div className="routex-dialog-layer" role="dialog" aria-modal="true" aria-labelledby="bulk-delete-dialog-title">
+          <div
+            className="routex-dialog-backdrop"
+            onClick={() => !isDeletingDelivery && setBulkDeleteModalOpen(false)}
+          />
+          <div className="routex-dialog delete-delivery-dialog">
+            <header className="routex-dialog-header" style={{ flexShrink: 0 }}>
+              <div>
+                <h2 id="bulk-delete-dialog-title">Delete {selectedTripIds.size} Selected Deliveries</h2>
+                <p>Permanent removal · Admin authorization required</p>
+              </div>
+              <button
+                type="button"
+                className="routex-dialog-close"
+                disabled={isDeletingDelivery}
+                onClick={() => setBulkDeleteModalOpen(false)}
+                aria-label="Close dialog"
+              >
+                ×
+              </button>
+            </header>
+            <div className="routex-dialog-body" style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 22px" }}>
+              {bulkDeleteError ? <div className="form-error-banner">{bulkDeleteError}</div> : null}
+              <div className="delete-delivery-warning">
+                <strong>Warning:</strong> This permanently removes{" "}
+                <strong>{selectedTripIds.size}</strong> delivery record{selectedTripIds.size > 1 ? "s" : ""}, their drop-offs, and PODs from operational and financial calculations. This action cannot be undone.
+              </div>
+              <div className="settings-form-field">
+                <label htmlFor="bulk-delete-confirm-input">
+                  Type <strong>DELETE</strong> to confirm permanent deletion
+                </label>
+                <input
+                  id="bulk-delete-confirm-input"
+                  type="text"
+                  autoFocus
+                  className="settings-input"
+                  placeholder="DELETE"
+                  value={bulkDeleteConfirmText}
+                  onChange={(e) => setBulkDeleteConfirmText(e.target.value)}
+                />
+              </div>
+            </div>
+            <footer className="routex-dialog-footer" style={{ flexShrink: 0, display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={isDeletingDelivery}
+                onClick={() => setBulkDeleteModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-confirm-button"
+                disabled={isDeletingDelivery || bulkDeleteConfirmText.trim().toUpperCase() !== "DELETE"}
+                onClick={handleConfirmBulkDeleteDeliveries}
+              >
+                {isDeletingDelivery ? "Deleting…" : `Delete ${selectedTripIds.size}`}
+              </button>
+            </footer>
+          </div>
+        </div>,
+        document.body,
+      )}
 
       <BackdatingTicketsModal
         isOpen={backdatingModalOpen}

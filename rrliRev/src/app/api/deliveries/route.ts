@@ -1168,12 +1168,25 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const deliveryId = searchParams.get("id");
   const isBrowserLocal = searchParams.get("browserLocal") === "true";
+  const expectedVersionRaw = searchParams.get("expectedVersion");
+  const expectedVersion =
+    expectedVersionRaw && /^\d+$/.test(expectedVersionRaw) ? Number(expectedVersionRaw) : undefined;
   if (!deliveryId) {
     return NextResponse.json({ ok: false, message: "Delivery ID is required." }, { status: 400 });
   }
 
   if (!isSupabaseConfigured()) {
-    const res = deleteSmallMockDelivery(deliveryId);
+    const res = deleteSmallMockDelivery(deliveryId, expectedVersion);
+    if (!res.ok && res.error.includes("VERSION_CONFLICT")) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "VERSION_CONFLICT",
+          message: "Version Conflict: This delivery record was modified concurrently by another user. Please refresh and try again.",
+        },
+        { status: 409 },
+      );
+    }
     if (!res.ok && !isBrowserLocal) {
       return NextResponse.json({ ok: false, message: res.error }, { status: 404 });
     }
@@ -1192,6 +1205,23 @@ export async function DELETE(request: Request) {
   }
 
   const supabase = await getMutationSupabaseClient();
+  if (expectedVersion !== undefined) {
+    const { data: currentRow, error: checkError } = await supabase
+      .from("deliveries")
+      .select("id, version")
+      .eq("id", deliveryId)
+      .maybeSingle();
+    if (!checkError && currentRow && typeof currentRow.version === "number" && currentRow.version !== expectedVersion) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "VERSION_CONFLICT",
+          message: "Version Conflict: This delivery record was modified concurrently by another user. Please refresh and try again.",
+        },
+        { status: 409 },
+      );
+    }
+  }
   // Delete cascading child records first to satisfy foreign key constraints
   await supabase.from("delivery_dropoffs").delete().eq("delivery_id", deliveryId);
   await supabase.from("delivery_activity").delete().eq("delivery_id", deliveryId);

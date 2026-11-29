@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { isTestRunner } from "../../lib/config/test-mode.ts";
 
 /**
@@ -97,9 +99,41 @@ const SAMPLE_BACKDATING_TICKETS: readonly BackdatingApprovalTicket[] = [
   },
 ];
 
+const TICKETS_STORE_PATH = path.resolve(process.cwd(), ".routex-runtime", "backdating-tickets.json");
+
+function loadPersistedTickets(): boolean {
+  if (isTestRunner) return false;
+  try {
+    if (!fs.existsSync(TICKETS_STORE_PATH)) return false;
+    const raw = fs.readFileSync(TICKETS_STORE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as BackdatingApprovalTicket[];
+    if (!Array.isArray(parsed)) return false;
+    for (const ticket of parsed) {
+      if (ticket?.id) ticketsMap.set(ticket.id, ticket);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function savePersistedTickets(): void {
+  if (isTestRunner) return;
+  try {
+    fs.mkdirSync(path.dirname(TICKETS_STORE_PATH), { recursive: true });
+    fs.writeFileSync(TICKETS_STORE_PATH, JSON.stringify(Array.from(ticketsMap.values()), null, 2), "utf8");
+  } catch {
+    // Ignore filesystem errors on read-only runtimes
+  }
+}
+
 if (!isTestRunner) {
-  for (const sample of SAMPLE_BACKDATING_TICKETS) {
-    ticketsMap.set(sample.id, sample);
+  const loaded = loadPersistedTickets();
+  if (!loaded) {
+    for (const sample of SAMPLE_BACKDATING_TICKETS) {
+      ticketsMap.set(sample.id, sample);
+    }
+    savePersistedTickets();
   }
 }
 
@@ -163,6 +197,7 @@ export function createBackdatingTicket(input: {
   };
 
   ticketsMap.set(id, ticket);
+  savePersistedTickets();
 
   externalAuditRecorder?.({
     actorId: input.requestedBy.id,
@@ -247,6 +282,7 @@ export function decideBackdatingTicket(input: {
   if (input.decisionNotes?.trim()) {
     ticket.decisionNotes = input.decisionNotes.trim();
   }
+  savePersistedTickets();
 
   externalAuditRecorder?.({
     actorId: input.decidedBy.id,

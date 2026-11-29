@@ -489,7 +489,7 @@ function DeliveryDetailsPageContent({
     setDeleteError(null);
 
     try {
-      await deleteDeliveryRecord(deliveryToDelete.id);
+      await deleteDeliveryRecord(deliveryToDelete.id, deliveryToDelete.version);
       toast.success("Delivery deleted", {
         description: `Waybill #${deliveryToDelete.waybillNumber} was successfully deleted.`,
       });

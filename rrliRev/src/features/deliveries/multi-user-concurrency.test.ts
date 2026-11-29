@@ -13,6 +13,7 @@ import { parseDeliveryImport } from "./delivery-import-parser.ts";
 import { checkCrewDateAvailability } from "./driver-registry.ts";
 import {
   correctSmallMockDelivery,
+  deleteSmallMockDelivery,
   finalizeSmallMockDelivery,
   updateSmallMockPodState,
 } from "./small-mock-repository.ts";
@@ -159,6 +160,17 @@ test("Case 2: Concurrent POD update vs Finalize detects VERSION_CONFLICT and mis
   if (!staleFinalize.ok) {
     assert.match(staleFinalize.error, /VERSION_CONFLICT/);
   }
+
+  // Stale delete with expectedVersion: 2 -> blocked with VERSION_CONFLICT
+  const staleDelete = deleteSmallMockDelivery(deliveryId, 2);
+  assert.equal(staleDelete.ok, false);
+  if (!staleDelete.ok) {
+    assert.match(staleDelete.error, /VERSION_CONFLICT/);
+  }
+
+  // Delete with current expectedVersion: 3 -> succeeds
+  const validDelete = deleteSmallMockDelivery(deliveryId, 3);
+  assert.equal(validDelete.ok, true);
 
   // Attempting to finalize a deleted/non-existent record returns DELIVERY_NOT_FOUND
   const missingFinalize = finalizeSmallMockDelivery({

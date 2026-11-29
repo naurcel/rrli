@@ -416,10 +416,6 @@ export async function POST(request: Request) {
         helperCache.set(lower, emp.id);
       } else {
         driverCache.set(lower, emp.id);
-        if (!driverCache.has("fleet driver")) {
-          driverCache.set("fleet driver", emp.id);
-          driverCache.set("unknown driver", emp.id);
-        }
       }
     }
 
@@ -533,7 +529,10 @@ export async function POST(request: Request) {
     }
 
     async function resolveDriverId(name?: string | null): Promise<string> {
-      const clean = (name && name.trim()) || "Fleet Driver";
+      const clean =
+        name && name.trim() && !name.trim().toLowerCase().includes("unknown")
+          ? name.trim()
+          : "Unknown Driver";
       const lower = clean.toLowerCase();
       if (driverCache.has(lower)) return driverCache.get(lower)!;
 
@@ -548,20 +547,6 @@ export async function POST(request: Request) {
       if (existing?.id) {
         driverCache.set(lower, existing.id);
         return existing.id;
-      }
-
-      if (clean === "Fleet Driver" || clean === "Unknown Driver") {
-        const { data: anyDriver } = await supabase
-          .from("employees")
-          .select("id")
-          .eq("assignment_type", "Driver")
-          .eq("is_active", true)
-          .limit(1)
-          .maybeSingle();
-        if (anyDriver?.id) {
-          driverCache.set(lower, anyDriver.id);
-          return anyDriver.id;
-        }
       }
 
       const { data: created, error } = await supabase
@@ -595,8 +580,10 @@ export async function POST(request: Request) {
     }
 
     async function resolveHelperId(name?: string | null): Promise<string | null> {
-      if (!name || !name.trim() || name.trim().toLowerCase().includes("unknown")) return null;
-      const clean = name.trim();
+      const clean =
+        name && name.trim() && !name.trim().toLowerCase().includes("unknown")
+          ? name.trim()
+          : "Unknown Helper";
       const lower = clean.toLowerCase();
       if (helperCache.has(lower)) return helperCache.get(lower)!;
 

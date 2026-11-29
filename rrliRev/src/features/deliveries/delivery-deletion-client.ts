@@ -3,12 +3,16 @@ import {
   readBrowserPreviewDeliveries,
 } from "@/features/deliveries/browser-preview-deliveries";
 
-export async function deleteDeliveryRecord(deliveryId: string): Promise<{
+export async function deleteDeliveryRecord(
+  deliveryId: string,
+  expectedVersion?: number,
+): Promise<{
   source: "server" | "browser-local";
 }> {
   const hasBrowserRecord = readBrowserPreviewDeliveries().some((item) => item.id === deliveryId);
   const params = new URLSearchParams({
     id: deliveryId,
+    ...(typeof expectedVersion === "number" ? { expectedVersion: String(expectedVersion) } : {}),
     ...(hasBrowserRecord ? { browserLocal: "true" } : {}),
   });
   const response = await fetch(`/api/deliveries?${params.toString()}`, {
