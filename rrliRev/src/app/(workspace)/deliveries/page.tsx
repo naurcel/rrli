@@ -733,7 +733,7 @@ export default function DeliveriesPage() {
             ) : null}
             <h1>Deliveries</h1>
             <p className="subtitle">
-              Trip records, store drop-offs, and expense tracking.
+              Trip records, drop-offs, and expense tracking.
             </p>
           </div>
           <div className="fleet-intro-actions">
@@ -1225,7 +1225,11 @@ export default function DeliveriesPage() {
                         <span className="temp-value">{trip.truckTemperature}</span>
                       </td>
                       <td className="cell-origin">
-                        <span className="origin-name">{trip.origin}</span>
+                        <span className="origin-name">
+                          {!trip.origin || trip.origin.trim().toLowerCase() === "pending origin"
+                            ? "No record"
+                            : trip.origin}
+                        </span>
                       </td>
                       <td className="cell-stores">
                         {(() => {
@@ -1429,6 +1433,7 @@ export default function DeliveriesPage() {
         onClose={() => setBackdatingModalOpen(false)}
         currentUserRole={canDeleteDelivery ? "admin" : actor.role}
         currentUsername={actor.username}
+        canSubmitRequest={canMutateDeliveryRecords(actor) && actor.role !== "admin" && !actor.isSuperadmin}
       />
     </>
   );

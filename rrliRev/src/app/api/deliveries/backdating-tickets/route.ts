@@ -23,10 +23,11 @@ export async function GET(request: Request) {
   const statusParam = searchParams.get("status") as BackdatingTicketStatus | null;
   const waybillParam = searchParams.get("waybillNumber");
 
+  const isAdminOrSuperadmin = auth.actor.role === "admin" || auth.actor.isSuperadmin;
   const tickets = listBackdatingTickets({
     status: statusParam || undefined,
     waybillNumber: waybillParam || undefined,
-    username: auth.actor.role === "admin" ? undefined : auth.actor.username,
+    username: isAdminOrSuperadmin ? undefined : auth.actor.username,
   });
 
   return NextResponse.json({ ok: true, tickets });
@@ -37,9 +38,19 @@ export async function POST(request: Request) {
   const action = typeof body?.action === "string" ? body.action : "create";
 
   if (action === "create") {
-    const auth = await verifyServerPermission("deliveries:create");
+    const auth = await verifyServerPermission("deliveries:edit");
     if (!auth.ok) {
       return NextResponse.json({ ok: false, code: auth.code, message: auth.message }, { status: auth.status });
+    }
+    if (auth.actor.role === "admin" || auth.actor.isSuperadmin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Admins and Superadmins cannot submit backdating requests; record or edit backdated deliveries directly.",
+        },
+        { status: 403 },
+      );
     }
 
     const { waybillNumber, deliveryDate, clientName, plateNumber, reason } = body ?? {};
@@ -73,7 +84,7 @@ export async function POST(request: Request) {
 
   if (action === "decide") {
     const auth = await verifyServerPermission("users:manage");
-    if (!auth.ok || auth.actor.role !== "admin") {
+    if (!auth.ok || (auth.actor.role !== "admin" && !auth.actor.isSuperadmin)) {
       return NextResponse.json(
         { ok: false, code: "FORBIDDEN", message: "Only System Administrators can approve or reject backdating requests." },
         { status: 403 },

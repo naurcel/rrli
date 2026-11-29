@@ -48,7 +48,7 @@ const importRowSchema = z.object({
   truckType: z.string().trim().default("6-Wheeler"),
   truckOwnership: z.enum(["Owned", "Subcontracted"]).default("Owned"),
   truckTemperature: z.string().trim().min(1, "Temperature is required."),
-  origin: z.string().trim().default("Central Depot"),
+  origin: z.string().trim().default("No record"),
   distanceKm: z.number().min(0).default(50),
   fuelRate: z.number().min(0).default(85),
   deliveryRate: z.number().positive("Delivery revenue must be positive."),

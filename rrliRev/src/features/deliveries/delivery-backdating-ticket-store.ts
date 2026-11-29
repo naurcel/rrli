@@ -1,3 +1,5 @@
+import { isTestRunner } from "../../lib/config/test-mode.ts";
+
 /**
  * RouteX: Delivery Backdating Approval Ticket Queue
  *
@@ -50,6 +52,56 @@ export type BackdatingApprovalTicket = {
 
 // Seeded / in-memory tickets
 const ticketsMap = new Map<string, BackdatingApprovalTicket>();
+
+const SAMPLE_BACKDATING_TICKETS: readonly BackdatingApprovalTicket[] = [
+  {
+    id: "TKT-2026-1042",
+    waybillNumber: "WB-2611-0008",
+    deliveryDate: "2026-11-18",
+    clientName: "Landers",
+    plateNumber: "CBS 7578",
+    reason: "Driver returned late from provincial North Luzon route; signed receiving copy and toll receipts were submitted after the 3-day cutoff.",
+    requestedBy: {
+      id: "usr-ops-002",
+      username: "operations",
+      fullName: "Operations Coordinator",
+      role: "operations",
+    },
+    status: "pending",
+    createdAt: "2026-11-26T09:15:00.000Z",
+    updatedAt: "2026-11-26T09:15:00.000Z",
+  },
+  {
+    id: "TKT-2026-1039",
+    waybillNumber: "WB-2611-0004",
+    deliveryDate: "2026-11-14",
+    clientName: "FLYACE",
+    plateNumber: "NGS 4281",
+    reason: "Delayed waybill encoding due to store receiving stamp verification with warehouse supervisor.",
+    requestedBy: {
+      id: "usr-ops-002",
+      username: "operations",
+      fullName: "Operations Coordinator",
+      role: "operations",
+    },
+    status: "approved",
+    createdAt: "2026-11-22T14:20:00.000Z",
+    updatedAt: "2026-11-23T08:05:00.000Z",
+    decidedAt: "2026-11-23T08:05:00.000Z",
+    decidedBy: {
+      id: "usr-adm-001",
+      username: "mori_mochi",
+      fullName: "System Administrator",
+    },
+    decisionNotes: "Verified signed POD and toll receipts.",
+  },
+];
+
+if (!isTestRunner) {
+  for (const sample of SAMPLE_BACKDATING_TICKETS) {
+    ticketsMap.set(sample.id, sample);
+  }
+}
 
 export function clearBackdatingTicketsForTesting(): void {
   ticketsMap.clear();

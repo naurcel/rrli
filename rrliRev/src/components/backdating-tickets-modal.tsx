@@ -14,6 +14,7 @@ export function BackdatingTicketsModal({
   currentUsername: _currentUsername,
   initialWaybill,
   initialDeliveryDate,
+  canSubmitRequest,
   onTicketApproved,
 }: {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export function BackdatingTicketsModal({
   currentUsername?: string;
   initialWaybill?: string;
   initialDeliveryDate?: string;
+  canSubmitRequest?: boolean;
   onTicketApproved?: (ticket: BackdatingApprovalTicket) => void;
 }) {
   const [tickets, setTickets] = useState<BackdatingApprovalTicket[]>([]);
@@ -43,6 +45,13 @@ export function BackdatingTicketsModal({
   const [isPending, startTransition] = useTransition();
 
   const isAdmin = currentUserRole === "admin" || currentUserRole === "superadmin";
+  const canSubmit = (canSubmitRequest ?? true) && !isAdmin;
+
+  useEffect(() => {
+    if (!canSubmit && viewTab === "request") {
+      setViewTab("queue");
+    }
+  }, [canSubmit, viewTab]);
 
   useEffect(() => {
     if (initialWaybill) setWaybillNumber(initialWaybill);
@@ -270,15 +279,17 @@ export function BackdatingTicketsModal({
                 </span>
               ) : null}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewTab === "request"}
-              onClick={() => setViewTab("request")}
-              className={`backdating-tab-btn ${viewTab === "request" ? "active" : ""}`}
-            >
-              + New Request
-            </button>
+            {canSubmit && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewTab === "request"}
+                onClick={() => setViewTab("request")}
+                className={`backdating-tab-btn ${viewTab === "request" ? "active" : ""}`}
+              >
+                + New Request
+              </button>
+            )}
           </div>
         </div>
 

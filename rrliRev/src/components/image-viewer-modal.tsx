@@ -126,24 +126,25 @@ export function ImageViewerModal({
           </div>
         </header>
 
-        <div className="image-viewer-canvas">
-          {isImg ? (
-            <img
-              src={imageUrl}
-              alt={title}
-              className="image-viewer-img"
-            />
-          ) : (
-            <iframe
-              src={imageUrl}
-              title={title}
-              className="image-viewer-iframe"
-            />
-          )}
-        </div>
+        <div className={`image-viewer-body${showNotesSection ? " has-notes" : ""}`}>
+          <div className="image-viewer-canvas">
+            {isImg ? (
+              <img
+                src={imageUrl}
+                alt={title}
+                className="image-viewer-img"
+              />
+            ) : (
+              <iframe
+                src={imageUrl}
+                title={title}
+                className="image-viewer-iframe"
+              />
+            )}
+          </div>
 
-        {showNotesSection ? (
-          <div className="image-viewer-notes-section">
+          {showNotesSection ? (
+            <div className="image-viewer-notes-section">
             <div className="image-viewer-notes-header">
               <div className="image-viewer-notes-title-group">
                 <svg
@@ -192,7 +193,7 @@ export function ImageViewerModal({
                     notesPlaceholder ||
                     "Add drop-off POD remarks (e.g. store receiver signature, stamp verification, condition upon arrival)..."
                   }
-                  rows={2}
+                  rows={6}
                 />
               </div>
             ) : (
@@ -202,6 +203,7 @@ export function ImageViewerModal({
             )}
           </div>
         ) : null}
+        </div>
 
         <footer className="image-viewer-footer">
           <span className="image-viewer-hint">

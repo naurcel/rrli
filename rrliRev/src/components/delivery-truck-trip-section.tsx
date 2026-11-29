@@ -72,7 +72,13 @@ export function DeliveryTruckTripSection({
               <span className="delivery-truck-plate-number">{plateNumber}</span>
             )}
             <span
-              className={`detail-status ${truckOwnership === "Owned" ? "success" : "warning"}`}
+              style={{
+                fontSize: "11px",
+                fontWeight: 600,
+                color: "var(--color-text-muted)",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
             >
               {truckOwnership}
             </span>

@@ -248,16 +248,53 @@ export async function listDeliveryRecords(
     profit_margin: "profit_margin",
     pod_status: "pod_status",
   }[input.sort];
-  const response = await query
-    .order(sortColumn, {
-      ascending: input.direction === "asc",
-      nullsFirst: input.direction === "asc",
-    })
-    .order("id", { ascending: true })
-    .range(from, to);
+  const [
+    response,
+    clientsResponse,
+    trucksResponse,
+    driversResponse,
+    helpersResponse,
+  ] = await Promise.all([
+    query
+      .order(sortColumn, {
+        ascending: input.direction === "asc",
+        nullsFirst: input.direction === "asc",
+      })
+      .order("id", { ascending: true })
+      .range(from, to),
+    supabase.from("clients").select("id, name").eq("is_active", true).order("name"),
+    supabase
+      .from("trucks")
+      .select("id, plate_number, ownership_type")
+      .eq("is_active", true)
+      .order("plate_number"),
+    supabase
+      .from("employees")
+      .select("id, full_name")
+      .eq("is_active", true)
+      .eq("assignment_type", "Driver")
+      .order("full_name"),
+    supabase
+      .from("employees")
+      .select("id, full_name")
+      .eq("is_active", true)
+      .eq("assignment_type", "Helper")
+      .order("full_name"),
+  ]);
 
   if (response.error) {
     throw new Error(`Unable to load deliveries: ${response.error.message}`);
+  }
+
+  if (clientsResponse.error || trucksResponse.error || driversResponse.error || helpersResponse.error) {
+    throw new Error(
+      `Unable to load delivery filters: ${
+        clientsResponse.error?.message ??
+        trucksResponse.error?.message ??
+        driversResponse.error?.message ??
+        helpersResponse.error?.message
+      }`,
+    );
   }
 
   const rows = (response.data ?? []) as LedgerRow[];
@@ -283,38 +320,6 @@ export async function listDeliveryRecords(
       current.push(mapDropoff(raw));
       dropoffsByDelivery.set(deliveryId, current);
     }
-  }
-
-  const [clientsResponse, trucksResponse, driversResponse, helpersResponse] = await Promise.all([
-    supabase.from("clients").select("id, name").eq("is_active", true).order("name"),
-    supabase
-      .from("trucks")
-      .select("id, plate_number, ownership_type")
-      .eq("is_active", true)
-      .order("plate_number"),
-    supabase
-      .from("employees")
-      .select("id, full_name")
-      .eq("is_active", true)
-      .eq("assignment_type", "Driver")
-      .order("full_name"),
-    supabase
-      .from("employees")
-      .select("id, full_name")
-      .eq("is_active", true)
-      .eq("assignment_type", "Helper")
-      .order("full_name"),
-  ]);
-
-  if (clientsResponse.error || trucksResponse.error || driversResponse.error || helpersResponse.error) {
-    throw new Error(
-      `Unable to load delivery filters: ${
-        clientsResponse.error?.message ??
-        trucksResponse.error?.message ??
-        driversResponse.error?.message ??
-        helpersResponse.error?.message
-      }`,
-    );
   }
 
   const total = response.count ?? 0;

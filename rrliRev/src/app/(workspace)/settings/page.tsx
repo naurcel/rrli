@@ -1,6 +1,7 @@
 "use client";
 
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import { useAuthenticatedActor } from "@/components/auth-context";
@@ -1612,7 +1613,7 @@ export default function SettingsPage() {
                   <div>
                     <strong style={{ display: "block", fontSize: "13.5px" }}>Clear All Deliveries</strong>
                     <span style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>
-                      Removes all delivery trips, store drop-offs, and POD records.
+                      Removes all delivery trips, drop-offs, and POD records.
                     </span>
                   </div>
                   <button
@@ -1700,62 +1701,73 @@ export default function SettingsPage() {
         onConfirm={handleSaveCroppedPhoto}
       />
 
-      {clearScopeModal && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-data-modal-title">
-          <div className="modal-card" style={{ maxWidth: "460px" }}>
-            <div className="modal-header">
-              <h2 id="clear-data-modal-title" style={{ color: "var(--color-danger, #dc2626)" }}>
-                {clearScopeModal === "all"
-                  ? "Confirm Clear All Data"
-                  : clearScopeModal === "deliveries"
-                    ? "Confirm Clear All Deliveries"
-                    : "Confirm Clear All Transactions"}
-              </h2>
+      {clearScopeModal && typeof document !== "undefined" && createPortal(
+        <div className="routex-dialog-layer" role="dialog" aria-modal="true" aria-labelledby="clear-data-modal-title" style={{ zIndex: 1000 }}>
+          <div className="routex-dialog-backdrop" onClick={() => !clearSubmitting && setClearScopeModal(null)} />
+          <div className="routex-dialog" style={{ maxWidth: "480px" }}>
+            <header className="routex-dialog-header" style={{ flexShrink: 0 }}>
+              <div>
+                <h2 id="clear-data-modal-title" style={{ fontSize: "17px", color: "var(--color-danger, #dc2626)" }}>
+                  {clearScopeModal === "all"
+                    ? "Confirm Clear All Data"
+                    : clearScopeModal === "deliveries"
+                      ? "Confirm Clear All Deliveries"
+                      : "Confirm Clear All Transactions"}
+                </h2>
+                <p style={{ margin: "2px 0 0", fontSize: "11px" }}>Irreversible Superadmin action · Audited &amp; logged</p>
+              </div>
               <button
                 type="button"
-                className="modal-close-btn"
-                onClick={() => !clearSubmitting && setClearScopeModal(null)}
-                aria-label="Close"
+                className="routex-dialog-close"
+                disabled={clearSubmitting}
+                onClick={() => setClearScopeModal(null)}
+                aria-label="Close dialog"
+                title="Close"
               >
                 ×
               </button>
-            </div>
-            <form onSubmit={handleConfirmClearData} style={{ display: "grid", gap: "14px", padding: "16px 20px 20px" }}>
-              <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
-                This action will permanently delete{" "}
-                <strong>
-                  {clearScopeModal === "all"
-                    ? "all delivery records and all finance transactions"
-                    : clearScopeModal === "deliveries"
-                      ? "all delivery records, store drop-offs, and PODs"
-                      : "all finance income and expense transactions"}
-                </strong>
-                . Export a backup first if you want to view this data later in the Archive Machine.
-              </p>
-              <div className="settings-form-field">
-                <label htmlFor="clear-reason-input">Reason (Optional)</label>
-                <input
-                  id="clear-reason-input"
-                  type="text"
-                  className="settings-input"
-                  placeholder="e.g. Resetting staging records before production launch"
-                  value={clearReasonInput}
-                  onChange={(e) => setClearReasonInput(e.target.value)}
-                />
+            </header>
+            <form onSubmit={handleConfirmClearData} style={{ display: "contents" }}>
+              <div className="routex-dialog-body" style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                <div className="delete-delivery-warning">
+                  <strong>Warning:</strong> This will permanently delete{" "}
+                  <strong>
+                    {clearScopeModal === "all"
+                      ? "all delivery records and all finance transactions"
+                      : clearScopeModal === "deliveries"
+                        ? "all delivery records, drop-offs, and PODs"
+                        : "all finance income and expense transactions"}
+                  </strong>
+                  . This action cannot be undone—export a backup first if you need to view this data later in the Archive Machine.
+                </div>
+                <div className="settings-form-field">
+                  <label htmlFor="clear-reason-input">Reason (Optional)</label>
+                  <input
+                    id="clear-reason-input"
+                    type="text"
+                    className="settings-input"
+                    placeholder="e.g. Resetting staging records before production launch"
+                    value={clearReasonInput}
+                    onChange={(e) => setClearReasonInput(e.target.value)}
+                  />
+                </div>
+                <div className="settings-form-field">
+                  <label htmlFor="clear-confirm-input">
+                    Type <strong>CLEAR</strong> to confirm permanent deletion
+                  </label>
+                  <input
+                    id="clear-confirm-input"
+                    type="text"
+                    required
+                    autoFocus
+                    className="settings-input"
+                    placeholder="CLEAR"
+                    value={clearConfirmInput}
+                    onChange={(e) => setClearConfirmInput(e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="settings-form-field">
-                <label htmlFor="clear-confirm-input">Type CLEAR to confirm</label>
-                <input
-                  id="clear-confirm-input"
-                  type="text"
-                  required
-                  className="settings-input"
-                  placeholder="CLEAR"
-                  value={clearConfirmInput}
-                  onChange={(e) => setClearConfirmInput(e.target.value)}
-                />
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "4px" }}>
+              <footer className="routex-dialog-footer" style={{ flexShrink: 0, display: "flex", justifyContent: "flex-end", gap: "10px" }}>
                 <button
                   type="button"
                   className="secondary-button"
@@ -1766,16 +1778,16 @@ export default function SettingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="primary-action-button"
+                  className="danger-confirm-button"
                   disabled={clearSubmitting || clearConfirmInput.trim().toUpperCase() !== "CLEAR"}
-                  style={{ background: "var(--color-danger, #dc2626)", borderColor: "var(--color-danger, #dc2626)" }}
                 >
                   {clearSubmitting ? "Clearing…" : "Permanently Clear"}
                 </button>
-              </div>
+              </footer>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

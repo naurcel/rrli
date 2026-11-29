@@ -1,0 +1,170 @@
+{
+  "schemaVersion": "1.0",
+  "exportMetadata": {
+    "periodLabel": "Nov 2025 Archive",
+    "dateFrom": "2025-11-01",
+    "dateTo": "2025-11-30"
+  },
+  "deliveries": [
+    {
+      "id": "arch-2025-001",
+      "waybillNumber": "WB-2511-0101",
+      "deliveryDate": "2025-11-12",
+      "clientId": "cli-landers",
+      "clientName": "Landers",
+      "truckId": "trk-cbs7578",
+      "plateNumber": "CBS 7578",
+      "truckType": "4-Wheeler",
+      "truckTemperature": "-18°C",
+      "truckOwnership": "Owned",
+      "rateBasis": "Redeemed Rate",
+      "origin": "Navotas Cold Storage",
+      "distanceKm": 42,
+      "fuelRate": 62,
+      "deliveryRate": 14500,
+      "expenses": {
+        "dieselExpenses": 1850,
+        "tollGateExpenses": 320,
+        "tollGateBreakdown": "NLEX Balintawak",
+        "entryFees": 250,
+        "driverAllowance": 350,
+        "driverDailyRate": 745,
+        "helperAllowance": 200,
+        "helperDailyRate": 645,
+        "otherExpenses": 0
+      },
+      "expenseStates": {
+        "dieselExpenses": "confirmed",
+        "tollGateExpenses": "confirmed",
+        "entryFees": "confirmed",
+        "driverAllowance": "confirmed",
+        "driverDailyRate": "confirmed",
+        "helperAllowance": "confirmed",
+        "helperDailyRate": "confirmed",
+        "otherExpenses": "confirmed"
+      },
+      "totalExpenses": 4360,
+      "netIncome": 10140,
+      "marginPercent": 69.93,
+      "financialState": "finalized",
+      "financialIntegrityIssues": [],
+      "version": 1,
+      "podStatus": "Verified",
+      "deliveryStatus": "Completed",
+      "driverName": "Mateo Dela Vega",
+      "helperName": "Marc Rancel",
+      "dropoffs": [
+        {
+          "id": "arch-stop-001",
+          "sequence": 1,
+          "storeName": "Landers Balintawak",
+          "destinationArea": "Quezon City",
+          "dropoffCount": 2,
+          "entryFee": 250,
+          "entryFeeStatus": "confirmed",
+          "podSubmitted": true,
+          "supportingDocsComplete": true,
+          "documentRef": "Imported"
+        }
+      ],
+      "supportingDocuments": []
+    },
+    {
+      "id": "arch-2025-002",
+      "waybillNumber": "WB-2511-0102",
+      "deliveryDate": "2025-11-19",
+      "clientId": "cli-flyace",
+      "clientName": "FLYACE",
+      "truckId": "trk-ngs4281",
+      "plateNumber": "NGS 4281",
+      "truckType": "6-Wheeler",
+      "truckTemperature": "-20°C",
+      "truckOwnership": "Owned",
+      "rateBasis": "Redeemed Rate",
+      "origin": "No record",
+      "distanceKm": 58,
+      "fuelRate": 62,
+      "deliveryRate": 24000,
+      "expenses": {
+        "dieselExpenses": 2650,
+        "tollGateExpenses": 540,
+        "tollGateBreakdown": "SLEX Bicutan",
+        "entryFees": 0,
+        "driverAllowance": 350,
+        "driverDailyRate": 745,
+        "helperAllowance": 200,
+        "helperDailyRate": 645,
+        "otherExpenses": 0
+      },
+      "expenseStates": {
+        "dieselExpenses": "confirmed",
+        "tollGateExpenses": "confirmed",
+        "entryFees": "not_applicable",
+        "driverAllowance": "confirmed",
+        "driverDailyRate": "confirmed",
+        "helperAllowance": "confirmed",
+        "helperDailyRate": "confirmed",
+        "otherExpenses": "confirmed"
+      },
+      "totalExpenses": 5130,
+      "netIncome": 18870,
+      "marginPercent": 78.63,
+      "financialState": "finalized",
+      "financialIntegrityIssues": [],
+      "version": 1,
+      "podStatus": "Verified",
+      "deliveryStatus": "Completed",
+      "driverName": "Nico Serrano",
+      "helperName": "Ira Santos",
+      "dropoffs": [
+        {
+          "id": "arch-stop-002",
+          "sequence": 1,
+          "storeName": "",
+          "destinationArea": "Las Pinas",
+          "dropoffCount": 1,
+          "entryFee": null,
+          "entryFeeStatus": "not_applicable",
+          "podSubmitted": true,
+          "supportingDocsComplete": true,
+          "documentRef": "Imported"
+        }
+      ],
+      "supportingDocuments": []
+    }
+  ],
+  "companyExpenses": [
+    {
+      "id": "arch-exp-2025-01",
+      "expenseDate": "2025-11-15",
+      "description": "Cold Storage Reefer Maintenance",
+      "amount": 6500,
+      "category": "Company Expenses",
+      "transactionType": "Outgoing",
+      "notes": "Quarterly reefer calibration",
+      "createdBy": "finance",
+      "createdAt": "2025-11-15T09:00:00.000Z",
+      "updatedAt": "2025-11-15T09:00:00.000Z"
+    }
+  ],
+  "trucks": [
+    {
+      "id": "trk-cbs7578",
+      "plateNumber": "CBS 7578",
+      "truckType": "4-Wheeler",
+      "storageCapability": "Freezer",
+      "ownershipType": "Owned",
+      "rateBasis": "Redeemed Rate",
+      "provider": null
+    },
+    {
+      "id": "trk-ngs4281",
+      "plateNumber": "NGS 4281",
+      "truckType": "6-Wheeler",
+      "storageCapability": "Freezer",
+      "ownershipType": "Owned",
+      "rateBasis": "Redeemed Rate",
+      "provider": null
+    }
+  ]
+}

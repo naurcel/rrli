@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
@@ -20,6 +20,12 @@ export function ConfirmDeliveryDeletionDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const [confirmText, setConfirmText] = useState("");
+
+  useEffect(() => {
+    setConfirmText("");
+  }, [delivery?.id]);
+
   useEffect(() => {
     if (!delivery) return;
     function handleKeyDown(event: KeyboardEvent) {
@@ -76,12 +82,32 @@ export function ConfirmDeliveryDeletionDialog({
             <div><span>Revenue</span><strong>{formatPeso(delivery.deliveryRate)}</strong></div>
             <div><span>Drop-offs</span><strong>{getTripTotalDropoffs(delivery.dropoffs)}</strong></div>
           </div>
-          <div className="delete-delivery-warning"><strong>Warning:</strong> This removes the record from operational and financial calculations.</div>
+          <div className="delete-delivery-warning">
+            <strong>Warning:</strong> This permanently removes the delivery record, drop-offs, and PODs from operational and financial calculations. This action cannot be undone.
+          </div>
+          <div className="settings-form-field">
+            <label htmlFor="delete-delivery-confirm-input">
+              Type <strong>DELETE</strong> to confirm permanent deletion
+            </label>
+            <input
+              id="delete-delivery-confirm-input"
+              type="text"
+              className="settings-input"
+              placeholder="DELETE"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+            />
+          </div>
         </div>
 
         <footer className="routex-dialog-footer" style={{ flexShrink: 0, display: "flex", justifyContent: "flex-end", gap: "10px" }}>
           <button type="button" className="secondary-button" disabled={pending} onClick={onCancel}>Cancel</button>
-          <button type="button" className="danger-confirm-button" disabled={pending} onClick={onConfirm}>
+          <button
+            type="button"
+            className="danger-confirm-button"
+            disabled={pending || confirmText.trim().toUpperCase() !== "DELETE"}
+            onClick={onConfirm}
+          >
             {pending ? "Deleting…" : "Delete"}
           </button>
         </footer>

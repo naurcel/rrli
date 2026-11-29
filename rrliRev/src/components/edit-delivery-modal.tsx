@@ -490,7 +490,7 @@ export function EditDeliveryModal({
       if (stop.entryFeeStatus === "confirmed" && stop.entryFee !== "") {
         const feeNum = Number(stop.entryFee);
         if (!Number.isFinite(feeNum) || feeNum < 0) {
-          setError(`Please enter a valid entry fee for Store Drop-off #${i + 1}.`);
+          setError(`Please enter a valid entry fee for Drop-off #${i + 1}.`);
           return;
         }
       }
@@ -861,7 +861,7 @@ export function EditDeliveryModal({
             <div className="routex-dialog-section">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
                 <div>
-                  <h3 className="delivery-finance-group-title" style={{ margin: 0 }}>Route &amp; Store Drop-offs</h3>
+                  <h3 className="delivery-finance-group-title" style={{ margin: 0 }}>Route &amp; Drop-offs</h3>
                   <p style={{ margin: "2px 0 0", fontSize: "11.5px", color: "var(--color-text-muted)" }}>
                     Drop-offs and store entry fees.
                   </p>
@@ -877,7 +877,7 @@ export function EditDeliveryModal({
                   return (
                   <div key={dropoff.id} className={`dropoff-row ${isLast ? "is-last-stop" : ""}`}>
                     <div className="dropoff-row-header">
-                      <span className="dropoff-row-title">Store Drop-off #{index + 1}</span>
+                      <span className="dropoff-row-title">Drop-off #{index + 1}</span>
                       {dropoffs.length > 1 ? (
                         <button
                           type="button"

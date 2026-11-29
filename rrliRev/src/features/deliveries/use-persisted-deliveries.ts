@@ -51,10 +51,13 @@ async function fetchDeliveryPage(
   return payload;
 }
 
-const deliveriesSwrCache = new Map<string, readonly DeliveryLedgerItem[]>();
+const DELIVERIES_CACHE_TTL_MS = 10_000;
+const deliveriesSwrCache = new Map<string, { items: readonly DeliveryLedgerItem[]; fetchedAt: number }>();
+const inFlightDeliveriesRequests = new Map<string, Promise<readonly DeliveryLedgerItem[]>>();
 
 export function invalidatePersistedDeliveriesCache(): void {
   deliveriesSwrCache.clear();
+  inFlightDeliveriesRequests.clear();
 }
 
 export function usePersistedDeliveries(range: DateRange, options: { allPages?: boolean } = {}) {
@@ -63,7 +66,7 @@ export function usePersistedDeliveries(range: DateRange, options: { allPages?: b
   const cacheKey = `${startTime ?? "all"}:${endTime ?? "all"}:${options.allPages ?? true}`;
 
   const [deliveries, setDeliveries] = useState<readonly DeliveryLedgerItem[]>(
-    () => deliveriesSwrCache.get(cacheKey) ?? [],
+    () => deliveriesSwrCache.get(cacheKey)?.items ?? [],
   );
   const [loading, setLoading] = useState<boolean>(() => !deliveriesSwrCache.has(cacheKey));
   const [error, setError] = useState<string | null>(null);
@@ -78,87 +81,106 @@ export function usePersistedDeliveries(range: DateRange, options: { allPages?: b
 
     const cached = deliveriesSwrCache.get(cacheKey);
     if (cached) {
-      setDeliveries(cached);
+      setDeliveries(cached.items);
       setLoading(false);
+      if (Date.now() - cached.fetchedAt < DELIVERIES_CACHE_TTL_MS) {
+        return;
+      }
     } else {
       setLoading(true);
     }
     setError(null);
-    const load = async () => {
+    const load = async (forceRefresh = false) => {
       const archive = readArchiveMachineSnapshot();
       if (archive) {
         const archived = selectBrowserPreviewDeliveries({
           dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,
           dateTo: activeRange.endDate ? toDateKey(activeRange.endDate) : undefined,
         });
-        deliveriesSwrCache.set(cacheKey, archived);
+        deliveriesSwrCache.set(cacheKey, { items: archived, fetchedAt: Date.now() });
         setDeliveries(archived);
         setLoading(false);
         return;
       }
 
       beginDateRangeLoad(loadId);
-      return fetchDeliveryPage(1, activeRange, controller.signal)
-      .then(async (firstPage) => {
-        const pageCount = firstPage.pageCount ?? 1;
-        const remaining = options.allPages === false ? [] : await Promise.all(
-          Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
-            fetchDeliveryPage(index + 2, activeRange, controller.signal),
-          ),
-        );
-        const persisted = [
-          ...(firstPage.items ?? []),
-          ...remaining.flatMap((page) => page.items ?? []),
-        ];
-        const local = selectBrowserPreviewDeliveries({
-          dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,
-          dateTo: activeRange.endDate ? toDateKey(activeRange.endDate) : undefined,
+      let requestPromise = !forceRefresh ? inFlightDeliveriesRequests.get(cacheKey) : undefined;
+      if (!requestPromise) {
+        requestPromise = fetchDeliveryPage(1, activeRange, controller.signal)
+          .then(async (firstPage) => {
+            const pageCount = firstPage.pageCount ?? 1;
+            const remaining = options.allPages === false ? [] : await Promise.all(
+              Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+                fetchDeliveryPage(index + 2, activeRange, controller.signal),
+              ),
+            );
+            const persisted = [
+              ...(firstPage.items ?? []),
+              ...remaining.flatMap((page) => page.items ?? []),
+            ];
+            const local = selectBrowserPreviewDeliveries({
+              dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,
+              dateTo: activeRange.endDate ? toDateKey(activeRange.endDate) : undefined,
+            });
+            const persistedIds = new Set(persisted.map((item) => item.id));
+            const persistedWaybills = new Set(
+              persisted.map((item) => item.waybillNumber.trim().toUpperCase()),
+            );
+            const nextDeliveries = [
+              ...persisted,
+              ...local.filter(
+                (item) =>
+                  !persistedIds.has(item.id) &&
+                  !persistedWaybills.has(item.waybillNumber.trim().toUpperCase()),
+              ),
+            ];
+            deliveriesSwrCache.set(cacheKey, { items: nextDeliveries, fetchedAt: Date.now() });
+            return nextDeliveries;
+          })
+          .finally(() => {
+            inFlightDeliveriesRequests.delete(cacheKey);
+          });
+        inFlightDeliveriesRequests.set(cacheKey, requestPromise);
+      }
+
+      return requestPromise
+        .then((nextDeliveries) => {
+          if (!controller.signal.aborted) {
+            setDeliveries(nextDeliveries);
+          }
+        })
+        .catch((requestError: unknown) => {
+          if (requestError instanceof DOMException && requestError.name === "AbortError") return;
+          // Gracefully fallback to browser preview mock deliveries if server or schema is unavailable
+          const local = selectBrowserPreviewDeliveries({
+            dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,
+            dateTo: activeRange.endDate ? toDateKey(activeRange.endDate) : undefined,
+          });
+          if (local.length > 0) {
+            deliveriesSwrCache.set(cacheKey, { items: local, fetchedAt: Date.now() });
+            setDeliveries(local);
+            setError(null);
+          } else if (!deliveriesSwrCache.has(cacheKey)) {
+            setDeliveries([]);
+            setError(
+              requestError instanceof Error
+                ? requestError.message
+                : "Unable to load completed deliveries.",
+            );
+          }
+        })
+        .finally(() => {
+          endDateRangeLoad(loadId);
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
         });
-        const persistedIds = new Set(persisted.map((item) => item.id));
-        const persistedWaybills = new Set(
-          persisted.map((item) => item.waybillNumber.trim().toUpperCase()),
-        );
-        const nextDeliveries = [
-          ...persisted,
-          ...local.filter(
-            (item) =>
-              !persistedIds.has(item.id) &&
-              !persistedWaybills.has(item.waybillNumber.trim().toUpperCase()),
-          ),
-        ];
-        deliveriesSwrCache.set(cacheKey, nextDeliveries);
-        setDeliveries(nextDeliveries);
-      })
-      .catch((requestError: unknown) => {
-        if (requestError instanceof DOMException && requestError.name === "AbortError") return;
-        // Gracefully fallback to browser preview mock deliveries if server or schema is unavailable
-        const local = selectBrowserPreviewDeliveries({
-          dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,
-          dateTo: activeRange.endDate ? toDateKey(activeRange.endDate) : undefined,
-        });
-        if (local.length > 0) {
-          deliveriesSwrCache.set(cacheKey, local);
-          setDeliveries(local);
-          setError(null);
-        } else if (!deliveriesSwrCache.has(cacheKey)) {
-          setDeliveries([]);
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : "Unable to load completed deliveries.",
-          );
-        }
-      })
-      .finally(() => {
-        endDateRangeLoad(loadId);
-        setLoading(false);
-      });
     };
 
     void load();
     const reload = () => {
-      deliveriesSwrCache.clear();
-      if (!controller.signal.aborted) void load();
+      invalidatePersistedDeliveriesCache();
+      if (!controller.signal.aborted) void load(true);
     };
     const onStorage = (event: StorageEvent) => {
       if (controller.signal.aborted) return;
@@ -168,8 +190,8 @@ export function usePersistedDeliveries(range: DateRange, options: { allPages?: b
         event.key.startsWith("routex:delivery") ||
         event.key.includes("deliveries")
       ) {
-        deliveriesSwrCache.clear();
-        void load();
+        invalidatePersistedDeliveriesCache();
+        void load(true);
       }
     };
     window.addEventListener(BROWSER_PREVIEW_DELIVERIES_CHANGED, reload);

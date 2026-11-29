@@ -1081,13 +1081,6 @@ function DeliveryDetailsPageContent({
                 Trip revenue, expenses, and net profit
               </p>
             </div>
-            <div className="delivery-analytics-badges" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              {isComplete && delivery.marginPercent != null ? (
-                <span className="routex-badge tone-primary" style={{ fontWeight: 700 }}>
-                  {delivery.marginPercent.toFixed(1)}% MARGIN
-                </span>
-              ) : null}
-            </div>
           </div>
           <DeliveryFinancialBreakdown trip={delivery} />
         </section>
@@ -1320,15 +1313,15 @@ function DeliveryDetailsPageContent({
           </div>
         </div>
 
-        {/* 3. Unified Store Drop-offs & Documents Card (Scalable Bottom Section) */}
+        {/* 3. Unified Drop-offs & Documents Card (Scalable Bottom Section) */}
         <section
           className="records-card delivery-section-card delivery-fulfillment-unified-card"
-          aria-label="Store Drop-offs and POD Documents"
+          aria-label="Drop-offs and POD Documents"
         >
           <div className="section-card-header delivery-fulfillment-header">
             <div>
               <h2 className="section-card-title">
-                Store Drop-offs &amp; Documents
+                Drop-offs &amp; Documents
               </h2>
               <p className="section-card-subtitle">
                 Stop sequence, entry fees, and proof of delivery records
@@ -1347,12 +1340,12 @@ function DeliveryDetailsPageContent({
           </div>
 
           <div className="delivery-fulfillment-split-grid">
-            {/* Left Pane: Store Drop-offs Sequence & POD */}
+            {/* Left Pane: Drop-offs Sequence & POD */}
             <div className="delivery-fulfillment-pane is-dropoffs">
               <div className="delivery-fulfillment-pane-header">
                 <div className="delivery-fulfillment-pane-titles">
                   <h3 className="delivery-fulfillment-pane-title">
-                    Store Drop-offs &amp; POD{" "}
+                    Drop-offs &amp; POD{" "}
                     <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-text-muted)" }}>
                       ({totalDropoffs})
                     </span>

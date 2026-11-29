@@ -250,8 +250,14 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
         setDropoffs(
           del.dropoffs.map((d) => ({
             id: d.id,
-            storeName: d.storeName,
-            destinationArea: d.destinationArea,
+            storeName:
+              d.storeName && d.storeName.trim().toLowerCase() !== "pending store"
+                ? d.storeName
+                : "",
+            destinationArea:
+              d.destinationArea && d.destinationArea.trim().toLowerCase() !== "pending destination"
+                ? d.destinationArea
+                : "",
             dropoffCount: d.dropoffCount != null ? String(d.dropoffCount) : "1",
             entryFee: d.entryFee != null ? String(d.entryFee) : "",
             entryFeeStatus: d.entryFeeStatus ?? (d.entryFee != null ? "confirmed" : "not_applicable"),
@@ -990,8 +996,14 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
         return {
           id: dropoff.id || existingStop?.id || crypto.randomUUID(),
           sequence: index + 1,
-          storeName: dropoff.storeName,
-          destinationArea: dropoff.destinationArea,
+          storeName:
+            dropoff.storeName.trim().toLowerCase() === "pending store"
+              ? ""
+              : dropoff.storeName.trim(),
+          destinationArea:
+            dropoff.destinationArea.trim().toLowerCase() === "pending destination"
+              ? ""
+              : dropoff.destinationArea.trim(),
           dropoffCount: Math.max(1, parseInt(dropoff.dropoffCount, 10) || 1),
           entryFee: entryFeeVal ?? 0,
           entryFeeStatus: resolvedEntryFeeStatus,
@@ -1025,6 +1037,23 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     if (!isSubcontracted && !values.waybillNumber.trim()) {
       triggerSubmitError("Waybill number is required for owned trucks.");
       return;
+    }
+
+    // 2b. Each stop must have at least a Store name or a Location
+    for (let i = 0; i < dropoffs.length; i++) {
+      const stop = dropoffs[i];
+      const cleanStore =
+        stop.storeName.trim().toLowerCase() === "pending store" ? "" : stop.storeName.trim();
+      const cleanLocation =
+        stop.destinationArea.trim().toLowerCase() === "pending destination"
+          ? ""
+          : stop.destinationArea.trim();
+      if (!cleanStore && !cleanLocation) {
+        triggerSubmitError(
+          `Drop-off #${i + 1} must have at least a Store name or a Location.`,
+        );
+        return;
+      }
     }
 
     // 3. Delayed/in-transit fields: validated only if provided
@@ -1777,8 +1806,8 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
           <h1>{isEditMode ? "Edit delivery" : "Record delivery"}</h1>
           <p className="subtitle">
             {isEditMode
-              ? "Update trip details, store drop-offs, crew compensation, and expenses."
-              : "Complete trip details, store drop-offs, financials, and supporting documents."}
+              ? "Update trip details, drop-offs, crew compensation, and expenses."
+              : "Complete trip details, drop-offs, financials, and supporting documents."}
           </p>
         </div>
       </header>
@@ -1862,7 +1891,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                     </span>
                   )}
                 </div>
-                {!approvedTicket && (
+                {!approvedTicket && actor.role !== "admin" && !actor.isSuperadmin && (
                   <button
                     type="button"
                     onClick={() => setBackdatingModalOpen(true)}

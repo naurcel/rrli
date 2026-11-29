@@ -49,7 +49,7 @@ export function GlobalTooltip() {
     } catch {}
 
     function findTooltipTarget(node: EventTarget | null): HTMLElement | null {
-      if (!(node instanceof HTMLElement)) return null;
+      if (!(node instanceof Element)) return null;
       // If the node itself or an ancestor has aria-expanded="true", it's an open dropdown/menu trigger - don't show tooltip
       const expandedContainer = node.closest<HTMLElement>('[aria-expanded="true"]');
       if (expandedContainer) return null;
@@ -60,7 +60,7 @@ export function GlobalTooltip() {
         if (dataTooltipEl.getAttribute("aria-expanded") === "true") return null;
         return dataTooltipEl;
       }
-      const titleEl = node.closest<HTMLElement>("[title]");
+      const titleEl = node.closest<HTMLElement>("[title], [data-routex-title]");
       if (titleEl && titleEl.getAttribute("aria-expanded") === "true") return null;
       return titleEl;
     }
@@ -164,12 +164,20 @@ export function GlobalTooltip() {
       if (event.pointerType === "touch") return;
       const target = findTooltipTarget(event.target);
       if (target) {
+        if (activeElementRef.current === target) return;
         showTooltip(target);
       }
     }
 
     function handlePointerOut(event: PointerEvent) {
       if (event.pointerType === "touch") return;
+      if (
+        activeElementRef.current &&
+        event.relatedTarget instanceof Node &&
+        activeElementRef.current.contains(event.relatedTarget)
+      ) {
+        return;
+      }
       const related = findTooltipTarget(event.relatedTarget);
       if (related && related === activeElementRef.current) {
         return;

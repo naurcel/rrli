@@ -75,7 +75,7 @@ export type ReportTemplate = {
 export const CLIENT_SUMMARY_COLUMNS: readonly ColumnDefinition[] = [
   { id: "clientName", defaultLabel: "Client", dataType: "string", category: "identity", defaultAlign: "left", description: "Client company name" },
   { id: "deliveries", defaultLabel: "Deliveries", dataType: "number", category: "volume", defaultAlign: "right", description: "Total completed delivery trips" },
-  { id: "dropoffs", defaultLabel: "Store Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Total store-level stops served" },
+  { id: "dropoffs", defaultLabel: "Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Total drop-off stops served" },
   { id: "revenue", defaultLabel: "Delivery Revenue", dataType: "currency", category: "financial", defaultAlign: "right", description: "Billed delivery revenue (PHP)" },
   { id: "expenses", defaultLabel: "Trip Expenses", dataType: "currency", category: "expense", defaultAlign: "right", description: "Total operational trip expenses (PHP)" },
   { id: "netIncome", defaultLabel: "Net Profit", dataType: "currency", category: "financial", defaultAlign: "right", description: "Delivery revenue minus trip expenses (PHP)" },
@@ -88,7 +88,7 @@ export const TRUCK_SUMMARY_COLUMNS: readonly ColumnDefinition[] = [
   { id: "plateNumber", defaultLabel: "Plate Number", dataType: "string", category: "identity", defaultAlign: "left", description: "Vehicle license plate number" },
   { id: "truckType", defaultLabel: "Truck Type", dataType: "string", category: "identity", defaultAlign: "left", description: "Vehicle classification (4W, 6W, 10W)" },
   { id: "completedTrips", defaultLabel: "Deliveries", dataType: "number", category: "volume", defaultAlign: "right", description: "Total completed delivery trips" },
-  { id: "storesServed", defaultLabel: "Store Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Total store destinations visited" },
+  { id: "storesServed", defaultLabel: "Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Total destinations visited" },
   { id: "distanceKm", defaultLabel: "Distance", dataType: "number", category: "volume", defaultAlign: "right", description: "Total distance traveled in km" },
   { id: "revenue", defaultLabel: "Delivery Revenue", dataType: "currency", category: "financial", defaultAlign: "right", description: "Billed trip revenue (PHP)" },
   { id: "dieselExpenses", defaultLabel: "Diesel Fuel", dataType: "currency", category: "expense", defaultAlign: "right", description: "Fuel and diesel expenses (PHP)" },
@@ -119,7 +119,7 @@ export const TRIP_LEDGER_COLUMNS: readonly ColumnDefinition[] = [
   { id: "expenses", defaultLabel: "Trip Expenses", dataType: "currency", category: "expense", defaultAlign: "right", description: "Total consolidated trip expenses (PHP)" },
   { id: "netIncome", defaultLabel: "Net Profit", dataType: "currency", category: "financial", defaultAlign: "right", description: "Trip net profit (PHP)" },
   { id: "margin", defaultLabel: "Profit Margin", dataType: "percent", category: "financial", defaultAlign: "right", description: "Trip profit margin %" },
-  { id: "dropoffCount", defaultLabel: "Store Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Count of destination drop-offs" },
+  { id: "dropoffCount", defaultLabel: "Drop-offs", dataType: "number", category: "volume", defaultAlign: "right", description: "Count of destination drop-offs" },
   { id: "financialState", defaultLabel: "Financial State", dataType: "badge", category: "operational", defaultAlign: "center", description: "Finalized vs Incomplete" },
   { id: "podStatus", defaultLabel: "POD Status", dataType: "badge", category: "operational", defaultAlign: "center", description: "Document completeness indicator" },
 ];

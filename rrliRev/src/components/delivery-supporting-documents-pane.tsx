@@ -427,7 +427,7 @@ export function DeliverySupportingDocumentsPane({
             className={`supporting-docs-filter-btn ${filter === "stores" ? "is-active" : ""}`}
             onClick={() => setFilter("stores")}
           >
-            Store drop-offs ({storeLinkedCount})
+            Drop-offs ({storeLinkedCount})
           </button>
         </div>
       ) : null}

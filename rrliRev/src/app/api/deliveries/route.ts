@@ -52,7 +52,7 @@ const createDeliverySchema = z.object({
   clientName: z.string().trim().optional().default(""),
   plateNumber: z.string().trim().min(1, "Truck plate number is required."),
   truckTemperature: z.string().trim().optional().default(""),
-  origin: z.string().trim().optional().default("Pending Origin"),
+  origin: z.string().trim().optional().default("No record"),
   distanceKm: moneySchema.optional().default(0),
   fuelRate: moneySchema.optional().default(0),
   deliveryRate: z.number().finite().min(0, "Delivery revenue cannot be negative.").optional().default(0),
@@ -85,7 +85,7 @@ const createDeliverySchema = z.object({
     .array(
       z.object({
         storeName: z.string().trim().optional().default(""),
-        destinationArea: z.string().trim().optional().default("Pending Destination"),
+        destinationArea: z.string().trim().optional().default(""),
         dropoffCount: z.number().int().min(1).default(1).optional(),
         entryFee: optionalMoneySchema.optional().default(null),
         entryFeeStatus: expenseStatusSchema.optional().default("confirmed"),
@@ -140,6 +140,19 @@ const createDeliverySchema = z.object({
     }
   }
   data.dropoffs.forEach((dropoff, index) => {
+    const cleanStore =
+      dropoff.storeName.trim().toLowerCase() === "pending store" ? "" : dropoff.storeName.trim();
+    const cleanLocation =
+      dropoff.destinationArea.trim().toLowerCase() === "pending destination"
+        ? ""
+        : dropoff.destinationArea.trim();
+    if (!cleanStore && !cleanLocation) {
+      context.addIssue({
+        code: "custom",
+        path: ["dropoffs", index, "storeName"],
+        message: `Drop-off #${index + 1} must have at least a store name or a location.`,
+      });
+    }
     if (dropoff.entryFeeStatus === "not_applicable" && dropoff.entryFee != null) {
       context.addIssue({ code: "custom", path: ["dropoffs", index, "entryFee"], message: "Not applicable entry fees must not contain an amount." });
     }
@@ -494,7 +507,7 @@ export async function POST(request: Request) {
       truckTemperature: (parsed.data.truckTemperature || "Ambient") as TruckTemperature,
       truckOwnership: truck.ownershipType,
       rateBasis: truck.rateBasis,
-      origin: parsed.data.origin || "Pending Origin",
+      origin: parsed.data.origin || "No record",
       distanceKm: parsed.data.distanceKm ?? 0,
       fuelRate: parsed.data.fuelRate ?? 0,
       deliveryRate: parsed.data.deliveryRate ?? 0,

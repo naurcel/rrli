@@ -296,6 +296,8 @@ export function isDeliveryIncomplete(delivery: DeliveryTripRecord): boolean {
  * Once finances are complete, the record's revenue, expenses, and net profit are included in calculations.
  */
 export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
+  if (isDeliveryCancelled(delivery)) return true;
+
   if (delivery.deliveryRate == null || delivery.deliveryRate <= 0) return false;
   if (delivery.totalExpenses == null || !Number.isFinite(delivery.totalExpenses)) return false;
   if (delivery.netIncome == null || !Number.isFinite(delivery.netIncome)) return false;
@@ -677,11 +679,13 @@ export function summarizeTruckProfitability(
   const byPlate = new Map<string, TruckProfitabilitySummary>();
 
   for (const trip of deliveries) {
+    const cancelled = isDeliveryCancelled(trip);
     if (
-      trip.financialState !== "finalized" ||
-      trip.deliveryRate == null ||
-      trip.totalExpenses == null ||
-      trip.netIncome == null
+      !cancelled &&
+      (trip.financialState !== "finalized" ||
+        trip.deliveryRate == null ||
+        trip.totalExpenses == null ||
+        trip.netIncome == null)
     ) {
       continue;
     }
@@ -694,27 +698,34 @@ export function summarizeTruckProfitability(
       (trip.expenses.helperDailyRate ?? 0);
     const entryAndOther =
       (trip.expenses.entryFees ?? 0) + (trip.expenses.otherExpenses ?? 0);
+    const effectiveRate = trip.deliveryRate ?? 0;
+    const effectiveExpenses =
+      trip.totalExpenses ??
+      ((trip.expenses.dieselExpenses ?? 0) +
+        (trip.expenses.tollGateExpenses ?? 0) +
+        crewCosts +
+        entryAndOther);
 
     if (!existing) {
-      const netProfit = trip.deliveryRate - trip.totalExpenses;
+      const netProfit = effectiveRate - effectiveExpenses;
       byPlate.set(plateKey, {
         plateNumber: trip.plateNumber,
         truckType: trip.truckType,
         completedTrips: 1,
         totalStoresServed: getTripTotalDropoffs(trip.dropoffs),
         totalDistanceKm: trip.distanceKm,
-        totalEarnings: trip.deliveryRate,
+        totalEarnings: effectiveRate,
         totalDieselExpenses: trip.expenses.dieselExpenses ?? 0,
         totalTollExpenses: trip.expenses.tollGateExpenses ?? 0,
         totalCrewCosts: crewCosts,
         totalEntryAndOtherExpenses: entryAndOther,
-        totalExpenses: trip.totalExpenses,
+        totalExpenses: effectiveExpenses,
         netProfit,
-        marginPercent: calculateProfitMargin(trip.deliveryRate, netProfit),
+        marginPercent: calculateProfitMargin(effectiveRate, netProfit),
       });
     } else {
-      const totalEarnings = existing.totalEarnings + trip.deliveryRate;
-      const totalExpenses = existing.totalExpenses + trip.totalExpenses;
+      const totalEarnings = existing.totalEarnings + effectiveRate;
+      const totalExpenses = existing.totalExpenses + effectiveExpenses;
       const netProfit = totalEarnings - totalExpenses;
 
       byPlate.set(plateKey, {

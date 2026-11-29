@@ -400,7 +400,7 @@ export default function PodDocumentsPage() {
           <div>
             <h1>POD Documents</h1>
             <p className="subtitle">
-              Proof of delivery files by store drop-off.
+              Proof of delivery files by drop-off.
             </p>
           </div>
           {canManage ? (
@@ -438,7 +438,7 @@ export default function PodDocumentsPage() {
 
         <section className="stat-grid" aria-label="POD document totals">
           <article className="stat-card">
-            <span className="stat-label">STORE DROP-OFFS</span>
+            <span className="stat-label">DROP-OFFS</span>
             <strong>{counts.total}</strong>
             <span className="stat-meta">{deliveries.length} completed trips</span>
           </article>
@@ -511,7 +511,7 @@ export default function PodDocumentsPage() {
                     <th>Date</th>
                     <th>Client</th>
                     <th>Truck</th>
-                    <th>Store Drop-off & Store Name</th>
+                    <th>Drop-off & Store Name</th>
                     <th>POD Status</th>
                     <th>Document Reference</th>
                   </tr>
@@ -529,7 +529,7 @@ export default function PodDocumentsPage() {
                   ) : filteredStops.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="table-empty-cell">
-                        <div className="empty-state minimal" title="No store drop-offs match the selected document filter or date range">
+                        <div className="empty-state minimal" title="No drop-offs match the selected document filter or date range">
                           <strong className="empty-state-title">
                             {bufferedQuery.trim() ? `No drop-offs match "${searchQuery.trim()}"` : "No drop-offs match this view"}
                           </strong>
@@ -612,7 +612,7 @@ export default function PodDocumentsPage() {
               <div>
                 <h2 id="doc-dialog-title">Proof of Delivery Document</h2>
                 <p>
-                  Store Drop-off #{inspectingStop.stop.sequence} · {inspectingStop.stop.storeName} ({inspectingStop.waybillNumber})
+                  Drop-off #{inspectingStop.stop.sequence} · {inspectingStop.stop.storeName} ({inspectingStop.waybillNumber})
                 </p>
               </div>
               <button
@@ -668,7 +668,7 @@ export default function PodDocumentsPage() {
                   </div>
                   <div className="pod-empty-content">
                     <h4>No Proof of Delivery Attached</h4>
-                    <p>No document uploaded for Store Drop-off #{inspectingStop.stop.sequence} ({inspectingStop.stop.storeName}).</p>
+                    <p>No document uploaded for Drop-off #{inspectingStop.stop.sequence} ({inspectingStop.stop.storeName}).</p>
                     {canManage ? (
                       <span className="pod-empty-hint">Upload receipt or signed document below.</span>
                     ) : (

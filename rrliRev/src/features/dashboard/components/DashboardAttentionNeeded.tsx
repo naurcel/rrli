@@ -5,6 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
+import {
+  getDeliveryIncompleteIssues,
+  isDeliveryCancelled,
+} from "@/features/deliveries/delivery-domain";
+import { getDeliveryAttentionFlags } from "@/features/deliveries/delivery-attention-flags";
 
 export type AttentionIssue = {
   label: string;
@@ -15,6 +20,35 @@ export type DeliveryAttentionItem = {
   delivery: DeliveryLedgerItem;
   issues: AttentionIssue[];
 };
+
+export function buildDashboardAttentionItems(
+  deliveries: readonly DeliveryLedgerItem[],
+): DeliveryAttentionItem[] {
+  return deliveries
+    .filter((delivery) => !isDeliveryCancelled(delivery))
+    .map((delivery) => {
+      const autoIssues = getDeliveryIncompleteIssues(delivery)
+        .filter(
+          (issue) =>
+            !/fuel|diesel|gasoline|receipt/i.test(issue) &&
+            !/pod|proof of delivery/i.test(issue),
+        )
+        .map((label) => ({ label, tooltip: label }));
+      const manualFlags = getDeliveryAttentionFlags(delivery.id)
+        .filter((flag) => !flag.resolved)
+        .map((flag) => ({
+          label: flag.text,
+          tooltip: flag.createdBy
+            ? `Flagged by ${flag.createdBy}: ${flag.text}`
+            : flag.text,
+        }));
+      return {
+        delivery,
+        issues: [...manualFlags, ...autoIssues],
+      };
+    })
+    .filter((item) => item.issues.length > 0);
+}
 
 export type DashboardAttentionNeededProps = {
   items: DeliveryAttentionItem[];

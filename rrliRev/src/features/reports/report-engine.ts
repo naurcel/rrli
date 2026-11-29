@@ -10,6 +10,7 @@ import * as XLSX from "xlsx";
 import {
   type DeliveryTripRecord,
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   summarizeTruckProfitability,
 } from "../deliveries/delivery-domain.ts";
@@ -166,7 +167,8 @@ export function generateReportRows(
   const activeTruckPlates = new Set<string>();
 
   for (const delivery of filtered) {
-    const isFinalized = delivery.financialState === "finalized";
+    const isFinalized =
+      delivery.financialState === "finalized" || isDeliveryCancelled(delivery);
     if (isFinalized) {
       grossEarnings += delivery.deliveryRate ?? 0;
       totalExpenses += delivery.totalExpenses ?? 0;
@@ -352,7 +354,11 @@ export function generateReportRows(
       netIncome: d.netIncome,
       margin: d.marginPercent,
       dropoffCount: getTripTotalDropoffs(d.dropoffs),
-      financialState: d.financialState === "finalized" ? "Completed" : "Incomplete",
+      financialState: isDeliveryCancelled(d)
+        ? "Cancelled"
+        : d.financialState === "finalized"
+          ? "Completed"
+          : "Incomplete",
       podStatus: d.podStatus,
     };
   });

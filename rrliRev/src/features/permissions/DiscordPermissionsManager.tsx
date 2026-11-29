@@ -900,16 +900,15 @@ export function DiscordPermissionsManager({
             </div>
           ) : (
             <div className="discord-perms-body">
-              {/* Entity Header Banner */}
+              {/* Entity Header Banner (hidden for built-in role views) */}
+              {selectedEntity.kind !== "role" && (
               <div className="discord-entity-banner">
                 <div className="discord-entity-banner-left">
                   {(() => {
                     const bannerAvatarUrl =
                       selectedEntity.kind === "user" ? resolveStaffAvatarUrl(selectedUser) : null;
                     const bannerRoleColors =
-                      selectedEntity.kind === "role"
-                        ? getRoleBadgeColors(selectedEntity.roleKey)
-                        : selectedEntity.kind === "custom_role"
+                      selectedEntity.kind === "custom_role"
                         ? getRoleBadgeColors("custom")
                         : null;
                     return (
@@ -927,9 +926,7 @@ export function DiscordPermissionsManager({
                             : {}),
                         }}
                       >
-                        {selectedEntity.kind === "role" ? (
-                          entityTitle.charAt(0)
-                        ) : selectedEntity.kind === "custom_role" ? (
+                        {selectedEntity.kind === "custom_role" ? (
                           selectedCustomRole?.name.charAt(0) || "C"
                         ) : bannerAvatarUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -961,7 +958,7 @@ export function DiscordPermissionsManager({
                         <span className="discord-banner-custom-tag">Custom Role</span>
                       )}
                     </div>
-                    {selectedEntity.kind !== "role" && entityDescription ? (
+                    {entityDescription ? (
                       <p className="discord-banner-desc-text">{entityDescription}</p>
                     ) : null}
                   </div>
@@ -1034,6 +1031,7 @@ export function DiscordPermissionsManager({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Authority Notice Banners */}
               {selectedEntity.kind === "role" && selectedEntity.roleKey === "superadmin" && (

@@ -790,7 +790,7 @@ export default function ReportsPage() {
                   </strong>
                 </div>
                 <div className="report-stat-item" style={{ border: "1px solid #e5e7eb", borderRadius: "4px", padding: "6px 10px", background: "#f9fafb" }}>
-                  <span style={{ display: "block", fontSize: "9.5px", color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Store Drop-offs</span>
+                  <span style={{ display: "block", fontSize: "9.5px", color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Drop-offs</span>
                   <strong style={{ display: "block", fontSize: "14px", fontWeight: 800, color: "#111827" }}>
                     {processedReport.totals.totalStoreDropoffs}
                   </strong>

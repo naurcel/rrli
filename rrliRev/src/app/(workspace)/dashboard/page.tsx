@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAuthenticatedActor } from "@/components/auth-context";
+import { DESIGN_PREFERENCES_EVENT } from "@/components/design-preferences";
 import {
   formatDateRange,
   parseDateValue,
@@ -17,6 +18,7 @@ import {
   calculateTopClient,
 } from "@/features/dashboard/dashboard-kpi";
 import {
+  buildDashboardAttentionItems,
   DashboardAttentionNeeded,
   DashboardFinancialChart,
   DashboardHeader,
@@ -26,16 +28,11 @@ import {
   type TruckRankingMetric,
 } from "@/features/dashboard/components";
 import {
-  getDeliveryIncompleteIssues,
-  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
   summarizeTruckProfitability,
 } from "@/features/deliveries/delivery-domain";
-import {
-  DELIVERY_FLAGS_CHANGED_EVENT,
-  getDeliveryAttentionFlags,
-} from "@/features/deliveries/delivery-attention-flags";
+import { DELIVERY_FLAGS_CHANGED_EVENT } from "@/features/deliveries/delivery-attention-flags";
 import {
   useDeliveryProfitabilitySummary,
   type PersistedTruckSummary,
@@ -182,12 +179,19 @@ export default function DashboardPage() {
   }, []);
 
   const [flagsVersion, setFlagsVersion] = useState(0);
+  const [isCompact, setIsCompact] = useState(false);
 
   useEffect(() => {
+    const syncCompact = () => {
+      setIsCompact(document.documentElement.dataset.compactness === "compact");
+    };
+    syncCompact();
+    window.addEventListener(DESIGN_PREFERENCES_EVENT, syncCompact);
     const handleFlagsChanged = () => setFlagsVersion((v) => v + 1);
     window.addEventListener(DELIVERY_FLAGS_CHANGED_EVENT, handleFlagsChanged);
     window.addEventListener("storage", handleFlagsChanged);
     return () => {
+      window.removeEventListener(DESIGN_PREFERENCES_EVENT, syncCompact);
       window.removeEventListener(DELIVERY_FLAGS_CHANGED_EVENT, handleFlagsChanged);
       window.removeEventListener("storage", handleFlagsChanged);
     };
@@ -196,33 +200,7 @@ export default function DashboardPage() {
   const filteredDeliveries = deliveries;
   const deliveriesWithMissingDetails = useMemo(() => {
     void flagsVersion;
-    return filteredDeliveries
-      .filter((delivery) => !isDeliveryCancelled(delivery))
-      .map((delivery) => {
-        const autoIssues = getDeliveryIncompleteIssues(delivery)
-          .filter(
-            (issue) =>
-              !/fuel|diesel|gasoline|receipt/i.test(issue) &&
-              !/pod|proof of delivery/i.test(issue),
-          )
-          .map((label) => ({
-            label,
-            tooltip: label,
-          }));
-        const manualFlags = getDeliveryAttentionFlags(delivery.id)
-          .filter((flag) => !flag.resolved)
-          .map((flag) => ({
-            label: flag.text,
-            tooltip: flag.createdBy
-              ? `Flagged by ${flag.createdBy}: ${flag.text}`
-              : flag.text,
-          }));
-        return {
-          delivery,
-          issues: [...manualFlags, ...autoIssues],
-        };
-      })
-      .filter((item) => item.issues.length > 0);
+    return buildDashboardAttentionItems(filteredDeliveries);
   }, [filteredDeliveries, flagsVersion]);
 
   const topClientData = useMemo(
@@ -255,8 +233,8 @@ export default function DashboardPage() {
   }, [deliverySort, filteredDeliveries]);
 
   const recentDeliveries = useMemo(() => {
-    return sortedDeliveries.slice(0, 8);
-  }, [sortedDeliveries]);
+    return sortedDeliveries.slice(0, isCompact ? 12 : 8);
+  }, [sortedDeliveries, isCompact]);
 
   const rangeKey = `${range.startDate?.getTime() ?? "all"}-${range.endDate?.getTime() ?? "all"}`;
 

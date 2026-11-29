@@ -446,19 +446,25 @@ export function DashboardFinancialChart({
         </TabList>
 
         <div className="chart-toolbar-actions">
-          {metric === "comparison" && (
-            <div className="chart-comparison-key" aria-label="Chart series legend">
-              <span className="chart-key-item">
-                <i className="legend-dot-revenue" /> Revenue
-              </span>
-              <span className="chart-key-item">
-                <i className="legend-dot-expenses" /> Expenses
-              </span>
-              <span className="chart-key-item">
-                <i className="legend-dot-profit" /> Net profit
-              </span>
-            </div>
-          )}
+          <div
+            className="chart-comparison-key"
+            aria-label="Chart series legend"
+            aria-hidden={metric !== "comparison"}
+            style={{
+              visibility: metric === "comparison" ? "visible" : "hidden",
+              pointerEvents: metric === "comparison" ? "auto" : "none",
+            }}
+          >
+            <span className="chart-key-item">
+              <i className="legend-dot-revenue" /> Revenue
+            </span>
+            <span className="chart-key-item">
+              <i className="legend-dot-expenses" /> Expenses
+            </span>
+            <span className="chart-key-item">
+              <i className="legend-dot-profit" /> Net profit
+            </span>
+          </div>
 
           <div className="chart-view-mode-toggle" role="group" aria-label="Chart view mode">
             <IconButton

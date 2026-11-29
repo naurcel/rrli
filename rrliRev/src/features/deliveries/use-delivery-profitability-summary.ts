@@ -40,7 +40,9 @@ function dateKey(value: Date | null): string | null {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 }
 
-const summarySwrCache = new Map<string, PersistedProfitabilitySummary>();
+const SUMMARY_CACHE_TTL_MS = 10_000;
+const summarySwrCache = new Map<string, { summary: PersistedProfitabilitySummary; fetchedAt: number }>();
+const inFlightSummaryRequests = new Map<string, Promise<PersistedProfitabilitySummary>>();
 
 export function useDeliveryProfitabilitySummary(range: DateRange) {
   const start = dateKey(range.startDate);
@@ -48,7 +50,7 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
   const cacheKey = `${start ?? "all"}:${end ?? "all"}`;
 
   const [summary, setSummary] = useState<PersistedProfitabilitySummary | null>(
-    () => summarySwrCache.get(cacheKey) ?? null,
+    () => summarySwrCache.get(cacheKey)?.summary ?? null,
   );
   const [loading, setLoading] = useState<boolean>(() => !summarySwrCache.has(cacheKey));
   const [error, setError] = useState<string | null>(null);
@@ -62,8 +64,11 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
 
     const cached = summarySwrCache.get(cacheKey);
     if (cached) {
-      setSummary(cached);
+      setSummary(cached.summary);
       setLoading(false);
+      if (Date.now() - cached.fetchedAt < SUMMARY_CACHE_TTL_MS) {
+        return;
+      }
     } else {
       setLoading(true);
     }
@@ -80,31 +85,45 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
           trucks: [],
         };
         const archiveSummary = mergeBrowserPreviewSummary(emptySummary, start, end, []);
-        summarySwrCache.set(cacheKey, archiveSummary);
+        summarySwrCache.set(cacheKey, { summary: archiveSummary, fetchedAt: Date.now() });
         setSummary(archiveSummary);
         setLoading(false);
         return;
       }
 
       beginDateRangeLoad(loadId);
-      return fetch(`/api/deliveries/summary?${params}`, { signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json() as {
-          ok?: boolean;
-          message?: string;
-          source?: string;
-          summary?: PersistedProfitabilitySummary;
-          includedDeliveryIds?: string[];
-        };
-        if (!response.ok || !payload.ok || !payload.summary) throw new Error(payload.message ?? "Unable to load profitability summary.");
-        const nextSummary = payload.source === "bundled-mock"
-          ? mergeBrowserPreviewSummary(payload.summary, start, end, payload.includedDeliveryIds)
-          : payload.summary;
-        summarySwrCache.set(cacheKey, nextSummary);
+      let request = inFlightSummaryRequests.get(cacheKey);
+      if (!request) {
+        request = fetch(`/api/deliveries/summary?${params}`)
+          .then(async (response) => {
+            const payload = await response.json() as {
+              ok?: boolean;
+              message?: string;
+              source?: string;
+              summary?: PersistedProfitabilitySummary;
+              includedDeliveryIds?: string[];
+            };
+            if (!response.ok || !payload.ok || !payload.summary) {
+              throw new Error(payload.message ?? "Unable to load profitability summary.");
+            }
+            const nextSummary = payload.source === "bundled-mock"
+              ? mergeBrowserPreviewSummary(payload.summary, start, end, payload.includedDeliveryIds)
+              : payload.summary;
+            summarySwrCache.set(cacheKey, { summary: nextSummary, fetchedAt: Date.now() });
+            return nextSummary;
+          })
+          .finally(() => {
+            inFlightSummaryRequests.delete(cacheKey);
+          });
+        inFlightSummaryRequests.set(cacheKey, request);
+      }
+      return request
+      .then((nextSummary) => {
+        if (controller.signal.aborted) return;
         setSummary(nextSummary);
       })
       .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === "AbortError")) return;
         const emptySummary: PersistedProfitabilitySummary = {
           deliveries: 0,
           revenue: 0,
@@ -115,7 +134,7 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
         };
         const fallback = mergeBrowserPreviewSummary(emptySummary, start, end, []);
         if (fallback.deliveries > 0) {
-          summarySwrCache.set(cacheKey, fallback);
+          summarySwrCache.set(cacheKey, { summary: fallback, fetchedAt: Date.now() });
           setSummary(fallback);
           setError(null);
         } else if (!summarySwrCache.has(cacheKey)) {
@@ -125,12 +144,13 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
       })
       .finally(() => {
         endDateRangeLoad(loadId);
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
     };
     void load();
     const reload = () => {
       summarySwrCache.clear();
+      inFlightSummaryRequests.clear();
       if (!controller.signal.aborted) void load();
     };
     const onStorage = (event: StorageEvent) => {
@@ -142,6 +162,7 @@ export function useDeliveryProfitabilitySummary(range: DateRange) {
         event.key.includes("deliveries")
       ) {
         summarySwrCache.clear();
+        inFlightSummaryRequests.clear();
         void load();
       }
     };

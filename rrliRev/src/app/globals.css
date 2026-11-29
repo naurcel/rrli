@@ -12723,7 +12723,7 @@ html[data-theme="dark"] .profit-negative {
 /* 2-Column Main Showcase: Large Chart vs Itemized Groups */
 .breakdown-main-showcase {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
   gap: 20px;
   align-items: start;
   width: 100%;

@@ -392,14 +392,9 @@ export function ViewTripExpensesModal<T extends DeliveryTripRecord = DeliveryTri
               <div style={{ textAlign: "right" }}>
                 <span
                   style={{
-                    display: "inline-block",
-                    padding: "3px 8px",
-                    borderRadius: "6px",
-                    fontSize: "10.5px",
+                    fontSize: "11px",
                     fontWeight: 700,
-                    background: isComplete ? "rgba(16, 185, 129, 0.12)" : "rgba(239, 68, 68, 0.12)",
                     color: isComplete ? "#059669" : "#dc2626",
-                    border: `1px solid ${isComplete ? "rgba(16, 185, 129, 0.25)" : "rgba(239, 68, 68, 0.25)"}`,
                   }}
                 >
                   {isComplete ? "Completed" : "Pending Verification"}

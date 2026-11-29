@@ -139,14 +139,30 @@ export function ExpenseDonutPieChart({
                 : "Visualization unavailable due to incomplete items."}
             </desc>
 
-            {/* Background circle / empty track */}
+            <defs>
+              <radialGradient id={`${chartId}-neumorph-sheen`} cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
+                <stop offset="55%" stopColor="#ffffff" stopOpacity="0.04" />
+                <stop offset="100%" stopColor="#0f172a" stopOpacity="0.14" />
+              </radialGradient>
+            </defs>
+
+            {/* Recessed neumorphic track */}
+            <circle
+              cx="100"
+              cy="100"
+              r="86"
+              fill="var(--color-page, #f1f5f9)"
+              stroke="var(--color-border, rgba(148, 163, 184, 0.25))"
+              strokeWidth="1"
+            />
             <circle
               cx="100"
               cy="100"
               r="82"
               fill="var(--color-surface-subtle, #f8fafc)"
-              stroke="var(--color-border, rgba(148, 163, 184, 0.25))"
-              strokeWidth="1"
+              stroke="rgba(255, 255, 255, 0.65)"
+              strokeWidth="1.5"
             />
 
             {!isComplete ? (
@@ -238,6 +254,22 @@ export function ExpenseDonutPieChart({
                       />
                     );
                   })}
+                  <circle
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill={`url(#${chartId}-neumorph-sheen)`}
+                    pointerEvents="none"
+                  />
+                  <circle
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.35)"
+                    strokeWidth="1.5"
+                    pointerEvents="none"
+                  />
                 </g>
 
                 {innerRadius > 0 && (
@@ -708,9 +740,6 @@ export function DeliveryFinancialBreakdown({
                 Profitability
               </button>
             </div>
-            <span className="section-tag">
-              {model.isFinanciallyComplete ? "Confirmed" : "Incomplete"}
-            </span>
           </div>
 
           {chartView === "distribution" ? (
@@ -735,99 +764,9 @@ export function DeliveryFinancialBreakdown({
           )}
         </section>
 
-        {/* Right: Itemized Financial Breakdown Groups */}
+        {/* Right: Crew Compensation Breakdown */}
         <div className="breakdown-groups-column">
-          {/* GROUP A: Trip Expenses */}
-          <div className="breakdown-group-card">
-            <div className="group-card-header">
-              <h4 className="group-title">Trip Expenses</h4>
-              {model.isTransitComplete && model.transitSubtotal != null ? (
-                <span className="group-subtotal">{formatPeso(model.transitSubtotal)}</span>
-              ) : (
-                <StatusWarningIcon size={12} title="Incomplete trip expenses" />
-              )}
-            </div>
-
-            <div className="group-items-list">
-              {/* Diesel */}
-              <div className="breakdown-item-row">
-                <div className="item-meta">
-                  <span className="item-color-indicator" style={{ backgroundColor: "#f59e0b" }} />
-                  <div>
-                    <span className="item-name">Diesel</span>
-                  </div>
-                </div>
-                <div className="item-value-box">
-                  {trip.expenseStates.dieselExpenses === "unknown" ? (
-                    <StatusWarningIcon size={12} title="Pending diesel expense" />
-                  ) : trip.expenseStates.dieselExpenses === "not_applicable" ? (
-                    <StatusNeutralBadge title="Not applicable" />
-                  ) : (
-                    <span className="item-val-bold">{formatPeso(trip.expenses.dieselExpenses)}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Toll Gates */}
-              <div className="breakdown-item-row">
-                <div className="item-meta">
-                  <span className="item-color-indicator" style={{ backgroundColor: "#6366f1" }} />
-                  <div>
-                    <span className="item-name">Toll Gates</span>
-                  </div>
-                </div>
-                <div className="item-value-box">
-                  {trip.expenseStates.tollGateExpenses === "unknown" ? (
-                    <StatusWarningIcon size={12} title="Pending toll expense" />
-                  ) : trip.expenseStates.tollGateExpenses === "not_applicable" ? (
-                    <StatusNeutralBadge title="Not applicable" />
-                  ) : (
-                    <span className="item-val-bold">{formatPeso(trip.expenses.tollGateExpenses)}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Entry Fees */}
-              <div className="breakdown-item-row">
-                <div className="item-meta">
-                  <span className="item-color-indicator" style={{ backgroundColor: "#10b981" }} />
-                  <div>
-                    <span className="item-name">Entry Fees</span>
-                  </div>
-                </div>
-                <div className="item-value-box">
-                  {trip.expenseStates.entryFees === "unknown" ? (
-                    <StatusWarningIcon size={12} title="Pending entry fees" />
-                  ) : trip.expenseStates.entryFees === "not_applicable" ? (
-                    <StatusNeutralBadge title="Not applicable" />
-                  ) : (
-                    <span className="item-val-bold">{formatPeso(trip.expenses.entryFees)}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Other Expenses */}
-              <div className="breakdown-item-row">
-                <div className="item-meta">
-                  <span className="item-color-indicator" style={{ backgroundColor: "#8b5cf6" }} />
-                  <div>
-                    <span className="item-name">Other Expenses</span>
-                  </div>
-                </div>
-                <div className="item-value-box">
-                  {trip.expenseStates.otherExpenses === "unknown" ? (
-                    <StatusWarningIcon size={12} title="Pending expenses" />
-                  ) : trip.expenseStates.otherExpenses === "not_applicable" ? (
-                    <StatusNeutralBadge title="Not applicable" />
-                  ) : (
-                    <span className="item-val-bold">{formatPeso(trip.expenses.otherExpenses)}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* GROUP B: Crew Compensation */}
+          {/* Crew Compensation */}
           <div className="breakdown-group-card">
             <div className="group-card-header">
               <h4 className="group-title">Crew Compensation</h4>

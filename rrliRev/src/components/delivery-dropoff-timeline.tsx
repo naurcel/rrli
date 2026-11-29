@@ -117,7 +117,7 @@ export function DeliveryDropoffTimeline({
             <div className="drawer-dropoff-card">
               <div className="drawer-dropoff-card-header">
                 <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                  <strong style={{ fontSize: "12.5px", color: "var(--color-text-primary)" }}>Stop #{stopNumber}</strong>
+                  <strong style={{ fontSize: "12.5px", color: "var(--color-text-primary)" }}>{stopDisplayTitle}</strong>
                   <span style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>
                     · {stop.dropoffCount ?? 1} {(stop.dropoffCount ?? 1) === 1 ? "drop-off" : "drop-offs"}
                   </span>
@@ -226,37 +226,32 @@ export function DeliveryDropoffTimeline({
                 </div>
               </div>
 
-              <div className="drawer-dropoff-body">
-                {hasStoreName ? (
-                  <>
-                    <strong className="drawer-dropoff-store">{stop.storeName}</strong>
-                    {stop.destinationArea ? (
-                      <span className="drawer-dropoff-destination">{stop.destinationArea}</span>
-                    ) : null}
-                  </>
-                ) : stop.destinationArea ? (
-                  <strong className="drawer-dropoff-store">{stop.destinationArea}</strong>
-                ) : null}
-                {stop.notes ? (
-                  <p className="drawer-dropoff-notes-text" title="Drop-off remarks">
-                    <svg
-                      width="10"
-                      height="10"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
-                    <span>{stop.notes}</span>
-                  </p>
-                ) : null}
-              </div>
+              {(hasStoreName && stop.destinationArea) || stop.notes ? (
+                <div className="drawer-dropoff-body">
+                  {hasStoreName && stop.destinationArea ? (
+                    <span className="drawer-dropoff-destination">{stop.destinationArea}</span>
+                  ) : null}
+                  {stop.notes ? (
+                    <p className="drawer-dropoff-notes-text" title="Drop-off remarks">
+                      <svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                      <span>{stop.notes}</span>
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="drawer-dropoff-footer" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>

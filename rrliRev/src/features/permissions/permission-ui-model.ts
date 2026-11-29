@@ -74,8 +74,8 @@ export const FRIENDLY_PERMISSIONS: readonly FriendlyPermissionDefinition[] = [
   },
   {
     key: "dropoffs:manage",
-    title: "Manage Store Drop-offs",
-    description: "Add, modify, and sequence multi-stop store drop-off locations and delivery quantities per trip.",
+    title: "Manage Drop-offs",
+    description: "Add, modify, and sequence multi-stop drop-off locations and delivery quantities per trip.",
     category: "deliveries",
     categoryLabel: "Deliveries & Dispatch",
   },
