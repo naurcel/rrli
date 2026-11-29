@@ -1125,7 +1125,22 @@ function DeliveryDetailsPageContent({
                 </div>
                 <div className="detail-meta-item" style={{ gridColumn: "1 / -1" }}>
                   <span className="meta-label">Origin</span>
-                  <strong className="meta-value">{delivery.origin || "Default Origin"}</strong>
+                  {(() => {
+                    const normalized = delivery.origin?.trim().toLowerCase() ?? "";
+                    const isMissing =
+                      !normalized ||
+                      normalized === "pending origin" ||
+                      normalized === "default origin" ||
+                      normalized === "no record";
+                    return (
+                      <strong
+                        className="meta-value"
+                        style={isMissing ? { color: "var(--color-text-muted)", fontWeight: 500 } : undefined}
+                      >
+                        {isMissing ? "No record" : delivery.origin}
+                      </strong>
+                    );
+                  })()}
                 </div>
                 <div className="detail-meta-item">
                   <span className="meta-label">Distance</span>

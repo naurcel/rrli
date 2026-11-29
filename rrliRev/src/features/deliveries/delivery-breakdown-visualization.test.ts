@@ -239,9 +239,11 @@ test("RouteX: Delivery Breakdown UI & Visualization Improvements", async (t) => 
     assert.equal(resolution.netIncome, 16600);
     assert.equal(resolution.marginPercent, 66.4);
 
-    // Donut Slices should compute 6 active slices
+    // Donut Slices should compute 5 active slices (Driver & Helper combined into crew)
     const arcs = computeDonutArcs(resolution.expenseSlices, resolution.totalExpenses);
-    assert.equal(arcs.length, 6, "All 6 expense categories should produce slices");
+    assert.equal(arcs.length, 5, "All 5 expense categories (with Driver & Helper combined) should produce slices");
+    const crewArc = arcs.find((a) => a.slice.id === "crew");
+    assert.equal(crewArc?.slice.amount, (resolution.driverTotal ?? 0) + (resolution.helperTotal ?? 0));
     const arcTotal = arcs.reduce((acc, curr) => acc + curr.slice.amount, 0);
     assert.equal(arcTotal, 8400, "Arc amounts must equal total expenses");
   });

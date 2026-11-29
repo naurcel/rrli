@@ -401,42 +401,25 @@ export function BackdatingTicketsModal({
 
                         {/* Status badge */}
                         <span
-                          className={`export-status-pill status-${t.status}`}
+                          className={`routex-badge ${
+                            t.status === "approved"
+                              ? "tone-success"
+                              : t.status === "rejected"
+                                ? "tone-danger"
+                                : "tone-warning"
+                          }`}
                           style={{ flexShrink: 0 }}
                         >
                           {t.status === "approved" ? "Approved" : t.status === "rejected" ? "Rejected" : "Pending"}
                         </span>
                       </div>
 
-                      {/* Client / Plate tags */}
+                      {/* Client / Plate metadata */}
                       {(t.clientName || t.plateNumber) && (
-                        <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-                          {t.clientName ? (
-                            <span
-                              style={{
-                                fontSize: "11px",
-                                fontWeight: 550,
-                                padding: "1px 7px",
-                                borderRadius: "4px",
-                                background: "var(--color-surface-subtle)",
-                                color: "var(--color-text-secondary)",
-                                border: "1px solid var(--color-border)",
-                              }}
-                            >
-                              Client: {t.clientName}
-                            </span>
-                          ) : null}
-                          {t.plateNumber ? (
-                            <span
-                              style={{
-                                fontSize: "11px",
-                                fontWeight: 600,
-                                color: "var(--color-text-secondary)",
-                              }}
-                            >
-                              Plate: {t.plateNumber}
-                            </span>
-                          ) : null}
+                        <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: "11.5px", color: "var(--color-text-secondary)" }}>
+                          {t.clientName ? <span><strong>Client:</strong> {t.clientName}</span> : null}
+                          {t.clientName && t.plateNumber ? <span aria-hidden="true">·</span> : null}
+                          {t.plateNumber ? <span><strong>Plate:</strong> {t.plateNumber}</span> : null}
                         </div>
                       )}
 
@@ -489,23 +472,25 @@ export function BackdatingTicketsModal({
                       {isAdmin && t.status === "pending" && (
                         <div style={{ marginTop: "4px", borderTop: "1px solid var(--color-border)", paddingTop: "10px" }}>
                           {activeDecisionId === t.id ? (
-                            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                              <label style={{ fontSize: "11.5px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                                Review Notes (Optional):
+                            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                              <div className="settings-form-field" style={{ gap: "5px" }}>
+                                <label
+                                  htmlFor={`backdating-decision-notes-${t.id}`}
+                                  style={{ fontSize: "11.5px", fontWeight: 600, color: "var(--color-text-secondary)" }}
+                                >
+                                  Review Notes (Optional)
+                                </label>
                                 <input
+                                  id={`backdating-decision-notes-${t.id}`}
                                   type="text"
                                   value={decisionNotes}
                                   onChange={(e) => setDecisionNotes(e.target.value)}
                                   placeholder="e.g. Verified paper logsheet with dispatch manager."
-                                  className="export-review-input"
-                                  style={{
-                                    marginTop: "4px",
-                                    width: "100%",
-                                    maxWidth: "100%",
-                                  }}
+                                  className="settings-input"
+                                  style={{ width: "100%", maxWidth: "100%" }}
                                 />
-                              </label>
-                              <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "2px" }}>
+                              </div>
+                              <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -513,7 +498,7 @@ export function BackdatingTicketsModal({
                                     setDecisionNotes("");
                                   }}
                                   className="secondary-button"
-                                  style={{ padding: "4px 12px", fontSize: "12px" }}
+                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
                                 >
                                   Cancel
                                 </button>
@@ -521,8 +506,8 @@ export function BackdatingTicketsModal({
                                   type="button"
                                   disabled={isPending}
                                   onClick={() => handleDecideTicket(t.id, "reject")}
-                                  className="export-btn-reject"
-                                  style={{ height: "30px", fontSize: "12px" }}
+                                  className="danger-confirm-button"
+                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
                                 >
                                   Reject Request
                                 </button>
@@ -530,8 +515,8 @@ export function BackdatingTicketsModal({
                                   type="button"
                                   disabled={isPending}
                                   onClick={() => handleDecideTicket(t.id, "approve")}
-                                  className="export-btn-approve"
-                                  style={{ height: "30px", fontSize: "12px" }}
+                                  className="primary-action-button"
+                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
                                 >
                                   {isPending ? "Processing…" : "Confirm Approval"}
                                 </button>

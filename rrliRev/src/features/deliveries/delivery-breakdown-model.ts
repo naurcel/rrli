@@ -244,7 +244,7 @@ export function resolveTripFinancialGroups(
       (trip.expenseStates.otherExpenses === "not_applicable" ? 0 : otherVal)
     : null;
 
-  // 6 Categorical Slices for Expense Donut Chart
+  // 5 Categorical Slices for Expense Donut Chart (combines Driver & Helper into Crew)
   const expenseSlices: ExpenseCategorySlice[] = [
     {
       id: "diesel",
@@ -268,18 +268,15 @@ export function resolveTripFinancialGroups(
       status: trip.expenseStates.entryFees,
     },
     {
-      id: "driver",
-      label: "Driver",
-      amount: driverTotal ?? 0,
+      id: "crew",
+      label: "Driver & Helper",
+      amount: (driverTotal ?? 0) + (helperTotal ?? 0),
       color: "#0284c7",
-      status: isDriverUnknown ? "unknown" : isDriverNA ? "not_applicable" : "confirmed",
-    },
-    {
-      id: "helper",
-      label: "Helper",
-      amount: helperTotal ?? 0,
-      color: "#0d9488",
-      status: isHelperUnknown ? "unknown" : isHelperNA ? "not_applicable" : "confirmed",
+      status: isDriverUnknown || isHelperUnknown
+        ? "unknown"
+        : isDriverNA && isHelperNA
+          ? "not_applicable"
+          : "confirmed",
     },
     {
       id: "other",

@@ -2,7 +2,6 @@
 
 import { useId, useMemo, useState } from "react";
 import type { DeliveryTripRecord } from "@/features/deliveries/delivery-domain";
-import { getTripTotalDropoffs } from "@/features/deliveries/delivery-domain";
 import { formatPercent, formatPeso } from "@/lib/format";
 import { CompactMoney } from "@/components/compact-money";
 import {
@@ -595,7 +594,6 @@ export function DeliveryFinancialBreakdown({
   };
 }) {
   const model = useMemo(() => resolveTripFinancialGroups(trip), [trip]);
-  const [chartView, setChartView] = useState<"distribution" | "comparison">("distribution");
 
   return (
     <div className="delivery-breakdown-wrapper">
@@ -719,49 +717,14 @@ export function DeliveryFinancialBreakdown({
       <div className="breakdown-main-showcase">
         {/* Left: Large Chart Card */}
         <section className="breakdown-chart-showcase-card" aria-label="Financial Visualization">
-          <div className="section-head-compact chart-head-toggle-wrap">
-            <div className="chart-view-tabs" role="tablist" aria-label="Chart display mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={chartView === "distribution"}
-                className={`chart-tab-btn ${chartView === "distribution" ? "active" : ""}`}
-                onClick={() => setChartView("distribution")}
-              >
-                Expenses
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={chartView === "comparison"}
-                className={`chart-tab-btn ${chartView === "comparison" ? "active" : ""}`}
-                onClick={() => setChartView("comparison")}
-              >
-                Profitability
-              </button>
-            </div>
-          </div>
-
-          {chartView === "distribution" ? (
-            <ExpenseDonutPieChart
-              slices={model.expenseSlices}
-              totalExpenses={model.totalExpenses}
-              isComplete={model.isFinanciallyComplete}
-              unknownItems={model.unknownList}
-              title={`Expense Distribution for Waybill ${trip.waybillNumber}`}
-              size="large"
-            />
-          ) : (
-            <ProfitComparisonBarChart
-              grossRevenue={model.grossRevenue}
-              totalExpenses={model.totalExpenses}
-              netIncome={model.netIncome}
-              marginPercent={model.marginPercent}
-              isComplete={model.isFinanciallyComplete}
-              unknownList={model.unknownList}
-              dropoffCount={getTripTotalDropoffs(trip.dropoffs)}
-            />
-          )}
+          <ExpenseDonutPieChart
+            slices={model.expenseSlices}
+            totalExpenses={model.totalExpenses}
+            isComplete={model.isFinanciallyComplete}
+            unknownItems={model.unknownList}
+            title={`Expense Distribution for Waybill ${trip.waybillNumber}`}
+            size="large"
+          />
         </section>
 
         {/* Right: Crew Compensation Breakdown */}
