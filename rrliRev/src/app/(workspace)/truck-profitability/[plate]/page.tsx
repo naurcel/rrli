@@ -27,6 +27,7 @@ import {
   TRUCK_PHOTO_EVENT,
   TruckPhoto,
 } from "@/components/truck-photo";
+import { useFleetTruckMeta } from "@/components/use-fleet-truck-meta";
 import {
   getTripTotalDropoffs,
   isDeliveryFinanciallyComplete,
@@ -35,7 +36,6 @@ import {
 } from "@/features/deliveries/delivery-domain";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 import {
-  getFleetTrucks,
   getTruckStorageCapability,
   getAllAvailableTruckTypes,
   saveCustomTruckType,
@@ -205,10 +205,14 @@ export default function TruckProfilePage({
     [deliveries, normalizedPlate],
   );
 
+  const liveTruckMeta = useFleetTruckMeta(normalizedPlate);
+
   const registeredTruck = useMemo(() => {
-    const all = [...localTrucks, ...getFleetTrucks()];
-    return all.find((candidate) => candidate.plateNumber.toUpperCase() === normalizedPlate) ?? null;
-  }, [normalizedPlate, localTrucks]);
+    const localMatch = localTrucks.find(
+      (candidate) => candidate.plateNumber.toUpperCase() === normalizedPlate,
+    );
+    return localMatch ?? liveTruckMeta ?? null;
+  }, [normalizedPlate, localTrucks, liveTruckMeta]);
 
   const activeTruck = useMemo(() => {
     if (truck) {

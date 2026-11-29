@@ -81,6 +81,7 @@ export function getTruckStorageCapability(
     if (norm === "freezer") return "Freezer";
     if (norm === "chilled") return "Chilled";
     if (norm === "dry") return "Dry";
+    if (norm === "unknown") return "Unknown";
     if (norm === "refrigerated" || norm === "cold") {
       const normalizedPlate = plateNumber.trim().toUpperCase().replace(/\s+/g, " ");
       if (KNOWN_CHILLED_PLATES.has(normalizedPlate)) return "Chilled";
@@ -93,6 +94,32 @@ export function getTruckStorageCapability(
   const normalized = plateNumber.trim().toUpperCase().replace(/\s+/g, " ");
   if (KNOWN_FREEZER_PLATES.has(normalized)) return "Freezer";
   if (KNOWN_CHILLED_PLATES.has(normalized)) return "Chilled";
+  return "Dry";
+}
+
+/**
+ * Derives truck storage capability from a recorded delivery temperature.
+ * Falls back to "Unknown" when no valid temperature or keyword is present.
+ */
+export function classifyStorageCapabilityFromTemperature(
+  temperature?: string | null,
+): TruckStorageCapability {
+  const raw = String(temperature ?? "").trim();
+  if (!raw) return "Unknown";
+  const lower = raw.toLowerCase();
+  if (lower === "unknown" || lower === "n/a" || lower === "na" || lower === "-") {
+    return "Unknown";
+  }
+  if (lower.includes("freezer") || lower.includes("frozen")) return "Freezer";
+  if (lower.includes("chill") || lower.includes("cool")) return "Chilled";
+  if (lower.includes("dry") || lower.includes("ambient")) return "Dry";
+
+  const match = raw.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return "Unknown";
+  const tempVal = Number(match[0]);
+  if (!Number.isFinite(tempVal)) return "Unknown";
+  if (tempVal <= 0) return "Freezer";
+  if (tempVal <= 10) return "Chilled";
   return "Dry";
 }
 

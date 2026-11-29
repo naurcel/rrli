@@ -84,6 +84,7 @@ type SubcontractedTruckSortKey =
   | "plateNumber"
   | "truckType"
   | "classification"
+  | "completedTrips"
   | "provider"
   | "driverName"
   | "helperName"
@@ -925,10 +926,26 @@ export default function TruckProfitabilityPage() {
     });
   }, [classificationFilter, vehicleSizeFilter, performanceFilter, debouncedPlateSearch, sortedTruckSummaries]);
 
+  const subconTripCountByPlate = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const trip of dateFilteredTrips) {
+      const clean = trip.plateNumber.replace(/\s+/g, "").toUpperCase();
+      counts.set(clean, (counts.get(clean) ?? 0) + 1);
+    }
+    return counts;
+  }, [dateFilteredTrips]);
+
   const sortedSubcontractedTrucks = useMemo(() => {
     const direction = subcontractedSort.direction === "asc" ? 1 : -1;
 
     return [...allSubcontractedTrucks].sort((left, right) => {
+      if (subcontractedSort.key === "completedTrips") {
+        const leftTrips = subconTripCountByPlate.get(left.plateNumber.replace(/\s+/g, "").toUpperCase()) ?? 0;
+        const rightTrips = subconTripCountByPlate.get(right.plateNumber.replace(/\s+/g, "").toUpperCase()) ?? 0;
+        const diff = leftTrips - rightTrips;
+        if (diff !== 0) return diff * direction;
+        return left.plateNumber.localeCompare(right.plateNumber);
+      }
       if (subcontractedSort.key === "classification") {
         const leftCap = getTruckStorageCapability(left.plateNumber, left.storageCapability);
         const rightCap = getTruckStorageCapability(right.plateNumber, right.storageCapability);
@@ -942,7 +959,7 @@ export default function TruckProfitabilityPage() {
         ) * direction
       );
     });
-  }, [allSubcontractedTrucks, subcontractedSort]);
+  }, [allSubcontractedTrucks, subcontractedSort, subconTripCountByPlate]);
 
   const filteredSubcontractedTrucks = useMemo(() => {
     let result = sortedSubcontractedTrucks;
@@ -2256,6 +2273,7 @@ export default function TruckProfitabilityPage() {
                   <SortableTableHeader label="Plate Number" sortKey="plateNumber" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
                   <SortableTableHeader label="Vehicle Size" sortKey="truckType" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
                   <SortableTableHeader label="Classification" sortKey="classification" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
+                  <SortableTableHeader label="Trips" sortKey="completedTrips" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
                   <SortableTableHeader label="Driver" sortKey="driverName" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
                   <SortableTableHeader label="Helper/s" sortKey="helperName" activeSortKey={subcontractedSort.key} direction={subcontractedSort.direction} onSort={sortSubcontractedTrucks} />
                   {canAdd && (
@@ -2269,7 +2287,7 @@ export default function TruckProfitabilityPage() {
                 {paginatedSubcontractedTrucks.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={canAdd ? 8 : 7}
+                      colSpan={canAdd ? 9 : 8}
                       className="table-empty-cell"
                     >
                       <div className="empty-state minimal" title="No subcontracted trucks">
@@ -2285,6 +2303,7 @@ export default function TruckProfitabilityPage() {
                 ) : (
                   paginatedSubcontractedTrucks.map((truck) => {
                   const capability = getTruckStorageCapability(truck.plateNumber, truck.storageCapability);
+                  const tripCount = subconTripCountByPlate.get(truck.plateNumber.replace(/\s+/g, "").toUpperCase()) ?? 0;
                   const isRowSelected = selectedSubconPlates.has(truck.plateNumber);
 
                   return (
@@ -2323,6 +2342,7 @@ export default function TruckProfitabilityPage() {
                       </td>
                       <td className="subcon-secondary-cell"><span className="truck-table-spec">{truck.truckType}</span></td>
                       <td className="subcon-secondary-cell">{capability}</td>
+                      <td className="subcon-secondary-cell" style={{ fontVariantNumeric: "tabular-nums" }}>{tripCount}</td>
                       <td className="subcon-secondary-cell">{truck.driverName || truck.contactPerson || "—"}</td>
                       <td className="subcon-secondary-cell">{truck.helperName || "—"}</td>
                       {canAdd && (
