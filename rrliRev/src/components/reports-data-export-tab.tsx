@@ -841,15 +841,15 @@ export function ReportsDataExportTab({
 
         {/* Table Wrap */}
         <div className="table-wrap" style={{ overflowX: "auto" }}>
-          <table className="export-queue-table" style={{ width: "100%", minWidth: "880px", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" }}>
+          <table className="export-queue-table" style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" }}>
             <thead>
               <tr style={{ background: "var(--color-surface-subtle, #f8fafc)" }}>
-                <th className="export-th-requester" style={{ width: "18%", textAlign: "left", padding: "14px 18px", paddingLeft: "28px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Requester</th>
-                <th className="export-th-package" style={{ width: "19%", textAlign: "left", padding: "14px 18px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Package</th>
-                <th className="export-th-period" style={{ width: "14%", textAlign: "left", padding: "14px 18px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Period</th>
-                <th className="export-th-reason" style={{ width: "23%", textAlign: "left", padding: "14px 18px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Reason &amp; Notes</th>
-                <th className="export-th-status" style={{ width: "11%", textAlign: "left", padding: "14px 18px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Status</th>
-                <th className="export-th-actions" style={{ width: "15%", textAlign: "right", padding: "14px 18px", paddingRight: "28px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Actions</th>
+                <th className="export-th-requester" style={{ width: "14%", textAlign: "left", padding: "14px 12px", paddingLeft: "24px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Requester</th>
+                <th className="export-th-package" style={{ width: "18%", textAlign: "left", padding: "14px 12px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Package</th>
+                <th className="export-th-period" style={{ width: "17%", textAlign: "left", padding: "14px 12px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Period</th>
+                <th className="export-th-reason" style={{ width: "26%", textAlign: "left", padding: "14px 12px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Reason &amp; Notes</th>
+                <th className="export-th-status" style={{ width: "10%", textAlign: "left", padding: "14px 12px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Status</th>
+                <th className="export-th-actions" style={{ width: "15%", textAlign: "right", padding: "14px 12px", paddingRight: "24px", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.08))" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -870,7 +870,7 @@ export function ReportsDataExportTab({
                   });
                   return (
                     <tr key={req.id} style={{ borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.06))", transition: "background-color 0.15s ease" }}>
-                      <td className="export-td-requester" style={{ padding: "16px 18px", paddingLeft: "28px", verticalAlign: "middle" }}>
+                      <td className="export-td-requester" style={{ padding: "16px 12px", paddingLeft: "24px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "break-word" }}>
                         <strong className="export-user-name" style={{ fontSize: "13.5px", fontWeight: 650, color: "var(--color-text-primary)", display: "block" }}>
                           @{req.requestedByUsername}
                         </strong>
@@ -878,7 +878,7 @@ export function ReportsDataExportTab({
                           {req.requestedByRole} · {req.requestedAt.slice(0, 10)}
                         </div>
                       </td>
-                      <td className="export-td-package" style={{ padding: "16px 18px", verticalAlign: "middle" }}>
+                      <td className="export-td-package" style={{ padding: "16px 12px", verticalAlign: "middle", whiteSpace: "normal" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                           <div
                             className="export-package-icon"
@@ -886,12 +886,13 @@ export function ReportsDataExportTab({
                               width: "30px",
                               height: "30px",
                               borderRadius: "6px",
+                              flexShrink: 0,
                             }}
                           >
                             {meta?.icon ? meta.icon(15) : null}
                           </div>
                           <div style={{ minWidth: 0 }}>
-                            <strong className="export-pkg-title" style={{ fontSize: "13.5px", fontWeight: 650, color: "var(--color-text-primary)", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <strong className="export-pkg-title" style={{ fontSize: "13.5px", fontWeight: 650, color: "var(--color-text-primary)", display: "block", lineHeight: 1.3 }}>
                               {meta?.title ?? req.packageLabel}
                             </strong>
                             <span className="export-pkg-ext" style={{ fontSize: "11.5px", color: "var(--color-text-muted)" }}>
@@ -900,12 +901,12 @@ export function ReportsDataExportTab({
                           </div>
                         </div>
                       </td>
-                      <td className="export-td-period" style={{ padding: "16px 18px", verticalAlign: "middle" }}>
-                        <span style={{ fontSize: "12.5px", color: "var(--color-text-secondary)" }}>
+                      <td className="export-td-period" style={{ padding: "16px 12px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "break-word" }}>
+                        <span style={{ fontSize: "12.5px", color: "var(--color-text-secondary)", lineHeight: 1.4, display: "inline-block" }}>
                           {req.periodLabel}
                         </span>
                       </td>
-                      <td className="export-td-reason" style={{ padding: "16px 18px", verticalAlign: "middle", whiteSpace: "normal" }}>
+                      <td className="export-td-reason" style={{ padding: "16px 12px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "break-word" }}>
                         <div className="export-reason-text" style={{ fontSize: "12.5px", color: "var(--color-text-primary)", lineHeight: 1.45 }}>
                           {req.reason}
                         </div>
@@ -939,7 +940,7 @@ export function ReportsDataExportTab({
                           />
                         ) : null}
                       </td>
-                      <td className="export-td-status" style={{ padding: "16px 18px", verticalAlign: "middle" }}>
+                      <td className="export-td-status" style={{ padding: "16px 12px", verticalAlign: "middle", whiteSpace: "normal" }}>
                         <span
                           style={{
                             display: "inline-flex",
@@ -972,7 +973,7 @@ export function ReportsDataExportTab({
                               : "Pending"}
                         </span>
                       </td>
-                      <td className="export-td-actions" style={{ padding: "16px 18px", paddingRight: "28px", verticalAlign: "middle", textAlign: "right" }}>
+                      <td className="export-td-actions" style={{ padding: "16px 12px", paddingRight: "24px", verticalAlign: "middle", textAlign: "right", whiteSpace: "normal" }}>
                         <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
                           {isAdmin && req.status === "pending" ? (
                             <>

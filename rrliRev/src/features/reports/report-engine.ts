@@ -352,7 +352,7 @@ export function generateReportRows(
       netIncome: d.netIncome,
       margin: d.marginPercent,
       dropoffCount: getTripTotalDropoffs(d.dropoffs),
-      financialState: d.financialState === "finalized" ? "Finalized" : "Incomplete",
+      financialState: d.financialState === "finalized" ? "Completed" : "Incomplete",
       podStatus: d.podStatus,
     };
   });

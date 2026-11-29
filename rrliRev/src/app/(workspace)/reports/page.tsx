@@ -44,8 +44,6 @@ import {
 } from "@/features/finance/browser-preview-expenses";
 import { canExportReports } from "@/lib/auth/rbac";
 import { formatPercent, formatPeso } from "@/lib/format";
-import { ReportsDataExportTab } from "@/components/reports-data-export-tab";
-import { canAccessDataExportTab } from "@/features/reports/data-export-engine";
 
 export default function ReportsPage() {
   const actor = useAuthenticatedActor();
@@ -57,21 +55,14 @@ export default function ReportsPage() {
   });
 
   const PRIMARY_REPORT_TABS = useMemo(() => {
-    const tabs: { id: string; label: string }[] = [
+    return [
       { id: "default-profitability", label: "Profitability" },
       { id: "default-revenue", label: "Client Summary" },
       { id: "default-trip-ledger", label: "Trip Ledger" },
     ];
-    if (canAccessDataExportTab(actor)) {
-      tabs.push({ id: "data-export", label: "Export Data" });
-    }
-    return tabs;
-  }, [actor]);
+  }, []);
 
   const activePrimaryTab = useMemo(() => {
-    if (activeTemplateId === "data-export" || activeTemplateId === "export") {
-      return "data-export";
-    }
     if (activeTemplateId === "default-expenses" || activeTemplateId === "default-profitability") {
       return "default-profitability";
     }
@@ -229,8 +220,6 @@ export default function ReportsPage() {
           "daily-trips": "default-daily-trip",
           "client-deliveries": "default-revenue",
           "pod-completeness": "default-activity",
-          export: "data-export",
-          "data-export": "data-export",
         };
         if (tabToId[tabParam]) {
           setActiveTemplateId(tabToId[tabParam]);
@@ -468,7 +457,7 @@ export default function ReportsPage() {
             </p>
           </div>
           <div className="report-actions">
-            {activePrimaryTab !== "data-export" && canExportReports(actor) && (
+            {canExportReports(actor) && (
               <>
                 <button
                   type="button"
@@ -504,19 +493,17 @@ export default function ReportsPage() {
                 </button>
               </>
             )}
-            {activePrimaryTab !== "data-export" && (
-              <button
-                type="button"
-                className="report-print-button page-intro-action"
-                aria-label="Print report"
-                onClick={() => {
-                  setIsPrinting(true);
-                  window.setTimeout(() => window.print(), 20);
-                }}
-              >
-                Print
-              </button>
-            )}
+            <button
+              type="button"
+              className="report-print-button page-intro-action"
+              aria-label="Print report"
+              onClick={() => {
+                setIsPrinting(true);
+                window.setTimeout(() => window.print(), 20);
+              }}
+            >
+              Print
+            </button>
           </div>
         </header>
 
@@ -614,8 +601,7 @@ export default function ReportsPage() {
             </div>
 
             <div className="report-tabs-bar-controls">
-              {activePrimaryTab !== "data-export" && (
-                !isDailyTripReport ? (
+              {!isDailyTripReport ? (
                   <GlobalDateRangePicker />
                 ) : (
                   <div className="daily-trip-date-controls" style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "nowrap" }}>
@@ -669,26 +655,14 @@ export default function ReportsPage() {
                       Today
                     </button>
                   </div>
-                )
-              )}
+                )}
             </div>
           </div>
 
           {/* ========================================================================= */}
-          {/* COMPACT CLEAN DOCUMENT SHEET OR DATA EXPORT VIEW                          */}
+          {/* COMPACT CLEAN DOCUMENT SHEET                                              */}
           {/* ========================================================================= */}
-          {activePrimaryTab === "data-export" ? (
-            <ReportsDataExportTab
-              actor={actor}
-              allDeliveries={filteredDeliveries}
-              allCompanyExpenses={companyExpenses}
-              dateFrom={effectiveRange.startDate ? toDateKey(effectiveRange.startDate) : null}
-              dateTo={effectiveRange.endDate ? toDateKey(effectiveRange.endDate) : null}
-              periodLabel={isDailyTripReport ? formatShortDate(parseDateValue(dailyDate)) : formatDateRange(effectiveRange)}
-              dateRangePicker={<GlobalDateRangePicker />}
-            />
-          ) : (
-            <article className="report-document doc-sheet" aria-label="Formatted operational report">
+          <article className="report-document doc-sheet" aria-label="Formatted operational report">
             {/* Document Letterhead */}
             <header className="doc-header-border" style={{ paddingBottom: "12px", marginBottom: "16px", borderBottom: "2px solid #111827" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
@@ -1074,7 +1048,6 @@ export default function ReportsPage() {
               Redeemed Route Logistics Inc. · Confidential Operational Report
             </footer>
           </article>
-          )}
         </div>
       </div>
     </>

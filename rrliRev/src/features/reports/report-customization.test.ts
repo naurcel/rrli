@@ -359,7 +359,7 @@ test("processReport itemizes trip ledger records with all operational attributes
   assert.equal(wb1.revenue, 25000);
   assert.equal(wb1.expenses, 15000);
   assert.equal(wb1.netIncome, 10000);
-  assert.equal(wb1.financialState, "Finalized");
+  assert.equal(wb1.financialState, "Completed");
 });
 
 test("formatCellValue correctly formats currencies, percentages, and badges", () => {
@@ -367,7 +367,7 @@ test("formatCellValue correctly formats currencies, percentages, and badges", ()
   assert.equal(formatCellValue(40.5, "percent"), "40.5%");
   assert.equal(formatCellValue(null, "currency"), "—");
   assert.equal(formatCellValue(1250, "number"), "1,250");
-  assert.equal(formatCellValue("Finalized", "badge"), "Finalized");
+  assert.equal(formatCellValue("Completed", "badge"), "Completed");
 });
 
 // ============================================================================
