@@ -27,10 +27,15 @@ import {
 } from "@/features/dashboard/components";
 import {
   getDeliveryIncompleteIssues,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
   summarizeTruckProfitability,
 } from "@/features/deliveries/delivery-domain";
+import {
+  DELIVERY_FLAGS_CHANGED_EVENT,
+  getDeliveryAttentionFlags,
+} from "@/features/deliveries/delivery-attention-flags";
 import {
   useDeliveryProfitabilitySummary,
   type PersistedTruckSummary,
@@ -176,25 +181,49 @@ export default function DashboardPage() {
     };
   }, []);
 
+  const [flagsVersion, setFlagsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleFlagsChanged = () => setFlagsVersion((v) => v + 1);
+    window.addEventListener(DELIVERY_FLAGS_CHANGED_EVENT, handleFlagsChanged);
+    window.addEventListener("storage", handleFlagsChanged);
+    return () => {
+      window.removeEventListener(DELIVERY_FLAGS_CHANGED_EVENT, handleFlagsChanged);
+      window.removeEventListener("storage", handleFlagsChanged);
+    };
+  }, []);
+
   const filteredDeliveries = deliveries;
   const deliveriesWithMissingDetails = useMemo(() => {
+    void flagsVersion;
     return filteredDeliveries
+      .filter((delivery) => !isDeliveryCancelled(delivery))
       .map((delivery) => {
-        const issues = getDeliveryIncompleteIssues(delivery).filter(
-          (issue) =>
-            !/fuel|diesel|gasoline|receipt/i.test(issue) &&
-            !/pod|proof of delivery/i.test(issue),
-        );
-        return {
-          delivery,
-          issues: issues.map((label) => ({
+        const autoIssues = getDeliveryIncompleteIssues(delivery)
+          .filter(
+            (issue) =>
+              !/fuel|diesel|gasoline|receipt/i.test(issue) &&
+              !/pod|proof of delivery/i.test(issue),
+          )
+          .map((label) => ({
             label,
             tooltip: label,
-          })),
+          }));
+        const manualFlags = getDeliveryAttentionFlags(delivery.id)
+          .filter((flag) => !flag.resolved)
+          .map((flag) => ({
+            label: flag.text,
+            tooltip: flag.createdBy
+              ? `Flagged by ${flag.createdBy}: ${flag.text}`
+              : flag.text,
+          }));
+        return {
+          delivery,
+          issues: [...manualFlags, ...autoIssues],
         };
       })
       .filter((item) => item.issues.length > 0);
-  }, [filteredDeliveries]);
+  }, [filteredDeliveries, flagsVersion]);
 
   const topClientData = useMemo(
     () => calculateTopClient(filteredDeliveries),

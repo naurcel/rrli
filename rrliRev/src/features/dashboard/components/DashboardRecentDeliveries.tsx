@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
 } from "@/features/deliveries/delivery-domain";
@@ -133,8 +134,9 @@ export function DashboardRecentDeliveries({
             />
           ) : (
             deliveries.map((trip) => {
-              const isIncomplete = isDeliveryIncomplete(trip);
-              const isFinanciallyIncomplete = !isDeliveryFinanciallyComplete(trip);
+              const isCancelled = isDeliveryCancelled(trip);
+              const isIncomplete = !isCancelled && isDeliveryIncomplete(trip);
+              const isFinanciallyIncomplete = !isCancelled && !isDeliveryFinanciallyComplete(trip);
 
               return (
                 <TableRow
