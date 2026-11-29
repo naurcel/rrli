@@ -25,6 +25,7 @@ import { useSearchBuffer } from "@/components/search-buffer";
 import { SimpleLoading } from "@/components/simple-loading";
 import {
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
 } from "@/features/deliveries/delivery-domain";
@@ -172,7 +173,7 @@ export default function DeliveriesPage() {
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [selectedTrucks, setSelectedTrucks] = useState<string[]>([]);
   const [sort, setSort] = useState("delivery_date:desc");
-  const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "incomplete">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "incomplete" | "cancelled">("all");
   const [page, setPage] = useState(1);
   const [deliveryToDelete, setDeliveryToDelete] = useState<DeliveryLedgerItem | null>(null);
   const [isDeletingDelivery, setIsDeletingDelivery] = useState(false);
@@ -488,7 +489,7 @@ export default function DeliveriesPage() {
         resetSearch(searchParam);
       }
       const statusParam = params.get("status");
-      if (statusParam === "completed" || statusParam === "incomplete" || statusParam === "all") {
+      if (statusParam === "completed" || statusParam === "incomplete" || statusParam === "cancelled" || statusParam === "all") {
         setStatusFilter(statusParam);
       }
       const sortParam = params.get("sort");
@@ -539,17 +540,21 @@ export default function DeliveriesPage() {
 
   const statusCounts = useMemo(() => {
     const all = sortedDeliveriesBase.length;
-    const completed = sortedDeliveriesBase.filter((d) => !isDeliveryIncomplete(d)).length;
-    const incomplete = sortedDeliveriesBase.filter(isDeliveryIncomplete).length;
-    return { all, completed, incomplete };
+    const completed = sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && !isDeliveryIncomplete(d)).length;
+    const incomplete = sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && isDeliveryIncomplete(d)).length;
+    const cancelled = sortedDeliveriesBase.filter(isDeliveryCancelled).length;
+    return { all, completed, incomplete, cancelled };
   }, [sortedDeliveriesBase]);
 
   const filteredDeliveries = useMemo(() => {
     if (statusFilter === "completed") {
-      return sortedDeliveriesBase.filter((d) => !isDeliveryIncomplete(d));
+      return sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && !isDeliveryIncomplete(d));
     }
     if (statusFilter === "incomplete") {
-      return sortedDeliveriesBase.filter(isDeliveryIncomplete);
+      return sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && isDeliveryIncomplete(d));
+    }
+    if (statusFilter === "cancelled") {
+      return sortedDeliveriesBase.filter(isDeliveryCancelled);
     }
     return sortedDeliveriesBase;
   }, [sortedDeliveriesBase, statusFilter]);
@@ -897,6 +902,16 @@ export default function DeliveriesPage() {
               Incomplete
               <span className="tab-count-badge">{statusCounts.incomplete}</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === "cancelled"}
+              className={`delivery-status-tab${statusFilter === "cancelled" ? " active" : ""}`}
+              onClick={() => setStatusFilter("cancelled")}
+            >
+              Cancelled
+              <span className="tab-count-badge">{statusCounts.cancelled}</span>
+            </button>
           </div>
 
           <div className="filters">
@@ -1058,8 +1073,9 @@ export default function DeliveriesPage() {
                     </tr>
                   ) : (
                     paginatedDeliveries.map((trip) => {
-                    const isIncomplete = isDeliveryIncomplete(trip);
-                    const isFinanciallyIncomplete = !isDeliveryFinanciallyComplete(trip);
+                    const isCancelled = isDeliveryCancelled(trip);
+                    const isIncomplete = !isCancelled && isDeliveryIncomplete(trip);
+                    const isFinanciallyIncomplete = !isCancelled && !isDeliveryFinanciallyComplete(trip);
                     const isRowSelected = selectedTripIds.has(trip.id);
                     return (
                       <tr
@@ -1101,6 +1117,25 @@ export default function DeliveriesPage() {
                         <td className="cell-waybill">
                           <div className="waybill-badge-stack">
                             <strong className="waybill-code">#{trip.waybillNumber}</strong>
+                            {isCancelled ? (
+                              <span
+                                className="routex-badge"
+                                style={{
+                                  fontSize: "9px",
+                                  fontWeight: 700,
+                                  padding: "1px 6px",
+                                  borderRadius: "4px",
+                                  border: "1px solid rgba(100, 116, 139, 0.35)",
+                                  background: "rgba(100, 116, 139, 0.12)",
+                                  color: "var(--color-text-secondary, #475569)",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                }}
+                                title="Cancelled delivery (locked from missing-item alerts)"
+                              >
+                                Cancelled
+                              </span>
+                            ) : null}
                             {trip.notes ? (
                               <span
                                 style={{
@@ -1135,6 +1170,42 @@ export default function DeliveriesPage() {
                                   <line x1="16" y1="17" x2="8" y2="17" />
                                 </svg>
                                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{trip.notes}</span>
+                              </span>
+                            ) : null}
+                            {countUnresolvedDeliveryAttentionFlags(trip.id) > 0 ? (
+                              <span
+                                className="routex-badge tone-warning"
+                                style={{
+                                  fontSize: "9px",
+                                  fontWeight: 700,
+                                  gap: "3px",
+                                  padding: "1px 5px",
+                                  borderRadius: "4px",
+                                  marginTop: "2px",
+                                  border: "1px solid rgba(245, 158, 11, 0.3)",
+                                  background: "rgba(245, 158, 11, 0.12)",
+                                  color: "var(--color-accent-deep, #b45309)",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                }}
+                                title={`${countUnresolvedDeliveryAttentionFlags(trip.id)} attention item(s) pending`}
+                              >
+                                <svg
+                                  width="9"
+                                  height="9"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  style={{ flexShrink: 0 }}
+                                  aria-hidden="true"
+                                >
+                                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                                  <line x1="4" y1="22" x2="4" y2="15" />
+                                </svg>
+                                {countUnresolvedDeliveryAttentionFlags(trip.id)}
                               </span>
                             ) : null}
                           </div>

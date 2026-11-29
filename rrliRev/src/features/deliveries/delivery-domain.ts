@@ -127,6 +127,7 @@ export type DeliveryTripRecord = {
   version: number;
   dropoffs: readonly DeliveryStoreDropoff[];
   podStatus: PodVerificationStatus;
+  deliveryStatus?: string;
   supportingDocuments?: readonly SupportingDocumentItem[];
   notes?: string | null;
 };
@@ -217,7 +218,22 @@ export function formatFinancialIntegrityIssue(raw: string): string {
   return raw;
 }
 
+/**
+ * Returns true when a delivery has been explicitly tagged/locked as Cancelled.
+ */
+export function isDeliveryCancelled(delivery: DeliveryTripRecord): boolean {
+  return (
+    String((delivery as { deliveryStatus?: string | null }).deliveryStatus ?? "")
+      .trim()
+      .toLowerCase() === "cancelled"
+  );
+}
+
 export function getDeliveryIncompleteIssues(delivery: DeliveryTripRecord): string[] {
+  if (isDeliveryCancelled(delivery)) {
+    return [];
+  }
+
   const issues: string[] = [];
 
   // Note: Proof of Delivery (POD) and fuel receipts are NOT required to record a daily trip. Trips may take days or weeks.

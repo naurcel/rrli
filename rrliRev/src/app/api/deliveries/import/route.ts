@@ -28,7 +28,12 @@ import {
   getAllMockDeliveries,
   savePersistedMockDeliveries,
 } from "@/features/deliveries/small-mock-repository";
-import { getFleetTrucks, registerFleetTruck, type FleetTruck } from "@/features/deliveries/truck-registry";
+import {
+  classifyStorageCapabilityFromTemperature,
+  getFleetTrucks,
+  registerFleetTruck,
+  type FleetTruck,
+} from "@/features/deliveries/truck-registry";
 import { getFleetCrew, registerFleetCrewMember } from "@/features/deliveries/driver-registry";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 
@@ -152,11 +157,12 @@ export async function POST(request: Request) {
 
       if (!truck) {
         const newTruckId = crypto.randomUUID();
+        const derivedCapability = classifyStorageCapabilityFromTemperature(row.truckTemperature);
         const reg = registerFleetTruck({
           id: newTruckId,
           plateNumber: row.plateNumber.trim().toUpperCase(),
           truckType: (row.truckType as any) || "6-Wheeler",
-          storageCapability: "Freezer",
+          storageCapability: derivedCapability,
           ownershipType: row.truckOwnership,
           rateBasis: row.truckOwnership === "Owned" ? "Redeemed Rate" : "Trucker Rate",
           provider: row.truckOwnership === "Subcontracted" ? "Subcontracted Partner" : null,
@@ -168,7 +174,7 @@ export async function POST(request: Request) {
           id: newTruckId,
           plateNumber: row.plateNumber.trim().toUpperCase(),
           truckType: (row.truckType as any) || "6-Wheeler",
-          storageCapability: "Freezer",
+          storageCapability: derivedCapability,
           ownershipType: row.truckOwnership,
           rateBasis: row.truckOwnership === "Owned" ? "Redeemed Rate" : "Trucker Rate",
           provider: row.truckOwnership === "Subcontracted" ? "Subcontracted Partner" : null,
@@ -472,7 +478,12 @@ export async function POST(request: Request) {
       throw new Error(`Failed to resolve client ${clean}: ${error?.message}`);
     }
 
-    async function resolveTruckId(plate: string, truckType = "6-Wheeler", ownership = "Owned"): Promise<string> {
+    async function resolveTruckId(
+      plate: string,
+      truckType = "6-Wheeler",
+      ownership = "Owned",
+      truckTemperature?: string,
+    ): Promise<string> {
       const clean = plate.trim().toUpperCase();
       const lower = clean.toLowerCase();
       if (truckCache.has(lower)) return truckCache.get(lower)!;
@@ -489,11 +500,13 @@ export async function POST(request: Request) {
         return existing.id;
       }
 
+      const derivedCapability = classifyStorageCapabilityFromTemperature(truckTemperature);
       const { data: created, error } = await supabase
         .from("trucks")
         .insert({
           plate_number: clean,
           truck_type: truckType,
+          storage_capability: derivedCapability === "Unknown" ? null : derivedCapability,
           ownership_type: ownership,
           rate_basis: "Redeemed Rate",
           is_active: true,
@@ -632,7 +645,7 @@ export async function POST(request: Request) {
 
     // Pre-resolve unique clients, trucks, drivers, and helpers so concurrent row RPCs don't race on entity creation
     const uniqueClients = new Set<string>();
-    const uniqueTrucks = new Map<string, { plate: string; type?: string; ownership?: string }>();
+    const uniqueTrucks = new Map<string, { plate: string; type?: string; ownership?: string; temperature?: string }>();
     const uniqueDrivers = new Set<string>();
     const uniqueHelpers = new Set<string>();
 
@@ -650,6 +663,7 @@ export async function POST(request: Request) {
           plate: row.plateNumber.trim().toUpperCase(),
           type: row.truckType,
           ownership: row.truckOwnership,
+          temperature: row.truckTemperature,
         });
       }
       if (row.driverName?.trim()) uniqueDrivers.add(row.driverName.trim());
@@ -659,7 +673,7 @@ export async function POST(request: Request) {
     await Promise.all([
       ...Array.from(uniqueClients).map((c) => resolveClientId(c).catch(() => null)),
       ...Array.from(uniqueTrucks.values()).map((t) =>
-        resolveTruckId(t.plate, t.type, t.ownership).catch(() => null),
+        resolveTruckId(t.plate, t.type, t.ownership, t.temperature).catch(() => null),
       ),
       ...Array.from(uniqueDrivers).map((d) => resolveDriverId(d).catch(() => null)),
       ...Array.from(uniqueHelpers).map((h) => resolveHelperId(h).catch(() => null)),

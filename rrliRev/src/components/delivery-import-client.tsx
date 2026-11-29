@@ -16,8 +16,8 @@ import {
   deleteBrowserPreviewDeliveriesByWaybills,
   readBrowserPreviewDeliveries,
 } from "@/features/deliveries/browser-preview-deliveries";
-import { getFleetTrucks, type FleetTruck } from "@/features/deliveries/truck-registry";
-import { getFleetCrew, type FleetCrewMember } from "@/features/deliveries/driver-registry";
+import { type FleetTruck } from "@/features/deliveries/truck-registry";
+import { type FleetCrewMember } from "@/features/deliveries/driver-registry";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 
 import { ImportStepper } from "./delivery-import/import-stepper";
@@ -478,7 +478,7 @@ export function DeliveryExcelImportClient({
               entryFeeStatus: d.entryFee != null ? "confirmed" : "not_applicable",
               podSubmitted: true,
               supportingDocsComplete: true,
-              documentRef: "Imported from spreadsheet",
+              documentRef: "Imported",
             })),
           };
         }),

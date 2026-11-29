@@ -82,6 +82,14 @@ export function DeliveryDropoffTimeline({
           stop.podSubmitted &&
           Boolean(stop.documentRef) &&
           stop.documentRef !== "Pending upload";
+        const hasStoreName = Boolean(
+          stop.storeName &&
+            stop.storeName.trim() !== "" &&
+            stop.storeName.trim().toLowerCase() !== "pending store",
+        );
+        const stopDisplayTitle = hasStoreName
+          ? stop.storeName
+          : stop.destinationArea || `Stop #${stopNumber}`;
         const linkedDocs = (supportingDocuments ?? [])
           .map((doc, idx) => normalizeSupportingDocument(doc, idx))
           .filter((doc) => doc.dropoffId === stop.id);
@@ -100,7 +108,7 @@ export function DeliveryDropoffTimeline({
               }
             }}
             style={{ cursor: stop.podSubmitted || onSelectStop ? "pointer" : undefined }}
-            title={stop.podSubmitted ? `Click to view POD for ${stop.storeName}` : undefined}
+            title={stop.podSubmitted ? `Click to view POD for ${stopDisplayTitle}` : undefined}
           >
             <div className="drawer-dropoff-node" aria-hidden="true">
               <span className="drawer-dropoff-number">{stopNumber}</span>
@@ -219,9 +227,15 @@ export function DeliveryDropoffTimeline({
               </div>
 
               <div className="drawer-dropoff-body">
-                <strong className="drawer-dropoff-store">{stop.storeName}</strong>
-                {stop.destinationArea ? (
-                  <span className="drawer-dropoff-destination">{stop.destinationArea}</span>
+                {hasStoreName ? (
+                  <>
+                    <strong className="drawer-dropoff-store">{stop.storeName}</strong>
+                    {stop.destinationArea ? (
+                      <span className="drawer-dropoff-destination">{stop.destinationArea}</span>
+                    ) : null}
+                  </>
+                ) : stop.destinationArea ? (
+                  <strong className="drawer-dropoff-store">{stop.destinationArea}</strong>
                 ) : null}
                 {stop.notes ? (
                   <p className="drawer-dropoff-notes-text" title="Drop-off remarks">

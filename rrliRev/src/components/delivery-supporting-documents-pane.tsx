@@ -89,10 +89,16 @@ export function DeliverySupportingDocumentsPane({
   const dropoffOptions: SelectOption[] = useMemo(
     () => [
       { value: "trip", label: "Entire Trip (General)" },
-      ...trip.dropoffs.map((stop, i) => ({
-        value: stop.id,
-        label: `Stop #${stop.sequence || i + 1}: ${stop.storeName}`,
-      })),
+      ...trip.dropoffs.map((stop, i) => {
+        const cleanStore =
+          stop.storeName && stop.storeName.trim().toLowerCase() !== "pending store"
+            ? stop.storeName.trim()
+            : "";
+        return {
+          value: stop.id,
+          label: `Stop #${stop.sequence || i + 1}: ${cleanStore || stop.destinationArea || "Location"}`,
+        };
+      }),
     ],
     [trip.dropoffs],
   );
@@ -168,7 +174,15 @@ export function DeliverySupportingDocumentsPane({
           }
         }
       } catch {
-        // Fallback to metadata-only attachment if offline
+        // Fallback to local data URL for images if offline
+        if (f.type.startsWith("image/")) {
+          uploadedFileUrl = await new Promise<string | undefined>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : undefined);
+            reader.onerror = () => resolve(undefined);
+            reader.readAsDataURL(f);
+          });
+        }
       }
 
       newItems.push({
@@ -542,10 +556,51 @@ export function DeliverySupportingDocumentsPane({
                 }}
               >
                 <div className="supporting-doc-card-main">
-                  {/* File Type Pill */}
-                  <div className={`supporting-doc-type-icon ${fileType}`} aria-label={fileType}>
-                    {fileType === "pdf" ? "PDF" : fileType === "image" ? "IMG" : "DOC"}
-                  </div>
+                  {/* Visual UI Preview / File Type Pill */}
+                  <button
+                    type="button"
+                    onClick={() => handleViewDoc(doc)}
+                    title={`Preview ${doc.name}`}
+                    style={{
+                      padding: 0,
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {fileType === "image" ? (
+                      <img
+                        src={
+                          doc.fileUrl ||
+                          generateMockPodSvgReceipt(
+                            trip,
+                            {
+                              storeName: doc.storeName || doc.name,
+                              destinationArea: doc.storeName ? "Store Document" : "Trip Document",
+                            },
+                            doc.name,
+                          )
+                        }
+                        alt={doc.name}
+                        style={{
+                          width: "36px",
+                          height: "36px",
+                          objectFit: "cover",
+                          borderRadius: "6px",
+                          border: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.12))",
+                          background: "var(--color-surface-subtle, #f8fafc)",
+                        }}
+                      />
+                    ) : (
+                      <div className={`supporting-doc-type-icon ${fileType}`} aria-label={fileType}>
+                        {fileType === "pdf" ? "PDF" : "DOC"}
+                      </div>
+                    )}
+                  </button>
 
                   <div className="supporting-doc-info-col">
                     {/* File Name or Inline Rename */}

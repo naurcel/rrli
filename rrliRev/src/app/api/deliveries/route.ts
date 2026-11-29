@@ -84,7 +84,7 @@ const createDeliverySchema = z.object({
   dropoffs: z
     .array(
       z.object({
-        storeName: z.string().trim().optional().default("Pending Store"),
+        storeName: z.string().trim().optional().default(""),
         destinationArea: z.string().trim().optional().default("Pending Destination"),
         dropoffCount: z.number().int().min(1).default(1).optional(),
         entryFee: optionalMoneySchema.optional().default(null),
@@ -1057,6 +1057,17 @@ export async function PATCH(request: Request) {
   if (mutation.action === "correct_financials" && (typeof mutation.changes.notes === "string" || mutation.changes.notes === null)) {
     try {
       await supabase.from("deliveries").update({ notes: mutation.changes.notes }).eq("id", mutation.deliveryId);
+    } catch {
+      // ignore
+    }
+  }
+
+  if (mutation.action === "correct_financials" && typeof mutation.changes.deliveryStatus === "string" && mutation.changes.deliveryStatus.trim()) {
+    try {
+      await supabase
+        .from("deliveries")
+        .update({ delivery_status: mutation.changes.deliveryStatus.trim() })
+        .eq("id", mutation.deliveryId);
     } catch {
       // ignore
     }

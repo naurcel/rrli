@@ -8,6 +8,7 @@ import {
   type DeliveryTripRecord,
   derivePodVerificationStatus,
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
   summarizeTruckProfitability,
@@ -243,14 +244,16 @@ export function listSmallMockDeliveryRecords(input: Partial<DeliveryListQuery> =
 
   const statusCounts = {
     all: matchingBase.length,
-    completed: matchingBase.filter((item) => !isDeliveryIncomplete(item)).length,
-    incomplete: matchingBase.filter((item) => isDeliveryIncomplete(item)).length,
+    completed: matchingBase.filter((item) => !isDeliveryCancelled(item) && !isDeliveryIncomplete(item)).length,
+    incomplete: matchingBase.filter((item) => !isDeliveryCancelled(item) && isDeliveryIncomplete(item)).length,
+    cancelled: matchingBase.filter(isDeliveryCancelled).length,
   };
 
   const matchesStatus = (item: DeliveryTripRecord) => {
     if (!input.status || input.status === "all") return true;
-    if (input.status.toLowerCase() === "completed") return !isDeliveryIncomplete(item);
-    if (input.status.toLowerCase() === "incomplete") return isDeliveryIncomplete(item);
+    if (input.status.toLowerCase() === "completed") return !isDeliveryCancelled(item) && !isDeliveryIncomplete(item);
+    if (input.status.toLowerCase() === "incomplete") return !isDeliveryCancelled(item) && isDeliveryIncomplete(item);
+    if (input.status.toLowerCase() === "cancelled") return isDeliveryCancelled(item);
     const customStatus = (item as unknown as { deliveryStatus?: string }).deliveryStatus;
     return Boolean(customStatus && customStatus.toLowerCase() === input.status.toLowerCase());
   };
@@ -562,6 +565,9 @@ export function correctSmallMockDelivery(input: {
     rec.notes = input.changes.notes.trim() || null;
   } else if (input.changes.notes === null) {
     rec.notes = null;
+  }
+  if (typeof input.changes.deliveryStatus === "string" && input.changes.deliveryStatus.trim()) {
+    rec.deliveryStatus = input.changes.deliveryStatus.trim();
   }
   if (input.changes.expenses && typeof input.changes.expenses === "object") {
     Object.assign(rec.expenses, input.changes.expenses);

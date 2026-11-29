@@ -12,6 +12,11 @@ import { DeliveryFinancialBreakdown } from "@/components/delivery-financial-brea
 import { DeliveryNavigator } from "@/components/delivery-navigator";
 import { DeliverySupportingDocumentsPane } from "@/components/delivery-supporting-documents-pane";
 import { DeliveryTruckInfoSection } from "@/components/delivery-truck-info-section";
+import { DeliveryAttentionModal } from "@/components/delivery-attention-flags";
+import {
+  countUnresolvedDeliveryAttentionFlags,
+  DELIVERY_FLAGS_CHANGED_EVENT,
+} from "@/features/deliveries/delivery-attention-flags";
 import {
   isDateInRange,
   parseDateValue,
@@ -24,6 +29,7 @@ import {
   derivePodVerificationStatus,
   type DeliveryStoreDropoff,
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
 } from "@/features/deliveries/delivery-domain";
@@ -108,9 +114,12 @@ function DeliveryDetailsPageContent({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [activeStopId, setActiveStopId] = useState<string | null>(null);
+  const [unresolvedFlagCount, setUnresolvedFlagCount] = useState(0);
+  const [isFlagsModalOpen, setIsFlagsModalOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [isTogglingCancelled, setIsTogglingCancelled] = useState(false);
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -126,6 +135,22 @@ function DeliveryDetailsPageContent({
     stopId?: string;
     notes?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!delivery?.id) return;
+    function updateCount() {
+      if (delivery) {
+        setUnresolvedFlagCount(countUnresolvedDeliveryAttentionFlags(delivery.id));
+      }
+    }
+    updateCount();
+    window.addEventListener(DELIVERY_FLAGS_CHANGED_EVENT, updateCount);
+    window.addEventListener("storage", updateCount);
+    return () => {
+      window.removeEventListener(DELIVERY_FLAGS_CHANGED_EVENT, updateCount);
+      window.removeEventListener("storage", updateCount);
+    };
+  }, [delivery?.id]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -729,10 +754,61 @@ function DeliveryDetailsPageContent({
     );
   }
 
-  const isIncomplete = isDeliveryIncomplete(delivery);
+  const isCancelled = isDeliveryCancelled(delivery);
+  const isIncomplete = !isCancelled && isDeliveryIncomplete(delivery);
   const isFinanciallyComplete = isDeliveryFinanciallyComplete(delivery);
-  const isComplete = !isIncomplete && isFinanciallyComplete;
+  const isComplete = !isCancelled && !isIncomplete && isFinanciallyComplete;
   const totalDropoffs = getTripTotalDropoffs(delivery.dropoffs);
+
+  async function handleToggleCancelled() {
+    if (!delivery || isTogglingCancelled) return;
+    const nextStatus = isCancelled ? "Completed" : "Cancelled";
+    setIsTogglingCancelled(true);
+    try {
+      const response = await fetch("/api/deliveries", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "correct_financials",
+          deliveryId: delivery.id,
+          expectedVersion: delivery.version,
+          reason: isCancelled
+            ? "Restored cancelled delivery to active status"
+            : "Tagged delivery as Cancelled (trip incurred expenses)",
+          changes: { deliveryStatus: nextStatus },
+          fallbackRecord: delivery,
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.ok) {
+        toast.error(payload?.message ?? "Could not update delivery status.");
+        return;
+      }
+      const nextVersion =
+        typeof payload?.result?.version === "number"
+          ? payload.result.version
+          : delivery.version + 1;
+      const updatedDelivery: DeliveryLedgerItem = {
+        ...delivery,
+        deliveryStatus: nextStatus,
+        version: nextVersion,
+      };
+      setDelivery(updatedDelivery);
+      upsertBrowserPreviewDelivery(updatedDelivery);
+      toast.success(
+        isCancelled ? "Delivery restored" : "Delivery marked as Cancelled",
+        {
+          description: isCancelled
+            ? "This delivery is active again and will be checked for missing items."
+            : "Locked as Cancelled — missing-item alerts are suppressed while expenses remain recorded.",
+        },
+      );
+    } catch {
+      toast.error("Failed to update delivery status.");
+    } finally {
+      setIsTogglingCancelled(false);
+    }
+  }
 
   return (
     <>
@@ -804,14 +880,21 @@ function DeliveryDetailsPageContent({
 
             <div className="delivery-hero-status-pills">
               <span
-                className={`simple-hero-badge ${isComplete ? "positive" : "warning"}`}
+                className={`simple-hero-badge ${isCancelled ? "neutral" : isComplete ? "positive" : "warning"}`}
                 title={
-                  !isComplete
-                    ? `Incomplete: ${delivery.financialIntegrityIssues.join(", ") || "incomplete expenses"}`
-                    : undefined
+                  isCancelled
+                    ? "Cancelled trip (expenses recorded; missing-item alerts suppressed)"
+                    : !isComplete
+                      ? `Incomplete: ${delivery.financialIntegrityIssues.join(", ") || "incomplete expenses"}`
+                      : undefined
                 }
               >
-                {isComplete ? (
+                {isCancelled ? (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                  </svg>
+                ) : isComplete ? (
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
@@ -822,7 +905,7 @@ function DeliveryDetailsPageContent({
                     <line x1="12" y1="17" x2="12.01" y2="17" />
                   </svg>
                 )}
-                <span>{isComplete ? "Complete" : "Incomplete"}</span>
+                <span>{isCancelled ? "Cancelled" : isComplete ? "Complete" : "Incomplete"}</span>
               </span>
 
               <span className="simple-hero-badge-sep">·</span>
@@ -855,11 +938,97 @@ function DeliveryDetailsPageContent({
               <span className="simple-hero-badge neutral">
                 Version {delivery.version}
               </span>
+
+              {unresolvedFlagCount > 0 ? (
+                <>
+                  <span className="simple-hero-badge-sep">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsFlagsModalOpen(true)}
+                    className="simple-hero-badge warning"
+                    style={{
+                      cursor: "pointer",
+                      background: "rgba(245, 158, 11, 0.12)",
+                      border: "1px solid rgba(245, 158, 11, 0.3)",
+                      borderRadius: "6px",
+                      padding: "2px 8px",
+                      color: "var(--color-accent-deep, #b45309)",
+                      fontWeight: 700,
+                    }}
+                    title="Click to view attention flags and missing items"
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                        <line x1="4" y1="22" x2="4" y2="15" />
+                      </svg>
+                      {unresolvedFlagCount} {unresolvedFlagCount === 1 ? "Item Needs Attention" : "Items Need Attention"}
+                    </span>
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
 
           {canWrite ? (
             <div className="delivery-header-actions" style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="truck-action-icon-btn"
+                disabled={isTogglingCancelled}
+                aria-label={isCancelled ? "Restore cancelled delivery" : "Mark delivery as Cancelled"}
+                title={
+                  isCancelled
+                    ? "Restore delivery from Cancelled status"
+                    : "Tag delivery as Cancelled (suppresses Attention Needed for missing items)"
+                }
+                style={
+                  isCancelled
+                    ? {
+                        background: "rgba(100, 116, 139, 0.16)",
+                        borderColor: "rgba(100, 116, 139, 0.4)",
+                        color: "var(--color-text-primary)",
+                      }
+                    : undefined
+                }
+                onClick={handleToggleCancelled}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="truck-action-icon-btn"
+                style={{ position: "relative" }}
+                aria-label="Flag item for this delivery"
+                title="Flag missing document or attention item for this delivery"
+                onClick={() => setIsFlagsModalOpen(true)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                  <line x1="4" y1="22" x2="4" y2="15" />
+                </svg>
+                {unresolvedFlagCount > 0 ? (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: "-4px",
+                      right: "-4px",
+                      background: "var(--color-accent-deep, #b45309)",
+                      color: "#ffffff",
+                      borderRadius: "10px",
+                      padding: "0 5px",
+                      fontSize: "9px",
+                      fontWeight: 700,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {unresolvedFlagCount}
+                  </span>
+                ) : null}
+              </button>
               <button
                 type="button"
                 className="truck-action-icon-btn"
@@ -1248,6 +1417,16 @@ function DeliveryDetailsPageContent({
         }
         canEditNotes={canWrite}
         notesPlaceholder="Add drop-off POD remarks (e.g. store manager received, stamp verified, condition good)..."
+      />
+
+      {/* Attention & Missing Items Dialog */}
+      <DeliveryAttentionModal
+        isOpen={isFlagsModalOpen}
+        onClose={() => setIsFlagsModalOpen(false)}
+        deliveryId={delivery.id}
+        waybillNumber={delivery.waybillNumber}
+        canManage={canWrite}
+        currentUser={actor.username || actor.email || "Operations"}
       />
     </>
   );
