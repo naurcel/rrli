@@ -15070,11 +15070,11 @@ html[data-font-size="small"] body {
 }
 
 html[data-font-size="small"] th {
-  font-size: 8px !important;
+  font-size: 9px !important;
 }
 
 html[data-font-size="small"] td {
-  font-size: 10.5px !important;
+  font-size: 11px !important;
 }
 
 html[data-font-size="small"] button,
@@ -15112,17 +15112,17 @@ html[data-font-size="small"] .stat-card h3 {
 }
 
 html[data-font-size="small"] .stat-card strong {
-  font-size: 19px !important;
+  font-size: 22px !important;
 }
 
 html[data-font-size="small"] .routex-badge,
 html[data-font-size="small"] .tab-count-badge {
-  font-size: 8.5px !important;
+  font-size: 9px !important;
 }
 
 html[data-font-size="small"] h1,
 html[data-font-size="small"] .page-intro h1 {
-  font-size: 26px !important;
+  font-size: 28px !important;
 }
 
 html[data-font-size="small"] h2,
@@ -15146,11 +15146,11 @@ html[data-font-size="default"] body {
 }
 
 html[data-font-size="default"] th {
-  font-size: 9px;
+  font-size: 10.5px !important;
 }
 
 html[data-font-size="default"] td {
-  font-size: 12px;
+  font-size: 12.5px !important;
 }
 
 html[data-font-size="default"] button,
@@ -15159,7 +15159,7 @@ html[data-font-size="default"] .secondary-button,
 html[data-font-size="default"] .filter-button,
 html[data-font-size="default"] .export-button,
 html[data-font-size="default"] .help-button {
-  font-size: 12.5px;
+  font-size: 12.5px !important;
 }
 
 html[data-font-size="default"] input,
@@ -15167,40 +15167,49 @@ html[data-font-size="default"] select,
 html[data-font-size="default"] textarea,
 html[data-font-size="default"] .settings-input,
 html[data-font-size="default"] .search-box input {
-  font-size: 13px;
+  font-size: 13px !important;
+}
+
+html[data-font-size="default"] label,
+html[data-font-size="default"] .settings-form-field label,
+html[data-font-size="default"] .appearance-item-subtext,
+html[data-font-size="default"] p,
+html[data-font-size="default"] .subtitle,
+html[data-font-size="default"] .meta-text {
+  font-size: 13px !important;
 }
 
 html[data-font-size="default"] .nav-label {
-  font-size: 13px;
+  font-size: 13px !important;
 }
 
 html[data-font-size="default"] .stat-card h3 {
-  font-size: 11px;
+  font-size: 11px !important;
 }
 
 html[data-font-size="default"] .stat-card strong {
-  font-size: 24px;
+  font-size: 28px !important;
 }
 
 html[data-font-size="default"] .routex-badge,
 html[data-font-size="default"] .tab-count-badge {
-  font-size: 10px;
+  font-size: 10.5px !important;
 }
 
 html[data-font-size="default"] h1,
 html[data-font-size="default"] .page-intro h1 {
-  font-size: 34px;
+  font-size: 34px !important;
 }
 
 html[data-font-size="default"] h2,
 html[data-font-size="default"] .records-heading h2,
 html[data-font-size="default"] .settings-section-header h2 {
-  font-size: 17px;
+  font-size: 17px !important;
 }
 
 html[data-font-size="default"] h3,
 html[data-font-size="default"] .appearance-item-title {
-  font-size: 14px;
+  font-size: 14.5px !important;
 }
 
 /* 3. Large (Accessible Scale) */
@@ -15213,7 +15222,7 @@ html[data-font-size="large"] body {
 }
 
 html[data-font-size="large"] th {
-  font-size: 11px !important;
+  font-size: 12px !important;
 }
 
 html[data-font-size="large"] td {
@@ -15243,7 +15252,7 @@ html[data-font-size="large"] .appearance-item-subtext,
 html[data-font-size="large"] p,
 html[data-font-size="large"] .subtitle,
 html[data-font-size="large"] .meta-text {
-  font-size: 14px !important;
+  font-size: 14.5px !important;
 }
 
 html[data-font-size="large"] .nav-label {
@@ -15255,7 +15264,7 @@ html[data-font-size="large"] .stat-card h3 {
 }
 
 html[data-font-size="large"] .stat-card strong {
-  font-size: 28px !important;
+  font-size: 34px !important;
 }
 
 html[data-font-size="large"] .routex-badge,
@@ -15276,7 +15285,7 @@ html[data-font-size="large"] .settings-section-header h2 {
 
 html[data-font-size="large"] h3,
 html[data-font-size="large"] .appearance-item-title {
-  font-size: 16px !important;
+  font-size: 16.5px !important;
 }
 
 /* Compactness Modifiers */

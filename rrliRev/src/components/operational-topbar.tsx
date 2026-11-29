@@ -3,6 +3,7 @@
 import { AccountControl } from "@/components/account-control";
 import { ArchiveMachineBanner } from "@/components/archive-machine-banner";
 import { GlobalDateRangePicker } from "@/components/global-date-range-picker";
+import { RoleSwitcher } from "@/components/role-switcher";
 
 export function OperationalTopbar({
   contextLabel: _contextLabel,
@@ -22,6 +23,7 @@ export function OperationalTopbar({
           ) : null}
         </div>
         <div className="topbar-actions">
+          <RoleSwitcher />
           <AccountControl />
         </div>
       </header>

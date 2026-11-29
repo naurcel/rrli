@@ -4,7 +4,7 @@ import Link from "next/link";
 import React from "react";
 import { CompactMoney } from "@/components/compact-money";
 import { StatCard } from "@/components/ui/card";
-import { formatPercent, formatPeso } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
 
 export type DashboardSummaryTotals = {
   earnings: number;
@@ -58,18 +58,30 @@ export function DashboardSummaryCards({
   const totalRevenue = totals.totalRevenue ?? (deliveryRevenue + companyRevenue);
 
   const revenueMeta =
-    companyRevenue > 0
-      ? `${formatPeso(deliveryRevenue)} delivery · ${formatPeso(companyRevenue)} company`
-      : deliveryRevenue > 0
-        ? `${formatPeso(deliveryRevenue)} delivery · ${formatPeso(0)} company`
-        : "—";
+    companyRevenue > 0 ? (
+      <>
+        <CompactMoney value={deliveryRevenue} /> delivery · <CompactMoney value={companyRevenue} /> company
+      </>
+    ) : deliveryRevenue > 0 ? (
+      <>
+        <CompactMoney value={deliveryRevenue} /> delivery · <CompactMoney value={0} /> company
+      </>
+    ) : (
+      "—"
+    );
 
   const expensesMeta =
-    totals.companyExpenses > 0
-      ? `${formatPeso(totals.deliveryExpenses)} delivery · ${formatPeso(totals.companyExpenses)} company`
-      : totals.deliveryExpenses > 0
-        ? `${formatPeso(totals.deliveryExpenses)} delivery · ${formatPeso(0)} company`
-        : "—";
+    totals.companyExpenses > 0 ? (
+      <>
+        <CompactMoney value={totals.deliveryExpenses} /> delivery · <CompactMoney value={totals.companyExpenses} /> company
+      </>
+    ) : totals.deliveryExpenses > 0 ? (
+      <>
+        <CompactMoney value={totals.deliveryExpenses} /> delivery · <CompactMoney value={0} /> company
+      </>
+    ) : (
+      "—"
+    );
 
   const profitMeta =
     totalRevenue > 0 && totals.companyProfitMargin !== null
@@ -79,11 +91,20 @@ export function DashboardSummaryCards({
         : "—";
 
   const topClientMeta =
-    topClientData.revenue > 0
-      ? topClientData.isTied
-        ? `Tied at ${formatPeso(topClientData.revenue)} each`
-        : `${formatPeso(topClientData.revenue)} revenue · ${topClientData.tripCount} ${topClientData.tripCount === 1 ? "trip" : "trips"}`
-      : "No revenue in selected range";
+    topClientData.revenue > 0 ? (
+      topClientData.isTied ? (
+        <>
+          Tied at <CompactMoney value={topClientData.revenue} /> each
+        </>
+      ) : (
+        <>
+          <CompactMoney value={topClientData.revenue} /> revenue · {topClientData.tripCount}{" "}
+          {topClientData.tripCount === 1 ? "trip" : "trips"}
+        </>
+      )
+    ) : (
+      "No revenue in selected range"
+    );
 
   return (
     <section
