@@ -13193,8 +13193,8 @@ html[data-theme="dark"] .notice-title {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   min-width: 0;
   width: 100%;
