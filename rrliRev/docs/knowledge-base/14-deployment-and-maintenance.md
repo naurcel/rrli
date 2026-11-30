@@ -45,15 +45,16 @@ NODE_ENV=production
 
 ### B. Supabase Connected Mode (`[Planned Backend]`)
 When ready for production database deployment:
-1. Link remote Supabase project:
+1. Link remote Supabase project from `rrliRev/` (the authoritative `supabase/migrations/` directory):
    ```bash
+   cd rrliRev
    supabase link --project-ref your-project-ref
    ```
-2. Apply versioned migrations in sequential order from `rrliRev/supabase/migrations/`:
+2. Apply versioned migrations in sequential order from `rrliRev/supabase/migrations/` (including `20261130000000_harden_rls_and_user_profiles.sql` for RLS & `user_profiles` hardening):
    ```bash
    supabase db push
    ```
-3. Configure `ROUTEX_SESSION_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the hosting environment (e.g., Vercel).
+3. Configure `ROUTEX_SESSION_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `SUPABASE_SERVICE_ROLE_KEY` in the hosting environment (e.g., Vercel). Local/mock authentication is automatically disabled in `production`.
 
 ---
 

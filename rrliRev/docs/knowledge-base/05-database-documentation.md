@@ -1,231 +1,309 @@
 # Knowledge Base: 05 — Database Documentation
 
-> **Document Status:** `[Planned Backend Schema]`  
-> **Authority Level:** Planned Architecture Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
+> **Document Status:** `[Implemented Schema & Hardened RLS]`  
+> **Authority Level:** Authoritative Database Specification  
+> **Authoritative Migrations:** [`rrliRev/supabase/migrations/`](../../supabase/migrations/)  
+> **Last Verified:** November 30, 2026  
 > **Location:** `rrliRev/docs/knowledge-base/05-database-documentation.md`
 
 ---
 
 ## 1. Relational Database Architecture Overview
 
-> [!IMPORTANT]
-> **Implementation Status:** The database backend has **not been implemented yet**. The schema below specifies the **[Planned Backend]** relational design for future Supabase PostgreSQL integration. The running application currently operates in **Browser Preview Mode** using verified mock fixtures (`small-mock-database.ts`) and local browser storage.
+RouteX runs on **Supabase PostgreSQL** (`public` schema), managed through the consolidated migration history in `rrliRev/supabase/migrations/` (7 migrations from `20261126000000_routex_clean_baseline.sql` through `20261130000000_harden_rls_and_user_profiles.sql`). Database-free preview mode (`small-mock-database.ts`) mirrors these domain entities in development/test only.
 
 ```mermaid
 erDiagram
-    user_accounts ||--o{ audit_events : generates
-    trucks ||--o{ deliveries : assigned_to
-    clients ||--o{ deliveries : billed_for
-    deliveries ||--|{ delivery_locations : contains
-    deliveries ||--o{ delivery_expenses : itemized_for
-    deliveries ||--o{ supporting_documents : trip_attachments
-    delivery_locations ||--o{ supporting_documents : location_attachments
-    user_accounts ||--o{ company_expenses : records
-    employees ||--o{ deliveries : driver_assignment
-    employees ||--o{ deliveries : helper_assignment
+    departments ||--o{ user_department_memberships : contains
+    user_profiles ||--o{ user_department_memberships : belongs_to
+    user_profiles ||--o{ deliveries : created_or_finalized
+    user_profiles ||--o{ delivery_documents : uploads_or_verifies
+    user_profiles ||--o{ delivery_activity : performs
+    user_profiles ||--o{ delivery_mutation_requests : initiates
+    user_profiles ||--o{ excel_import_batches : imports_or_confirms
+    user_profiles ||--o{ excel_import_rows : reviews
 
-    deliveries {
+    clients ||--o{ client_document_requirements : defines
+    clients ||--o{ deliveries : billed_for
+    trucks ||--o{ deliveries : assigned_to
+    employees ||--o{ deliveries : driver_or_helper
+
+    deliveries ||--o{ delivery_dropoffs : contains
+    deliveries ||--o{ delivery_documents : trip_attachments
+    delivery_dropoffs ||--o{ delivery_documents : dropoff_attachments
+    deliveries ||--o{ delivery_activity : logs
+    deliveries ||--o{ delivery_mutation_requests : tracks_idempotency
+
+    excel_import_batches ||--o{ excel_import_rows : contains
+
+    user_profiles {
         uuid id PK
-        varchar waybill_number UK
-        date delivery_date
-        uuid client_id FK
-        uuid truck_id FK
-        uuid driver_id FK
-        uuid helper_1_id FK
-        uuid helper_2_id FK
-        numeric delivery_rate
-        numeric subcontractor_expense
-        numeric total_expenses
-        numeric net_profit
-        numeric margin_percent
-        varchar financial_state
-        varchar pod_status
-        boolean recording_delayed
-        text general_notes
+        text email UK
+        text username UK
+        text normalized_username UK
+        text full_name
+        text role
+        text_arr roles
+        boolean is_superadmin
+        text designation
+        boolean is_active
+        boolean is_permanently_deleted
+        boolean must_change_password
+        text security_question
+        text security_answer_hash
+        text backup_key_hash
+        text_arr custom_grants
+        text_arr custom_restrictions
+        text phone_number
+        text avatar_url
         timestamptz created_at
         timestamptz updated_at
     }
 
-    delivery_locations {
-        uuid id PK
-        uuid delivery_id FK
-        integer sequence_order
-        varchar location_name
-        varchar location_address
-        integer dropoff_count
-        timestamptz created_at
+    departments {
+        text id PK
+        text name
+        text description
+        text_arr default_permissions
+        boolean is_archived
+        timestamptz archived_at
     }
 
-    delivery_expenses {
-        uuid id PK
-        uuid delivery_id FK
-        varchar description
-        numeric amount
-        timestamptz created_at
+    custom_roles {
+        text id PK
+        text name
+        text description
+        text_arr permissions
+        boolean is_enabled
+        text created_by
     }
 
-    employees {
+    user_department_memberships {
+        uuid user_id PK
+        text department_id PK
+        timestamptz assigned_at
+    }
+
+    clients {
         uuid id PK
-        varchar employee_code UK
-        varchar full_name
-        varchar primary_role
-        varchar contact_number
+        text client_code UK
+        text code
+        text name UK
         boolean is_active
-        timestamptz created_at
+    }
+
+    client_document_requirements {
+        uuid id PK
+        uuid client_id FK
+        text document_key
+        text label
+        boolean is_required
+        boolean is_active
     }
 
     trucks {
         uuid id PK
-        varchar plate_number UK
-        varchar truck_type
-        varchar temperature_type
-        varchar ownership_type
-        text photo_url
+        text plate_number UK
+        text truck_type
+        text truck_temperature
+        text storage_capability
+        text ownership_type
+        text rate_basis
+        text provider
+        text contact_person
         boolean is_active
     }
 
-    supporting_documents {
+    employees {
+        uuid id PK
+        text employee_code UK
+        text full_name
+        text assignment_type
+        text contact_number
+        boolean is_active
+    }
+
+    deliveries {
+        uuid id PK
+        text waybill_number UK
+        date delivery_date
+        uuid client_id FK
+        uuid truck_id FK
+        uuid driver_id FK
+        uuid helper_id FK
+        text truck_ownership_snapshot
+        text rate_basis
+        text origin
+        numeric distance_km
+        numeric fuel_rate
+        numeric delivery_rate
+        numeric total_expenses
+        numeric net_income
+        numeric profit_margin
+        text pod_status
+        text delivery_status
+        text financial_state
+        integer version
+        boolean recording_delayed
+        uuid created_by FK
+        uuid financial_finalized_by FK
+    }
+
+    delivery_dropoffs {
         uuid id PK
         uuid delivery_id FK
-        uuid location_id FK
-        varchar document_level
-        varchar document_type
-        varchar file_path
-        varchar file_name
-        integer file_size
-        varchar mime_type
-        timestamptz uploaded_at
-        varchar uploaded_by
+        integer sequence_number
+        text store_name
+        text destination_area
+        integer dropoff_count
+        numeric entry_fee
+        text entry_fee_status
+        boolean pod_submitted
+        boolean supporting_docs_complete
+        text delivery_status
+        text document_ref
+    }
+
+    delivery_documents {
+        uuid id PK
+        uuid delivery_id FK
+        uuid dropoff_id FK
+        text requirement_key
+        text label
+        text status
+        text storage_path
+        text original_filename
+        text mime_type
+        bigint size_bytes
+        uuid uploaded_by FK
+        uuid verified_by FK
     }
 
     company_expenses {
         uuid id PK
+        text description
         numeric amount
         date expense_date
-        varchar description
-        varchar classification
+        text category
+        text transaction_type
+        text source_sheet
+        integer source_row
+        text source_ref
         text notes
-        varchar source_sheet
-        varchar created_by
+        text created_by
+    }
+
+    delivery_activity {
+        uuid id PK
+        uuid delivery_id FK
+        text action
+        uuid actor_id FK
+        jsonb changes
+        timestamptz occurred_at
+        text reason
+        integer previous_version
+        integer resulting_version
+    }
+
+    delivery_mutation_requests {
+        uuid idempotency_key PK
+        text mutation_type PK
+        uuid delivery_id FK
+        uuid actor_id FK
+        jsonb result
         timestamptz created_at
     }
 
-    user_accounts {
+    excel_import_batches {
         uuid id PK
-        varchar username UK
-        varchar full_name
-        varchar email
-        varchar role
-        varchar password_hash
-        varchar security_question
-        varchar security_answer_hash
-        text avatar_url
-        boolean is_active
-        boolean must_change_password
+        text original_filename
+        text storage_path
+        text status
+        integer total_rows
+        integer valid_rows
+        integer error_rows
+        uuid imported_by FK
+        uuid confirmed_by FK
+    }
+
+    excel_import_rows {
+        uuid id PK
+        uuid batch_id FK
+        integer row_number
+        jsonb raw_values
+        jsonb normalized_values
+        jsonb validation_errors
+        text review_status
+        uuid reviewed_by FK
+    }
+
+    audit_logs {
+        text id PK
+        timestamptz occurred_at
+        text actor_id
+        text actor_email
+        text action
+        text entity_type
+        text entity_id
+        text summary
+        jsonb changes
     }
 ```
 
 ---
 
-## 2. Table Specifications & Constraints (`[Planned Backend]`)
+## 2. Core Table Specifications & Constraints
 
-### `deliveries`
-The central operational record representing one completed trip.
+### Identity, RBAC & Governance
 
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Unique delivery identifier. |
-| `waybill_number` | `VARCHAR(64)` | `NOT NULL`, `UNIQUE` | Waybill number format (e.g., `WB-2026-001`). |
-| `delivery_date` | `DATE` | `NOT NULL`, `CHECK (delivery_date >= '2024-01-01')` | Delivery date, clamped to RRLI founding year. |
-| `client_id` | `UUID` | `REFERENCES clients(id)` | Associated client company. |
-| `truck_id` | `UUID` | `REFERENCES trucks(id)` | Assigned vehicle plate. |
-| `driver_id` | `UUID` | `REFERENCES employees(id)` | Assigned primary driver. |
-| `helper_1_id` | `UUID` | `REFERENCES employees(id)` | Mandatory first helper. |
-| `helper_2_id` | `UUID` | `REFERENCES employees(id)`, `NULLABLE` | Optional second helper. |
-| `delivery_rate` | `NUMERIC(12,2)` | `NULLABLE` | Gross delivery revenue (₱). |
-| `subcontractor_expense` | `NUMERIC(12,2)` | `NULLABLE` | Single total expense for subcontracted trips. |
-| `total_expenses` | `NUMERIC(12,2)` | `NULLABLE` | Calculated total trip expenses. |
-| `net_profit` | `NUMERIC(12,2)` | `NULLABLE` | Delivery revenue minus total expenses. |
-| `margin_percent` | `NUMERIC(6,2)` | `NULLABLE` | Profit margin percentage. |
-| `financial_state` | `VARCHAR(32)` | `DEFAULT 'incomplete'` | `finalized` or `incomplete`. |
-| `pod_status` | `VARCHAR(32)` | `DEFAULT 'Missing POD'` | `POD Attached` or `Missing POD`. |
-| `recording_delayed` | `BOOLEAN` | `DEFAULT FALSE` | True if submitted past 3-day window. |
-| `general_notes` | `TEXT` | `NULLABLE` | General delivery notes field. |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Record creation timestamp. |
-| `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Last update timestamp. |
+- **`user_profiles`**: Linked 1:1 to `auth.users(id) ON DELETE CASCADE`. Holds `email`, `username`, `normalized_username`, `full_name`, `role`, `roles[]`, `is_superadmin`, `designation`, `is_active`, `is_permanently_deleted`, `deleted_at`, `deleted_reason`, `deleted_by`, `custom_grants[]`, `custom_restrictions[]`, `must_change_password`, `security_question`, `security_answer_hash`, `recovery_authorized_at`, `recovery_authorized_by`, `recovery_token_hash`, `recovery_expires_at`, `password_changed_at`, `backup_key_hash`, `backup_key_generated_at`, `backup_key_used_at`, `phone_number`, and `avatar_url`.
+- **`departments`**: System departments (`id`, `name`, `description`, `default_permissions[]`, `is_archived`, `archived_at`).
+- **`custom_roles`**: Admin-defined role templates (`id`, `name`, `description`, `permissions[]`, `is_enabled`, `created_by`).
+- **`user_department_memberships`**: Composite PK `(user_id, department_id)` joining `user_profiles` and `departments`.
+- **`audit_logs`**: Persistent audit trail (`id`, `occurred_at`, `actor_id`, `actor_email`, `action`, `entity_type`, `entity_id`, `summary`, `changes` JSONB).
 
-### `delivery_locations`
-Locations visited during a delivery trip. Note that individual drop-offs are not stored as separate rows.
+### Master Data
 
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Unique location identifier. |
-| `delivery_id` | `UUID` | `REFERENCES deliveries(id) ON DELETE CASCADE` | Parent delivery trip. |
-| `sequence_order` | `INTEGER` | `NOT NULL` | Order of visit ($1, 2, 3\dots$). |
-| `location_name` | `VARCHAR(255)` | `NOT NULL` | Name of store, branch, or depot. |
-| `location_address` | `VARCHAR(255)` | `NULLABLE` | Destination geographic area or address. |
-| `dropoff_count` | `INTEGER` | `NOT NULL`, `CHECK (dropoff_count > 0)` | Numeric count of stops/drop-offs at this location. |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Record creation timestamp. |
+- **`clients`**: Client companies (`id`, `client_code` unique, `code`, `name` unique, `is_active`).
+- **`client_document_requirements`**: Per-client required POD/supporting docs (`client_id`, `document_key`, `label`, `is_required`, `is_active`; unique `(client_id, document_key)`).
+- **`trucks`**: Fleet registry (`plate_number` unique, `truck_type` `'4-Wheeler' | '6-Wheeler' | '10-Wheeler'`, `truck_temperature`, `storage_capability`, `ownership_type` `'Owned' | 'Subcontracted'`, `rate_basis`, `provider`, `contact_person`, `is_active`).
+- **`employees`**: Crew registry (`employee_code` unique, `full_name`, `assignment_type` `'Driver' | 'Helper'`, `contact_number`, `is_active`).
 
-### `delivery_expenses`
-Itemized expense records for Owned truck deliveries.
+### Deliveries, Drop-offs & Documents
 
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Unique expense entry identifier. |
-| `delivery_id` | `UUID` | `REFERENCES deliveries(id) ON DELETE CASCADE` | Parent delivery trip. |
-| `description` | `VARCHAR(128)` | `NOT NULL` | Expense name (e.g., Diesel, Tolls, Driver Pay). |
-| `amount` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (amount >= 0)` | Confirmed expense amount. |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Record creation timestamp. |
+- **`deliveries`**: Central trip ledger (`waybill_number` unique, `delivery_date`, FKs to `clients`, `trucks` [`ON DELETE RESTRICT`], `driver_id`, `helper_id` [`ON DELETE SET NULL`], truck snapshots, `origin`, `distance_km`, `fuel_rate`, itemized expense amounts + `*_status` fields, `delivery_rate > 0`, `pod_status`, `delivery_status`, `version`, `financial_state` `'incomplete' | 'finalized'`, `recording_delayed`, `notes`).
+  - **Generated Stored Columns:** `total_expenses`, `net_income`, and `profit_margin` are computed automatically by PostgreSQL from `delivery_rate` and the itemized expense columns.
+- **`delivery_dropoffs`**: Ordered store stops (`delivery_id`, `sequence_number`, `store_name`, `destination_area`, `dropoff_count`, `entry_fee`, `entry_fee_status`, `pod_submitted`, `supporting_docs_complete`, `remarks`, `delivery_status`, `document_ref`; unique `(delivery_id, sequence_number)`).
+- **`delivery_documents`**: Trip-level or dropoff-level attachments (`delivery_id`, nullable `dropoff_id`, `requirement_key`, `label`, `status`, `storage_path`, `original_filename`, `mime_type`, `size_bytes`, `verification_notes`, `uploaded_by`, `verified_by`).
+- **`delivery_activity`**: Versioned trip change history (`delivery_id`, `action`, `actor_id`, `changes`, `occurred_at`, `reason`, `previous_version`, `resulting_version`).
+- **`delivery_mutation_requests`**: Idempotency guard (`PK (idempotency_key, mutation_type)`, `delivery_id`, `actor_id`, `result`).
 
-### `employees`
-Personnel registry for drivers and helpers.
+### Finance & Imports
 
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Unique employee identifier. |
-| `employee_code` | `VARCHAR(32)` | `NOT NULL`, `UNIQUE` | Unique Employee ID (e.g., `DRV-01`, `HLP-01`). |
-| `full_name` | `VARCHAR(255)` | `NOT NULL` | Full legal name. |
-| `primary_role` | `VARCHAR(32)` | `NOT NULL` | `Driver` or `Helper`. |
-| `contact_number` | `VARCHAR(32)` | `NULLABLE` | Phone contact. |
-| `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Active employment status. When deleted, set to FALSE to preserve historical delivery attribution. |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Record creation timestamp. |
+- **`company_expenses`**: Non-trip operating income & expenses (`description`, `amount > 0`, `expense_date`, `category`, `transaction_type` `'Incoming' | 'Outgoing'`, `source_sheet`, `source_row`, `source_ref`, `notes`, `created_by`).
+- **`excel_import_batches`** & **`excel_import_rows`**: Staged Excel import batches and per-row validation/review state (`raw_values`, `normalized_values`, `validation_errors`, `review_status`).
 
-### `supporting_documents`
-Digital documents associated with deliveries or specific locations.
+### Views & RPCs
 
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY`, `DEFAULT gen_random_uuid()` | Unique document identifier. |
-| `delivery_id` | `UUID` | `REFERENCES deliveries(id) ON DELETE CASCADE` | Parent delivery trip. |
-| `location_id` | `UUID` | `REFERENCES delivery_locations(id) ON DELETE SET NULL`, `NULLABLE` | Associated Location (for location-level PODs). |
-| `document_level` | `VARCHAR(32)` | `NOT NULL` | `delivery` (trip-wide) or `location` (store POD). |
-| `document_type` | `VARCHAR(64)` | `NOT NULL` | Type (e.g., `Waybill`, `POD`, `Invoice`, `Toll Receipt`). |
-| `file_path` | `TEXT` | `NOT NULL` | Path in private Supabase Storage bucket. |
-| `file_name` | `VARCHAR(255)` | `NOT NULL` | Original uploaded file name. |
-| `file_size` | `INTEGER` | `NOT NULL` | File size in bytes. |
-| `mime_type` | `VARCHAR(64)` | `NOT NULL` | MIME type (`image/jpeg`, `application/pdf`). |
-| `uploaded_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Upload timestamp. |
-| `uploaded_by` | `VARCHAR(64)` | `NOT NULL` | Username of uploader. |
+- **`public.delivery_ledger`**: Unified read view joining `deliveries` with `clients`, `trucks`, `employees`, and aggregated `delivery_dropoffs`.
+- **Business Logic RPCs:** `create_delivery_record(...)` and `mutate_delivery_financials(...)` handle atomic trip creation, financial state resolution, and optimistic-concurrency version checks.
 
 ---
 
-## 3. Storage & Row-Level Security (RLS) Policies (`[Planned Backend]`)
+## 3. Storage, Row-Level Security (RLS) & Column Protection
 
-### Storage Bucket: `routex-documents`
-- **Visibility:** Completely private (no public access).
-- **Access Protocol:** Authenticated server actions generate 5-minute pre-signed URLs.
-- **Path Hierarchy:**
-  - Trip Documents: `deliveries/{waybillNumber}/trip_{timestamp}.{ext}`
-  - Location Documents: `deliveries/{waybillNumber}/loc_{locationId}_{timestamp}.{ext}`
+Hardened in [`20261130000000_harden_rls_and_user_profiles.sql`](../../supabase/migrations/20261130000000_harden_rls_and_user_profiles.sql) and verified by [`supabase/tests/rls_security_audit.sql`](../../supabase/tests/rls_security_audit.sql):
 
-### RLS Policies Outline
-- **`deliveries` & `delivery_locations`**:
-  - `SELECT`: Permitted for all authenticated roles.
-  - `INSERT` / `UPDATE`: Permitted for `admin` and `operations`.
-  - `DELETE`: Restricted exclusively to `admin`.
-- **`company_expenses`**:
-  - `SELECT`: Permitted for all authenticated roles.
-  - `INSERT` / `UPDATE` / `DELETE`: Permitted exclusively for `admin` and `finance`.
+- **Anonymous (`anon`) Access Eliminated:** All `anon` privileges on tables, sequences, and functions in `public` (including default privileges) are revoked.
+- **Non-Recursive Security Helpers (`SECURITY DEFINER`, `search_path = public`):**
+  - `is_service_role()`
+  - `is_active_routex_user()`
+  - `is_admin_or_superadmin()`
+- **`user_profiles` Protection:**
+  - `SELECT` restricted to `service_role` or the authenticated user's own active, non-deleted row (`id = auth.uid()`).
+  - Column-level `SELECT` grant excludes `security_answer_hash`, `backup_key_hash`, `recovery_token_hash`, `recovery_expires_at`, `recovery_authorized_at`, `recovery_authorized_by`, `deleted_at`, `deleted_reason`, `deleted_by`, `password_changed_at`, `backup_key_generated_at`, and `backup_key_used_at`.
+  - Column-level `UPDATE` grant for `authenticated` is restricted strictly to `full_name`, `phone_number`, `avatar_url`, and `updated_at`.
+  - `BEFORE UPDATE` trigger `protect_user_profiles_privileged_columns()` blocks any non-`service_role` attempt to modify 26 privileged or auth-secret columns (`role`, `roles`, `is_superadmin`, `is_active`, `is_permanently_deleted`, `custom_grants`, `custom_restrictions`, `security_answer_hash`, `backup_key_hash`, etc.).
+- **`audit_logs`:** `SELECT` restricted to `service_role` and `is_admin_or_superadmin()`; all writes restricted to `service_role`.
+- **Operational Tables:** All `SELECT` policies require `is_active_routex_user()` (never `using (true)`); writes are enforced through role-checked server routes / RPCs.
+- **Private Document Storage:** Trip and POD files are stored privately and accessed only via authorized server routes with MIME type and size validation.
