@@ -11,7 +11,11 @@ import {
   VERIFIED_SESSION_COOKIE,
   verifySignedSessionToken,
 } from "@/lib/auth/session-token";
-import { isSupabaseConfigured } from "@/lib/config/env";
+import {
+  isLocalMockAuthEnabled,
+  isProductionEnvironment,
+  isSupabaseConfigured,
+} from "@/lib/config/env";
 import { createProxySupabaseClient } from "@/lib/supabase/server";
 
 type ProxyProfileRow = {
@@ -135,8 +139,7 @@ export async function proxy(request: NextRequest) {
 
         const rawRole =
           profileRow?.role ??
-          user.app_metadata?.role ??
-          user.user_metadata?.role;
+          user.app_metadata?.role;
 
         const role: UserRole = isValidUserRole(rawRole)
           ? rawRole
@@ -149,15 +152,8 @@ export async function proxy(request: NextRequest) {
         const isSuperadmin = Boolean(
           profileRow?.is_superadmin ||
             profileRow?.designation?.toLowerCase() === "president" ||
-            profileRow?.username?.toLowerCase() === "shinr6u" ||
-            profileRow?.username?.toLowerCase() === "shinrou" ||
-            profileRow?.username?.toLowerCase() === "shinryu" ||
-            profileRow?.email?.toLowerCase() === "suchiterusenl@gmail.com" ||
             user.app_metadata?.is_superadmin ||
-            user.app_metadata?.designation?.toLowerCase() === "president" ||
-            user.user_metadata?.is_superadmin ||
-            user.user_metadata?.designation?.toLowerCase() === "president" ||
-            user.email?.toLowerCase() === "suchiterusenl@gmail.com",
+            user.app_metadata?.designation?.toLowerCase() === "president",
         );
 
         const hasPathAccess =
@@ -187,60 +183,62 @@ export async function proxy(request: NextRequest) {
         return applySessionUpdates(NextResponse.next({ request }));
       }
     } catch {
-      // Supabase verification failed, fall through to check local signed cookie
+      // Fail securely: do not fall through to local cookie when Supabase is configured
     }
   }
 
-  // 2. Check local signed HMAC session cookie
+  // 2. Check local signed HMAC session cookie (strictly non-production dev/test only)
   const rawToken = request.cookies.get(VERIFIED_SESSION_COOKIE)?.value;
-  const payload = verifySignedSessionToken(rawToken);
-  const account = payload ? findServerAccountById(payload.sub) : null;
-  const isLocallyAuthenticated = Boolean(account && account.isActive && !account.isPermanentlyDeleted);
+  if (!isProductionEnvironment() && isLocalMockAuthEnabled()) {
+    const payload = verifySignedSessionToken(rawToken);
+    const account = payload ? findServerAccountById(payload.sub) : null;
+    const isLocallyAuthenticated = Boolean(account && account.isActive && !account.isPermanentlyDeleted);
 
-  if (isLocallyAuthenticated && account) {
-    if (account.mustChangePassword && pathname !== "/initial-setup" && !pathname.startsWith("/api/auth/")) {
-      if (pathname.startsWith("/api/")) {
-        return applySessionUpdates(
-          NextResponse.json(
-            {
-              ok: false,
-              code: "PASSWORD_CHANGE_REQUIRED",
-              message: "You must change your temporary password before accessing RouteX.",
-            },
-            { status: 403 },
-          ),
-        );
-      }
-      return applySessionUpdates(NextResponse.redirect(new URL("/initial-setup", request.url)));
-    }
-
-    if (pathname === "/login") {
-      if (account.mustChangePassword) {
+    if (isLocallyAuthenticated && account) {
+      if (account.mustChangePassword && pathname !== "/initial-setup" && !pathname.startsWith("/api/auth/")) {
+        if (pathname.startsWith("/api/")) {
+          return applySessionUpdates(
+            NextResponse.json(
+              {
+                ok: false,
+                code: "PASSWORD_CHANGE_REQUIRED",
+                message: "You must change your temporary password before accessing RouteX.",
+              },
+              { status: 403 },
+            ),
+          );
+        }
         return applySessionUpdates(NextResponse.redirect(new URL("/initial-setup", request.url)));
       }
-      return applySessionUpdates(NextResponse.redirect(new URL("/dashboard", request.url)));
-    }
 
-    if (!account.isSuperadmin && !canRoleAccessPath(account.role, pathname)) {
-      if (pathname.startsWith("/api/")) {
-        return applySessionUpdates(
-          NextResponse.json(
-            {
-              ok: false,
-              code: "FORBIDDEN",
-              message: `Access denied for role '${account.role}'.`,
-            },
-            { status: 403 },
-          ),
-        );
+      if (pathname === "/login") {
+        if (account.mustChangePassword) {
+          return applySessionUpdates(NextResponse.redirect(new URL("/initial-setup", request.url)));
+        }
+        return applySessionUpdates(NextResponse.redirect(new URL("/dashboard", request.url)));
       }
 
-      const deniedUrl = new URL("/dashboard", request.url);
-      deniedUrl.searchParams.set("access", "restricted");
-      return applySessionUpdates(NextResponse.redirect(deniedUrl));
-    }
+      if (!account.isSuperadmin && !canRoleAccessPath(account.role, pathname)) {
+        if (pathname.startsWith("/api/")) {
+          return applySessionUpdates(
+            NextResponse.json(
+              {
+                ok: false,
+                code: "FORBIDDEN",
+                message: `Access denied for role '${account.role}'.`,
+              },
+              { status: 403 },
+            ),
+          );
+        }
 
-    return applySessionUpdates(NextResponse.next({ request }));
+        const deniedUrl = new URL("/dashboard", request.url);
+        deniedUrl.searchParams.set("access", "restricted");
+        return applySessionUpdates(NextResponse.redirect(deniedUrl));
+      }
+
+      return applySessionUpdates(NextResponse.next({ request }));
+    }
   }
 
   // 3. User is unauthenticated:

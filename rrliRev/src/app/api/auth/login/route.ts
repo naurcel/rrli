@@ -11,7 +11,11 @@ import {
   getSessionCookieOptions,
   VERIFIED_SESSION_COOKIE,
 } from "@/lib/auth/session-token";
-import { isSupabaseConfigured } from "@/lib/config/env";
+import {
+  isLocalMockAuthEnabled,
+  isProductionEnvironment,
+  isSupabaseConfigured,
+} from "@/lib/config/env";
 import { createRouteHandlerSupabaseClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -68,7 +72,19 @@ export async function POST(request: Request) {
     );
   }
 
-  // 1. If Supabase is configured, authenticate through Supabase Auth
+  // 1. Production requires Supabase Auth; fail securely if misconfigured
+  if (isProductionEnvironment() && !isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "AUTH_UNAVAILABLE",
+        message: "Authentication service is not configured. Contact an Administrator.",
+      },
+      { status: 503 },
+    );
+  }
+
+  // 2. If Supabase is configured, authenticate exclusively through Supabase Auth
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createRouteHandlerSupabaseClient({ rememberMe });
@@ -78,75 +94,111 @@ export async function POST(request: Request) {
         password,
       });
 
-      if (!authError && authData.user) {
-        // Verify account active status and profile in RouteX user_profiles table
-        const { data: profile, error: profileError } = await supabase
-          .from("user_profiles")
-          .select("id, email, username, full_name, role, roles, is_active, must_change_password, security_question, security_answer_hash, is_superadmin, designation, is_permanently_deleted")
-          .eq("id", authData.user.id)
-          .maybeSingle();
+      if (authError || !authData.user) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "INVALID_CREDENTIALS",
+            message: "The email/username or password you entered is incorrect.",
+          },
+          { status: 401 },
+        );
+      }
 
-        if (profileError || !profile) {
-          const appMeta = authData.user.app_metadata;
-          if (appMeta?.is_active === false) {
-            await supabase.auth.signOut();
-            return NextResponse.json(
-              {
-                ok: false,
-                code: "ACCOUNT_INACTIVE",
-                message: "This RouteX account has been deactivated. Contact an Administrator for assistance.",
-              },
-              { status: 403 },
-            );
-          }
-        } else {
-          if (!profile.is_active || profile.is_permanently_deleted) {
-            await supabase.auth.signOut();
-            return NextResponse.json(
-              {
-                ok: false,
-                code: "ACCOUNT_INACTIVE",
-                message: "This RouteX account has been deactivated. Contact an Administrator for assistance.",
-              },
-              { status: 403 },
-            );
-          }
-        }
+      // Verify account active status and profile in RouteX user_profiles table
+      const { data: profile, error: profileError } = await supabase
+        .from("user_profiles")
+        .select("id, email, username, full_name, role, roles, is_active, must_change_password, security_question, is_superadmin, designation, is_permanently_deleted")
+        .eq("id", authData.user.id)
+        .maybeSingle();
 
-        resetRateLimit(normalizedKey);
-
-        const actor = await getAuthenticatedActor();
-        if (actor) {
-          const defaultRole = actor.role || "customer_representative";
-          const redirectTo = actor.mustChangePassword
-            ? "/initial-setup"
-            : sanitizeReturnPath(requestedNext, defaultRole);
-
-          return NextResponse.json({
-            ok: true,
-            actor: {
-              id: actor.id,
-              username: actor.username,
-              email: actor.email,
-              fullName: actor.fullName,
-              role: actor.role,
-              roles: actor.roles,
-              roleLabel: actor.roleLabel,
-              accessLevel: actor.accessLevel,
-              accessLevelLabel: actor.accessLevelLabel,
-              mustChangePassword: actor.mustChangePassword,
-              hasSecurityQuestion: actor.hasSecurityQuestion,
+      if (profileError || !profile) {
+        const appMeta = authData.user.app_metadata;
+        if (appMeta?.is_active === false) {
+          await supabase.auth.signOut();
+          return NextResponse.json(
+            {
+              ok: false,
+              code: "ACCOUNT_INACTIVE",
+              message: "This RouteX account has been deactivated. Contact an Administrator for assistance.",
             },
-            redirectTo,
-          });
+            { status: 403 },
+          );
+        }
+      } else {
+        if (!profile.is_active || profile.is_permanently_deleted) {
+          await supabase.auth.signOut();
+          return NextResponse.json(
+            {
+              ok: false,
+              code: "ACCOUNT_INACTIVE",
+              message: "This RouteX account has been deactivated. Contact an Administrator for assistance.",
+            },
+            { status: 403 },
+          );
         }
       }
+
+      resetRateLimit(normalizedKey);
+
+      const actor = await getAuthenticatedActor();
+      if (!actor) {
+        await supabase.auth.signOut();
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "ACCOUNT_INACTIVE",
+            message: "Unable to verify an active RouteX profile for this account.",
+          },
+          { status: 403 },
+        );
+      }
+
+      const defaultRole = actor.role || "customer_representative";
+      const redirectTo = actor.mustChangePassword
+        ? "/initial-setup"
+        : sanitizeReturnPath(requestedNext, defaultRole);
+
+      return NextResponse.json({
+        ok: true,
+        actor: {
+          id: actor.id,
+          username: actor.username,
+          email: actor.email,
+          fullName: actor.fullName,
+          role: actor.role,
+          roles: actor.roles,
+          roleLabel: actor.roleLabel,
+          accessLevel: actor.accessLevel,
+          accessLevelLabel: actor.accessLevelLabel,
+          mustChangePassword: actor.mustChangePassword,
+          hasSecurityQuestion: actor.hasSecurityQuestion,
+        },
+        redirectTo,
+      });
     } catch {
-      // Supabase call failed, fall through to local credentials
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "AUTH_SERVICE_ERROR",
+          message: "Unable to complete authentication right now. Please try again.",
+        },
+        { status: 503 },
+      );
     }
   }
 
-  // 2. Local account store verification (for local development or offline test accounts)
+  // 3. Local account store verification (strictly restricted to non-production dev/test)
+  if (!isLocalMockAuthEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "AUTH_UNAVAILABLE",
+        message: "Local authentication is disabled.",
+      },
+      { status: 503 },
+    );
+  }
   const credCheck = verifyServerAccountCredentials(identifier, password);
   if (!credCheck.ok) {
     if (credCheck.reason === "inactive_account") {

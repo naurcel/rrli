@@ -98,6 +98,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const allowedSupportingMimeTypes = new Set([
+    "application/pdf",
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "text/csv",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+  ]);
+  if (file.type && !allowedSupportingMimeTypes.has(file.type.toLowerCase())) {
+    return NextResponse.json(
+      { ok: false, code: "INVALID_FILE_TYPE", message: "Unsupported supporting document file type. Allowed: PDF, JPG, PNG, WEBP, CSV, XLS, XLSX." },
+      { status: 400 },
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
       ok: true,

@@ -3,7 +3,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/config/env";
+import {
+  isLocalMockAuthEnabled,
+  isProductionEnvironment,
+  isSupabaseAdminConfigured,
+  isSupabaseConfigured,
+} from "@/lib/config/env";
 import { createAdminSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 
 import {
@@ -128,7 +133,12 @@ function buildAuthenticatedActor(params: {
  * When unconfigured (local development/tests), it verifies the signed HMAC session cookie.
  */
 export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null> {
-  // 1. If Supabase Auth is configured, attempt Supabase session resolution
+  // 0. Fail securely in production if Supabase is not configured
+  if (isProductionEnvironment() && !isSupabaseConfigured()) {
+    return null;
+  }
+
+  // 1. If Supabase Auth is configured, resolve exclusively from Supabase Auth & DB
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createServerSupabaseClient();
@@ -137,106 +147,108 @@ export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null
         error: userError,
       } = await supabase.auth.getUser();
 
-      if (!userError && user && user.email) {
-        const now = Date.now();
-        const cached = serverActorCache.get(user.id);
-        if (cached && cached.expiresAt > now) {
-          return cached.actor;
-        }
-
-        // Primary source of truth: public.user_profiles table in Supabase PostgreSQL
-        // Use admin client when available to avoid any RLS policy evaluation overhead
-        const db = isSupabaseAdminConfigured() ? createAdminSupabaseClient() : supabase;
-        const { data: profileRow, error: profileError } = await db
-          .from("user_profiles")
-          .select("id, email, username, full_name, role, roles, is_active, must_change_password, security_question, security_answer_hash, is_superadmin, designation, is_permanently_deleted, custom_grants, custom_restrictions, phone_number, avatar_url")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (!profileError && profileRow) {
-          if (!profileRow.is_active || profileRow.is_permanently_deleted) {
-            serverActorCache.set(user.id, { actor: null, expiresAt: now + SERVER_ACTOR_CACHE_TTL_MS });
-            return null;
-          }
-
-          const assignedRole = isValidUserRole(profileRow.role)
-            ? (profileRow.role as UserRole)
-            : "customer_representative";
-
-          const rolesArray: string[] = Array.isArray(profileRow.roles) && profileRow.roles.length > 0
-            ? profileRow.roles
-            : [assignedRole];
-
-          const username = profileRow.username || user.email.split("@")[0];
-
-          const isSuperadminAccount = Boolean(
-            profileRow.is_superadmin ||
-              profileRow.designation?.toLowerCase() === "president" ||
-              profileRow.username?.toLowerCase() === "shinr6u" ||
-              profileRow.username?.toLowerCase() === "shinrou" ||
-              profileRow.username?.toLowerCase() === "shinryu" ||
-              profileRow.email?.toLowerCase() === "suchiterusenl@gmail.com" ||
-              user.email?.toLowerCase() === "suchiterusenl@gmail.com" ||
-              user.app_metadata?.is_superadmin ||
-              user.app_metadata?.designation?.toLowerCase() === "president" ||
-              user.user_metadata?.is_superadmin ||
-              user.user_metadata?.designation?.toLowerCase() === "president",
-          );
-
-          const resolvedActor = buildAuthenticatedActor({
-            id: profileRow.id,
-            username,
-            email: profileRow.email || user.email,
-            phoneNumber: profileRow.phone_number || undefined,
-            fullName: profileRow.full_name || username,
-            role: assignedRole,
-            roles: rolesArray,
-            mustChangePassword: Boolean(profileRow.must_change_password),
-            hasSecurityQuestion: Boolean(profileRow.security_answer_hash),
-            avatarUrl: profileRow.avatar_url || null,
-            isSuperadmin: isSuperadminAccount,
-            designation: profileRow.designation || (isSuperadminAccount ? "President" : undefined),
-            customGrants: profileRow.custom_grants,
-            customRestrictions: profileRow.custom_restrictions,
-          });
-          serverActorCache.set(user.id, { actor: resolvedActor, expiresAt: now + SERVER_ACTOR_CACHE_TTL_MS });
-          return resolvedActor;
-        }
-
-        // Protected admin-assigned app_metadata fallback
-        const adminAssignedRole = user.app_metadata?.role;
-        const adminAssignedActive = user.app_metadata?.is_active ?? true;
-        if (adminAssignedActive !== false && isValidUserRole(adminAssignedRole)) {
-          const username = user.app_metadata?.username || user.email.split("@")[0];
-          const displayName =
-            typeof user.app_metadata?.full_name === "string"
-              ? user.app_metadata.full_name
-              : username;
-
-          const rolesFromMeta: string[] = Array.isArray(user.app_metadata?.roles)
-            ? user.app_metadata.roles
-            : [adminAssignedRole];
-
-          return buildAuthenticatedActor({
-            id: user.id,
-            username,
-            email: user.email,
-            fullName: displayName,
-            role: adminAssignedRole,
-            roles: rolesFromMeta,
-            mustChangePassword: Boolean(user.app_metadata?.must_change_password),
-            hasSecurityQuestion: Boolean(user.app_metadata?.has_security_question),
-            isSuperadmin: Boolean(user.app_metadata?.is_superadmin),
-            designation: user.app_metadata?.designation,
-          });
-        }
+      if (userError || !user || !user.email) {
+        return null;
       }
+
+      const now = Date.now();
+      const cached = serverActorCache.get(user.id);
+      if (cached && cached.expiresAt > now) {
+        return cached.actor;
+      }
+
+      // Primary source of truth: public.user_profiles table in Supabase PostgreSQL
+      // Use admin client when available to avoid any RLS policy evaluation overhead
+      const db = isSupabaseAdminConfigured() ? createAdminSupabaseClient() : supabase;
+      const { data: profileRow, error: profileError } = await db
+        .from("user_profiles")
+        .select("id, email, username, full_name, role, roles, is_active, must_change_password, security_question, is_superadmin, designation, is_permanently_deleted, custom_grants, custom_restrictions, phone_number, avatar_url")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!profileError && profileRow) {
+        if (!profileRow.is_active || profileRow.is_permanently_deleted) {
+          serverActorCache.set(user.id, { actor: null, expiresAt: now + SERVER_ACTOR_CACHE_TTL_MS });
+          return null;
+        }
+
+        const assignedRole = isValidUserRole(profileRow.role)
+          ? (profileRow.role as UserRole)
+          : "customer_representative";
+
+        const rolesArray: string[] = Array.isArray(profileRow.roles) && profileRow.roles.length > 0
+          ? profileRow.roles
+          : [assignedRole];
+
+        const username = profileRow.username || user.email.split("@")[0];
+
+        // SECURITY: Never trust user-editable user_metadata for privilege assignment.
+        // Only trusted database columns (user_profiles) or server-controlled app_metadata may grant Superadmin.
+        const isSuperadminAccount = Boolean(
+          profileRow.is_superadmin ||
+            profileRow.designation?.toLowerCase() === "president" ||
+            user.app_metadata?.is_superadmin ||
+            user.app_metadata?.designation?.toLowerCase() === "president",
+        );
+
+        const resolvedActor = buildAuthenticatedActor({
+          id: profileRow.id,
+          username,
+          email: profileRow.email || user.email,
+          phoneNumber: profileRow.phone_number || undefined,
+          fullName: profileRow.full_name || username,
+          role: assignedRole,
+          roles: rolesArray,
+          mustChangePassword: Boolean(profileRow.must_change_password),
+          hasSecurityQuestion: Boolean(profileRow.security_question),
+          avatarUrl: profileRow.avatar_url || null,
+          isSuperadmin: isSuperadminAccount,
+          designation: profileRow.designation || (isSuperadminAccount ? "President" : undefined),
+          customGrants: profileRow.custom_grants,
+          customRestrictions: profileRow.custom_restrictions,
+        });
+        serverActorCache.set(user.id, { actor: resolvedActor, expiresAt: now + SERVER_ACTOR_CACHE_TTL_MS });
+        return resolvedActor;
+      }
+
+      // Protected admin-assigned app_metadata fallback (never user_metadata)
+      const adminAssignedRole = user.app_metadata?.role;
+      const adminAssignedActive = user.app_metadata?.is_active ?? true;
+      if (adminAssignedActive !== false && isValidUserRole(adminAssignedRole)) {
+        const username = user.app_metadata?.username || user.email.split("@")[0];
+        const displayName =
+          typeof user.app_metadata?.full_name === "string"
+            ? user.app_metadata.full_name
+            : username;
+
+        const rolesFromMeta: string[] = Array.isArray(user.app_metadata?.roles)
+          ? user.app_metadata.roles
+          : [adminAssignedRole];
+
+        return buildAuthenticatedActor({
+          id: user.id,
+          username,
+          email: user.email,
+          fullName: displayName,
+          role: adminAssignedRole,
+          roles: rolesFromMeta,
+          mustChangePassword: Boolean(user.app_metadata?.must_change_password),
+          hasSecurityQuestion: Boolean(user.app_metadata?.has_security_question),
+          isSuperadmin: Boolean(user.app_metadata?.is_superadmin),
+          designation: user.app_metadata?.designation,
+        });
+      }
+
+      return null;
     } catch {
-      // Supabase call failed, fall through to cookie-based session verification
+      return null;
     }
   }
 
-  // 2. Local signed HMAC session cookie verification
+  // 2. Local signed HMAC session cookie verification (dev/test only)
+  if (!isLocalMockAuthEnabled()) {
+    return null;
+  }
   try {
     const cookieStore = await cookies();
     const rawToken = cookieStore.get(VERIFIED_SESSION_COOKIE)?.value;

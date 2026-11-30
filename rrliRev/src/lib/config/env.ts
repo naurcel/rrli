@@ -143,3 +143,18 @@ export function isSupabaseAdminConfigured(): boolean {
   return isSupabaseConfigured() && getServiceRoleKey() !== null;
 }
 
+/**
+ * Returns true when running in a production Node/Next.js environment.
+ */
+export function isProductionEnvironment(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+/**
+ * Local/mock account authentication is strictly limited to non-production
+ * environments (local development and automated tests) when Supabase is not configured.
+ */
+export function isLocalMockAuthEnabled(): boolean {
+  return !isProductionEnvironment() && !isSupabaseConfigured();
+}
+

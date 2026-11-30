@@ -47,8 +47,6 @@ export type ServerUserProfileRecord = {
 
 export type ServerAccountEntry = ServerUserProfileRecord & {
   passwordHash: string;
-  legacySeedPassword?: string;
-  altSeedPassword?: string;
   securityAnswerHash?: string;
   securityAnswerChangedAt?: string;
   usernameChangedAt?: string;
@@ -85,7 +83,7 @@ const LEGACY_HASH_ANSWER_NICK = hashWithArgon2id("Rainy");
  * Initial server-side accounts representing all access levels and roles.
  * All credentials meet password criteria and are secured using Argon2id.
  */
-const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
+export const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
   {
     id: "usr-pres-000",
     username: "shinr6u",
@@ -107,8 +105,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What was the founding year of RouteX?",
     securityAnswerHash: HASH_ANSWER_FOUNDING,
     passwordHash: HASH_PRESIDENT,
-    legacySeedPassword: "heights6",
-    altSeedPassword: "heights6",
     createdAt: "2026-10-01T08:00:00.000Z",
     updatedAt: "2026-10-01T08:00:00.000Z",
   },
@@ -134,8 +130,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What was the name of your first school?",
     securityAnswerHash: HASH_ANSWER_SCHOOL,
     passwordHash: HASH_ADMIN,
-    legacySeedPassword: "admin",
-    altSeedPassword: "Admin2026!",
     createdAt: "2026-10-15T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -160,8 +154,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What city were you born in?",
     securityAnswerHash: HASH_ANSWER_CITY,
     passwordHash: HASH_OPS,
-    legacySeedPassword: "operations",
-    altSeedPassword: "Ops2026!",
     createdAt: "2026-10-16T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -186,8 +178,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What was the name of your first pet?",
     securityAnswerHash: HASH_ANSWER_PET,
     passwordHash: HASH_FIN,
-    legacySeedPassword: "finance",
-    altSeedPassword: "Finance2026!",
     createdAt: "2026-10-17T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -212,8 +202,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What was the name of your first school?",
     securityAnswerHash: HASH_ANSWER_SCHOOL,
     passwordHash: HASH_HR,
-    legacySeedPassword: "humanresources",
-    altSeedPassword: "Hr2026!",
     createdAt: "2026-10-18T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -238,8 +226,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What city were you born in?",
     securityAnswerHash: HASH_ANSWER_CITY,
     passwordHash: HASH_SEC,
-    legacySeedPassword: "secretary",
-    altSeedPassword: "Secretary2026!",
     createdAt: "2026-10-19T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -264,8 +250,6 @@ const INITIAL_SERVER_ACCOUNTS: readonly ServerAccountEntry[] = [
     securityQuestion: "What was your childhood nickname?",
     securityAnswerHash: HASH_ANSWER_NICK,
     passwordHash: HASH_CSR,
-    legacySeedPassword: "customerrep",
-    altSeedPassword: "Csrep2026!",
     createdAt: "2026-10-20T08:00:00.000Z",
     updatedAt: "2026-11-01T08:00:00.000Z",
   },
@@ -322,9 +306,6 @@ function getStore(): Map<string, ServerAccountEntry> {
       // user's real password update is never silently replaced.
       if (!existing.passwordChangedAt) {
         existing.passwordHash = account.passwordHash;
-        existing.legacySeedPassword = account.legacySeedPassword;
-      } else {
-        existing.legacySeedPassword = undefined;
       }
     }
   }
@@ -394,14 +375,8 @@ export function verifyServerAccountCredentials(
         return { ok: false, reason: "inactive_account" };
       }
 
-      // Check Argon2id hash or seed passwords
       const isArgonValid = verifyWithArgon2id(password, entry.passwordHash);
-      const isLegacyValid =
-        Boolean(entry.legacySeedPassword) && entry.legacySeedPassword === password;
-      const isAltValid =
-        Boolean(entry.altSeedPassword) && entry.altSeedPassword === password;
-
-      if (!isArgonValid && !isLegacyValid && !isAltValid) {
+      if (!isArgonValid) {
         return { ok: false, reason: "invalid_credentials" };
       }
 
@@ -685,13 +660,7 @@ export function verifyServerAccountCurrentPassword(
   const existing = findServerAccountEntry(userId);
   if (!existing || !existing.isActive) return false;
 
-  const isArgon = verifyWithArgon2id(currentPassword, existing.passwordHash);
-  const isLegacy =
-    Boolean(existing.legacySeedPassword) && existing.legacySeedPassword === currentPassword;
-  const isAlt =
-    Boolean(existing.altSeedPassword) && existing.altSeedPassword === currentPassword;
-
-  return isArgon || isLegacy || isAlt;
+  return verifyWithArgon2id(currentPassword, existing.passwordHash);
 }
 
 /**
@@ -714,7 +683,6 @@ export function updateServerAccountPassword(
   }
 
   existing.passwordHash = hashWithArgon2id(newPassword);
-  existing.legacySeedPassword = undefined;
   existing.mustChangePassword = false;
   existing.passwordChangedAt = new Date().toISOString();
   existing.updatedAt = new Date().toISOString();
@@ -1107,7 +1075,6 @@ export function resetServerAccountPasswordWithToken(
         }
 
         entry.passwordHash = hashWithArgon2id(newPassword);
-        entry.legacySeedPassword = undefined;
         entry.mustChangePassword = false;
         entry.recoveryToken = undefined;
         entry.recoveryExpiresAt = undefined;
@@ -1131,7 +1098,6 @@ export function resetServerAccountPasswordWithToken(
         }
 
         entry.passwordHash = hashWithArgon2id(newPassword);
-        entry.legacySeedPassword = undefined;
         entry.mustChangePassword = false;
         entry.securityResetToken = undefined;
         entry.securityResetTokenExpiresAt = undefined;

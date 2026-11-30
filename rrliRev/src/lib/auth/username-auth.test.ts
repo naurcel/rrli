@@ -136,29 +136,29 @@ test("Username format and case-insensitive normalization", () => {
 
 test("Case-insensitive username authentication with case-sensitive passwords", async () => {
   // Match with exact username
-  const exact = await verifyServerAccountCredentials("mori_mochi", "Admin2026!");
+  const exact = await verifyServerAccountCredentials("mori_mochi", "admin");
   assert.equal(exact.ok, true, "Exact username matches");
   if (exact.ok) {
     assert.equal(exact.profile.username, "mori_mochi");
   }
 
   // Match with uppercase username
-  const upper = await verifyServerAccountCredentials("MORI_MOCHI", "Admin2026!");
+  const upper = await verifyServerAccountCredentials("MORI_MOCHI", "admin");
   assert.equal(upper.ok, true, "Uppercase username matches case-insensitively");
   if (upper.ok && exact.ok) {
     assert.equal(upper.profile.id, exact.profile.id);
   }
 
   // Match with surrounding whitespace trimmed
-  const trimmed = await verifyServerAccountCredentials("  mori_mochi  ", "Admin2026!");
+  const trimmed = await verifyServerAccountCredentials("  mori_mochi  ", "admin");
   assert.equal(trimmed.ok, true, "Whitespace is trimmed on username");
 
   // Wrong password rejected
-  const wrongPassword = await verifyServerAccountCredentials("admin", "admin2026!");
+  const wrongPassword = await verifyServerAccountCredentials("admin", "Admin");
   assert.equal(wrongPassword.ok, false, "Password is strictly case-sensitive");
 
   // Non-existent username rejected
-  const nonExistent = await verifyServerAccountCredentials("ghost_user", "Admin2026!");
+  const nonExistent = await verifyServerAccountCredentials("ghost_user", "admin");
   assert.equal(nonExistent.ok, false, "Non-existent user rejected");
 });
 
@@ -369,7 +369,7 @@ test("Username self-management under Account Settings", async () => {
   assert.ok(user);
   if (!user) return;
 
-  const currentPassword = "Hr2026!";
+  const currentPassword = "humanresources";
 
   // 1. Valid username change
   const newUsername = `hr_updated_${Date.now()}`;
@@ -399,7 +399,7 @@ test("Password self-management under Account Settings", async () => {
   assert.ok(user);
   if (!user) return;
 
-  const currentPassword = "Secretary2026!";
+  const currentPassword = "secretary";
   const newPassword = "UpdatedSecPassword2026!";
 
   // Verify current password check

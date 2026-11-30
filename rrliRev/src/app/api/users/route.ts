@@ -10,7 +10,7 @@ import {
 } from "@/lib/auth/auth-schemas";
 import { generateRandomTemporaryPassword } from "@/lib/auth/password-policy";
 import { resolveEffectivePermissions } from "@/lib/auth/permission-engine";
-import { getRoleMetadata, isValidUserRole, type Permission, type UserRole } from "@/lib/auth/rbac";
+import { getRoleMetadata, isValidUserRole, PERMISSIONS, type Permission, type UserRole } from "@/lib/auth/rbac";
 import {
   assignUserDepartments,
   authorizeServerAccountReset,
@@ -26,7 +26,11 @@ import {
 } from "@/lib/auth/server-account-store";
 import { invalidateServerActorCache, verifyServerPermission } from "@/lib/auth/server-session";
 import { invalidateProxyProfileCache } from "@/proxy";
-import { isSupabaseConfigured, isSupabaseAdminConfigured } from "@/lib/config/env";
+import {
+  isProductionEnvironment,
+  isSupabaseAdminConfigured,
+  isSupabaseConfigured,
+} from "@/lib/config/env";
 import { createAdminSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 import { formatPhoneNumber } from "@/lib/format";
 
@@ -79,11 +83,7 @@ export async function GET(request: Request) {
           const username = row.username || row.email.split("@")[0];
           const isSuperadmin = Boolean(
             row.is_superadmin ||
-              row.designation?.toLowerCase() === "president" ||
-              row.username?.toLowerCase() === "shinr6u" ||
-              row.username?.toLowerCase() === "shinrou" ||
-              row.username?.toLowerCase() === "shinryu" ||
-              row.email?.toLowerCase() === "suchiterusenl@gmail.com",
+              row.designation?.toLowerCase() === "president",
           );
           const userRoles: string[] = Array.isArray(row.roles) && row.roles.length > 0 ? row.roles : [row.role];
           const effectivePermissions = resolveEffectivePermissions({
@@ -128,8 +128,18 @@ export async function GET(request: Request) {
         });
 
       return NextResponse.json({ ok: true, users });
-    } catch {
-      // Fall through to in-memory store if Supabase database query fails
+    } catch (error) {
+      if (isProductionEnvironment()) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "USERS_FETCH_FAILED",
+            message: error instanceof Error ? error.message : "Unable to load users.",
+          },
+          { status: 500 },
+        );
+      }
+      // Fall through to in-memory store in non-production preview/test only
     }
   }
 
@@ -645,6 +655,9 @@ export async function PATCH(request: Request) {
       },
     });
 
+    invalidateServerActorCache(targetUser.id);
+    invalidateProxyProfileCache(targetUser.id);
+
     return NextResponse.json({
       ok: true,
       message: `Username updated to @${cleanUsername}.`,
@@ -718,6 +731,9 @@ export async function PATCH(request: Request) {
       },
     });
 
+    invalidateServerActorCache(targetUser.id);
+    invalidateProxyProfileCache(targetUser.id);
+
     const meta = getRoleMetadata(targetUser.role);
     return NextResponse.json({
       ok: true,
@@ -736,8 +752,12 @@ export async function PATCH(request: Request) {
   // 3. Update Custom Permissions (Grants & Restrictions)
   if (action === "update-permissions") {
     const userId = typeof rawBody?.userId === "string" ? rawBody.userId : "";
-    const customGrants = Array.isArray(rawBody?.customGrants) ? (rawBody.customGrants as Permission[]) : [];
-    const customRestrictions = Array.isArray(rawBody?.customRestrictions) ? (rawBody.customRestrictions as Permission[]) : [];
+    const customGrants = Array.isArray(rawBody?.customGrants)
+      ? (rawBody.customGrants.filter((p: unknown): p is Permission => typeof p === "string" && PERMISSIONS.includes(p as Permission)))
+      : [];
+    const customRestrictions = Array.isArray(rawBody?.customRestrictions)
+      ? (rawBody.customRestrictions.filter((p: unknown): p is Permission => typeof p === "string" && PERMISSIONS.includes(p as Permission)))
+      : [];
 
     const targetUser = await resolveTargetUser(userId);
     if (!targetUser) {
@@ -747,6 +767,14 @@ export async function PATCH(request: Request) {
     if (targetUser.isSuperadmin && !auth.actor.isSuperadmin) {
       return NextResponse.json(
         { ok: false, code: "FORBIDDEN", message: "Regular Admins cannot modify Superadmin permissions." },
+        { status: 403 },
+      );
+    }
+
+    const targetIsAdmin = targetUser.role === "admin" || targetUser.roles.includes("admin");
+    if (targetIsAdmin && !auth.actor.isSuperadmin) {
+      return NextResponse.json(
+        { ok: false, code: "SUPERADMIN_AUTHORITY_REQUIRED", message: "Only the Superadmin (President) can modify Admin permissions." },
         { status: 403 },
       );
     }
@@ -782,6 +810,9 @@ export async function PATCH(request: Request) {
       changes: { customGrants, customRestrictions },
     });
 
+    invalidateServerActorCache(userId);
+    invalidateProxyProfileCache(userId);
+
     return NextResponse.json({
       ok: true,
       message: `Permissions updated for @${targetUser.username}.`,
@@ -805,6 +836,14 @@ export async function PATCH(request: Request) {
     if (targetUser.isSuperadmin && !auth.actor.isSuperadmin) {
       return NextResponse.json(
         { ok: false, code: "FORBIDDEN", message: "Cannot modify Superadmin permissions." },
+        { status: 403 },
+      );
+    }
+
+    const targetIsAdmin = targetUser.role === "admin" || targetUser.roles.includes("admin");
+    if (targetIsAdmin && !auth.actor.isSuperadmin) {
+      return NextResponse.json(
+        { ok: false, code: "SUPERADMIN_AUTHORITY_REQUIRED", message: "Only the Superadmin (President) can modify Admin permissions." },
         { status: 403 },
       );
     }
@@ -839,6 +878,9 @@ export async function PATCH(request: Request) {
       summary: `@${auth.actor.username} copied individual permissions from @${sourceUser.username} to @${targetUser.username}.`,
       changes: { sourceUserId, targetUserId },
     });
+
+    invalidateServerActorCache(targetUserId);
+    invalidateProxyProfileCache(targetUserId);
 
     return NextResponse.json({
       ok: true,
@@ -946,6 +988,9 @@ export async function PATCH(request: Request) {
       changes: { departmentIds, primaryRole },
     });
 
+    invalidateServerActorCache(userId);
+    invalidateProxyProfileCache(userId);
+
     return NextResponse.json({
       ok: true,
       message: `Roles updated for @${targetUser.username}.`,
@@ -961,6 +1006,17 @@ export async function PATCH(request: Request) {
   }
 
   // 6. Update role or active status
+  if (rawBody && "isSuperadmin" in rawBody && rawBody.isSuperadmin !== undefined) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "SUPERADMIN_IMMUTABLE",
+        message: "Superadmin privilege cannot be assigned or modified via user updates.",
+      },
+      { status: 403 },
+    );
+  }
+
   const parsed = updateUserRoleSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
@@ -991,7 +1047,8 @@ export async function PATCH(request: Request) {
   }
 
   // Authority Rule: Only Superadmin can edit or assign the Admin role
-  if ((targetAccount.role === "admin" || parsed.data.role === "admin") && !auth.actor.isSuperadmin && parsed.data.userId !== auth.actor.id) {
+  const targetHasAdminRole = targetAccount.role === "admin" || targetAccount.roles.includes("admin");
+  if ((targetHasAdminRole || parsed.data.role === "admin") && !auth.actor.isSuperadmin && parsed.data.userId !== auth.actor.id) {
     return NextResponse.json(
       {
         ok: false,
@@ -1089,6 +1146,9 @@ export async function PATCH(request: Request) {
     summary: `Updated account status for @${finalProfile.username}.`,
     changes: { role: finalProfile.role, isActive: finalProfile.isActive },
   });
+
+  invalidateServerActorCache(finalProfile.id);
+  invalidateProxyProfileCache(finalProfile.id);
 
   const meta = getRoleMetadata(finalProfile.role);
   return NextResponse.json({

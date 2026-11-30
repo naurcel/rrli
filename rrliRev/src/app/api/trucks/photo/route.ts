@@ -69,11 +69,21 @@ function deleteLocalTruckPhoto(plate: string): void {
   }
 }
 
+const ALLOWED_TRUCK_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 function parseDataUrl(dataUrl: string): { mimeType: string; buffer: Buffer } | null {
   const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
   if (!match) return null;
+  const mimeType = match[1].toLowerCase();
+  if (!ALLOWED_TRUCK_IMAGE_MIME_TYPES.has(mimeType)) return null;
   return {
-    mimeType: match[1],
+    mimeType,
     buffer: Buffer.from(match[2], "base64"),
   };
 }
