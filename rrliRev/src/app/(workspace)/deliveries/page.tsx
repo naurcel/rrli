@@ -786,14 +786,16 @@ export default function DeliveriesPage() {
             </p>
           </div>
           <div className="fleet-intro-actions">
-            <button
-              type="button"
-              className="secondary-button page-intro-action"
-              onClick={() => setBackdatingModalOpen(true)}
-              title="View or submit delivery backdating requests"
-            >
-              Requests
-            </button>
+            {canWrite ? (
+              <button
+                type="button"
+                className="secondary-button page-intro-action"
+                onClick={() => setBackdatingModalOpen(true)}
+                title="View or submit delivery backdating requests"
+              >
+                Requests
+              </button>
+            ) : null}
             {canImport ? (
               <Link
                 className="secondary-button page-intro-action"
@@ -811,11 +813,7 @@ export default function DeliveriesPage() {
               >
                 Record delivery
               </Link>
-            ) : (
-              <span className="settings-readonly-pill">
-                View-Only ({actor.roleLabel})
-              </span>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -1543,13 +1541,15 @@ export default function DeliveriesPage() {
         document.body,
       )}
 
-      <BackdatingTicketsModal
-        isOpen={backdatingModalOpen}
-        onClose={() => setBackdatingModalOpen(false)}
-        currentUserRole={canDeleteDelivery ? "admin" : actor.role}
-        currentUsername={actor.username}
-        canSubmitRequest={canMutateDeliveryRecords(actor) && actor.role !== "admin" && !actor.isSuperadmin}
-      />
+      {canWrite ? (
+        <BackdatingTicketsModal
+          isOpen={backdatingModalOpen}
+          onClose={() => setBackdatingModalOpen(false)}
+          currentUserRole={canDeleteDelivery ? "admin" : actor.role}
+          currentUsername={actor.username}
+          canSubmitRequest={canMutateDeliveryRecords(actor) && actor.role !== "admin" && !actor.isSuperadmin}
+        />
+      ) : null}
     </>
   );
 }

@@ -14,7 +14,7 @@ import {
 setBackdatingTicketAuditRecorder(recordAuditEntry);
 
 export async function GET(request: Request) {
-  const auth = await verifyServerPermission("deliveries:view");
+  const auth = await verifyServerPermission("deliveries:edit");
   if (!auth.ok) {
     return NextResponse.json({ ok: false, code: auth.code, message: auth.message }, { status: auth.status });
   }
