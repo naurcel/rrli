@@ -102,24 +102,6 @@ export function DashboardHeader({
           </div>
         </section>
       ) : null}
-
-      {!accessNoticeDismissed && accessLevel === "view_only" && role !== "finance" ? (
-        <section className="notice" role="status">
-          <span className="notice-icon" aria-hidden="true">
-            i
-          </span>
-          <div>
-            <strong>View-Only ({roleLabel})</strong>
-          </div>
-          <button
-            type="button"
-            aria-label="Dismiss notice"
-            onClick={onDismissAccessNotice}
-          >
-            ×
-          </button>
-        </section>
-      ) : null}
     </>
   );
 }

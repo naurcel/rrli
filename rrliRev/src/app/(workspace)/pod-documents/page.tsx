@@ -403,15 +403,6 @@ export default function PodDocumentsPage() {
               Proof of delivery files by drop-off.
             </p>
           </div>
-          {canManage ? (
-            <span className="access-pill operations">
-              Manage ({actor.roleLabel})
-            </span>
-          ) : (
-            <span className="settings-readonly-pill">
-              View-Only ({actor.roleLabel})
-            </span>
-          )}
         </header>
 
         {feedback ? (
