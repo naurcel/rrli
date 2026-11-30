@@ -36,7 +36,7 @@ export function FinanceBackdatingTicketsModal({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [decidingId, setDecidingId] = useState<string | null>(null);
-  const [decisionNotes, setDecisionNotes] = useState("");
+  const [decisionNotesById, setDecisionNotesById] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!canSubmitRequest && viewTab === "request") {
@@ -132,6 +132,7 @@ export function FinanceBackdatingTicketsModal({
   }
 
   async function handleDecide(ticketId: string, decision: "approve" | "reject") {
+    const notes = (decisionNotesById[ticketId] ?? "").trim();
     try {
       setDecidingId(ticketId);
       const res = await fetch("/api/finance/backdating-tickets", {
@@ -141,7 +142,7 @@ export function FinanceBackdatingTicketsModal({
           action: "decide",
           ticketId,
           decision,
-          decisionNotes: decisionNotes.trim() || undefined,
+          decisionNotes: notes || undefined,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -161,7 +162,11 @@ export function FinanceBackdatingTicketsModal({
               : "Request has been declined.",
         },
       );
-      setDecisionNotes("");
+      setDecisionNotesById((prev) => {
+        const next = { ...prev };
+        delete next[ticketId];
+        return next;
+      });
       await fetchTickets();
     } catch {
       toast.error("Error processing ticket decision.");
@@ -172,123 +177,125 @@ export function FinanceBackdatingTicketsModal({
 
   return createPortal(
     <div
-      className="modal-backdrop"
+      className="routex-dialog-layer"
       role="dialog"
       aria-modal="true"
       aria-labelledby="finance-backdating-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      style={{ zIndex: 1100 }}
     >
+      <div className="routex-dialog-backdrop" onClick={onClose} />
       <div
-        className="modal-card modal-card--wide"
+        className="routex-dialog"
+        onClick={(e) => e.stopPropagation()}
         style={{
-          width: "min(760px, 94vw)",
-          maxHeight: "90vh",
+          width: "min(94vw, 760px)",
+          maxWidth: "760px",
+          maxHeight: "88vh",
           display: "flex",
           flexDirection: "column",
+          borderRadius: "16px",
+          overflow: "hidden",
         }}
       >
-        <div
-          className="modal-header"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-          }}
-        >
+        <header className="routex-dialog-header">
           <div>
-            <h2 id="finance-backdating-modal-title" style={{ margin: 0 }}>
+            <h2 id="finance-backdating-modal-title" style={{ fontSize: "18px", fontWeight: 750 }}>
               Finance Backdating Requests
             </h2>
-            <p className="subtitle" style={{ margin: "4px 0 0" }}>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--color-text-muted)" }}>
               Transactions dated beyond the rolling 1-working-day window require Administrator approval.
             </p>
           </div>
           <button
             type="button"
-            className="modal-close-button"
+            className="routex-dialog-close"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label="Close dialog"
+            title="Close (Esc)"
           >
-            ✕
+            ×
           </button>
-        </div>
+        </header>
 
         <div
-          className="backdating-tabs-bar"
           style={{
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            marginBottom: "16px",
-            borderBottom: "1px solid var(--border-subtle, #e2e8f0)",
-            paddingBottom: "12px",
+            padding: "8px 24px",
+            borderBottom: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-surface-subtle)",
+            gap: "8px",
           }}
         >
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div className="backdating-view-tabs" role="tablist" aria-label="Request views">
             <button
               type="button"
-              className={viewTab === "queue" ? "tab-pill active" : "tab-pill"}
+              role="tab"
+              aria-selected={viewTab === "queue"}
+              className={viewTab === "queue" ? "active" : ""}
               onClick={() => setViewTab("queue")}
             >
               <span>Requests Queue ({tickets.length})</span>
               {pendingCount > 0 && (
-                <span className="tab-count-badge warning" style={{ marginLeft: "6px" }}>
-                  {pendingCount} pending
+                <span className="routex-badge tone-warning" style={{ marginLeft: "6px" }}>
+                  {pendingCount} Pending
                 </span>
               )}
             </button>
             {canSubmitRequest ? (
               <button
                 type="button"
-                className={viewTab === "request" ? "tab-pill active" : "tab-pill"}
+                role="tab"
+                aria-selected={viewTab === "request"}
+                className={viewTab === "request" ? "active" : ""}
                 onClick={() => setViewTab("request")}
               >
-                + Submit Request
+                + New Request
               </button>
             ) : null}
           </div>
         </div>
 
-        <div style={{ overflowY: "auto", flex: 1, paddingRight: "4px" }}>
+        <div style={{ overflowY: "auto", flex: 1, padding: "18px 24px 24px" }}>
           {viewTab === "queue" ? (
             <>
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: "6px",
+                  gap: "10px",
                   marginBottom: "14px",
                   flexWrap: "wrap",
                 }}
               >
-                <span className="meta-text" style={{ marginRight: "4px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-muted)" }}>
                   Filter:
                 </span>
-                {(["all", "pending", "approved", "rejected"] as const).map((status) => {
-                  const count =
-                    status === "all"
-                      ? tickets.length
-                      : status === "pending"
-                        ? pendingCount
-                        : status === "approved"
-                          ? approvedCount
-                          : rejectedCount;
-                  const label = status.charAt(0).toUpperCase() + status.slice(1);
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      className={filterStatus === status ? "tab-pill active" : "tab-pill"}
-                      style={{ fontSize: "0.78rem", padding: "4px 10px" }}
-                      onClick={() => setFilterStatus(status)}
-                    >
-                      {label} ({count})
-                    </button>
-                  );
-                })}
+                <div className="backdating-filter-pills" role="tablist" aria-label="Filter requests by status">
+                  {(["all", "pending", "approved", "rejected"] as const).map((status) => {
+                    const count =
+                      status === "all"
+                        ? tickets.length
+                        : status === "pending"
+                          ? pendingCount
+                          : status === "approved"
+                            ? approvedCount
+                            : rejectedCount;
+                    const label = status.charAt(0).toUpperCase() + status.slice(1);
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        role="tab"
+                        aria-selected={filterStatus === status}
+                        className={filterStatus === status ? "active" : ""}
+                        onClick={() => setFilterStatus(status)}
+                      >
+                        {label} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {loading ? (
@@ -443,17 +450,28 @@ export function FinanceBackdatingTicketsModal({
                           >
                             <input
                               type="text"
-                              placeholder="Optional decision note..."
-                              value={decisionNotes}
-                              onChange={(e) => setDecisionNotes(e.target.value)}
-                              className="compact-input"
-                              style={{ flex: 1, minWidth: "180px", fontSize: "0.82rem" }}
+                              placeholder="Review notes (optional)..."
+                              value={decisionNotesById[t.id] ?? ""}
+                              onChange={(e) =>
+                                setDecisionNotesById((prev) => ({
+                                  ...prev,
+                                  [t.id]: e.target.value,
+                                }))
+                              }
+                              className="settings-input"
+                              style={{ flex: 1, minWidth: "180px", fontSize: "12px" }}
                             />
-                            <div style={{ display: "flex", gap: "8px" }}>
+                            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                               <button
                                 type="button"
-                                className="secondary-button danger-text"
-                                style={{ fontSize: "0.82rem", padding: "6px 12px" }}
+                                className="secondary-button"
+                                style={{
+                                  minHeight: "32px",
+                                  padding: "0 12px",
+                                  fontSize: "12px",
+                                  color: "#dc2626",
+                                  borderColor: "rgba(220, 38, 38, 0.25)",
+                                }}
                                 disabled={decidingId === t.id}
                                 onClick={() => handleDecide(t.id, "reject")}
                               >
@@ -462,11 +480,11 @@ export function FinanceBackdatingTicketsModal({
                               <button
                                 type="button"
                                 className="primary-action-button"
-                                style={{ fontSize: "0.82rem", padding: "6px 14px" }}
+                                style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                                 disabled={decidingId === t.id}
                                 onClick={() => handleDecide(t.id, "approve")}
                               >
-                                {decidingId === t.id ? "Processing..." : "Approve Request"}
+                                {decidingId === t.id ? "Saving…" : "Approve"}
                               </button>
                             </div>
                           </div>
@@ -553,19 +571,25 @@ export function FinanceBackdatingTicketsModal({
                 style={{
                   display: "flex",
                   justifyContent: "flex-end",
-                  gap: "10px",
+                  gap: "8px",
                   marginTop: "6px",
                 }}
               >
                 <button
                   type="button"
                   className="secondary-button"
+                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                   onClick={() => setViewTab("queue")}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="primary-action-button" disabled={submitting}>
-                  {submitting ? "Submitting..." : "Submit Request"}
+                <button
+                  type="submit"
+                  className="primary-action-button"
+                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
+                  disabled={submitting}
+                >
+                  {submitting ? "Submitting…" : "Submit"}
                 </button>
               </div>
             </form>

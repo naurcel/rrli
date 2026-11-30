@@ -40,8 +40,7 @@ export function BackdatingTicketsModal({
   const [formError, setFormError] = useState<string | null>(null);
 
   // Decision state for Admin
-  const [activeDecisionId, setActiveDecisionId] = useState<string | null>(null);
-  const [decisionNotes, setDecisionNotes] = useState("");
+  const [decisionNotesById, setDecisionNotesById] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
 
   const isAdmin = currentUserRole === "admin" || currentUserRole === "superadmin";
@@ -150,6 +149,7 @@ export function BackdatingTicketsModal({
   }
 
   async function handleDecideTicket(ticketId: string, decision: "approve" | "reject") {
+    const notes = (decisionNotesById[ticketId] ?? "").trim();
     startTransition(async () => {
       try {
         const res = await fetch("/api/deliveries/backdating-tickets", {
@@ -159,7 +159,7 @@ export function BackdatingTicketsModal({
             action: "decide",
             ticketId,
             decision,
-            decisionNotes: decisionNotes.trim() || undefined,
+            decisionNotes: notes || undefined,
           }),
         });
 
@@ -170,8 +170,11 @@ export function BackdatingTicketsModal({
         }
 
         toast.success(`Request ${ticketId} has been ${decision === "approve" ? "approved" : "rejected"}.`);
-        setActiveDecisionId(null);
-        setDecisionNotes("");
+        setDecisionNotesById((prev) => {
+          const next = { ...prev };
+          delete next[ticketId];
+          return next;
+        });
         fetchTickets();
 
         if (decision === "approve" && onTicketApproved) {
@@ -470,73 +473,58 @@ export function BackdatingTicketsModal({
 
                       {/* Admin Decision Actions */}
                       {isAdmin && t.status === "pending" && (
-                        <div style={{ marginTop: "4px", borderTop: "1px solid var(--color-border)", paddingTop: "10px" }}>
-                          {activeDecisionId === t.id ? (
-                            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                              <div className="settings-form-field" style={{ gap: "5px" }}>
-                                <label
-                                  htmlFor={`backdating-decision-notes-${t.id}`}
-                                  style={{ fontSize: "11.5px", fontWeight: 600, color: "var(--color-text-secondary)" }}
-                                >
-                                  Review Notes (Optional)
-                                </label>
-                                <input
-                                  id={`backdating-decision-notes-${t.id}`}
-                                  type="text"
-                                  value={decisionNotes}
-                                  onChange={(e) => setDecisionNotes(e.target.value)}
-                                  placeholder="e.g. Verified paper logsheet with dispatch manager."
-                                  className="settings-input"
-                                  style={{ width: "100%", maxWidth: "100%" }}
-                                />
-                              </div>
-                              <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveDecisionId(null);
-                                    setDecisionNotes("");
-                                  }}
-                                  className="secondary-button"
-                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isPending}
-                                  onClick={() => handleDecideTicket(t.id, "reject")}
-                                  className="danger-confirm-button"
-                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
-                                >
-                                  Reject Request
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isPending}
-                                  onClick={() => handleDecideTicket(t.id, "approve")}
-                                  className="primary-action-button"
-                                  style={{ minHeight: "34px", padding: "0 14px", fontSize: "12px" }}
-                                >
-                                  {isPending ? "Processing…" : "Confirm Approval"}
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveDecisionId(t.id);
-                                  setDecisionNotes("");
-                                }}
-                                className="primary-action-button"
-                                style={{ minHeight: "30px", padding: "0 14px", fontSize: "12px" }}
-                              >
-                                Review &amp; Decide
-                              </button>
-                            </div>
-                          )}
+                        <div
+                          style={{
+                            marginTop: "4px",
+                            borderTop: "1px solid var(--color-border)",
+                            paddingTop: "10px",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <input
+                            id={`backdating-decision-notes-${t.id}`}
+                            type="text"
+                            value={decisionNotesById[t.id] ?? ""}
+                            onChange={(e) =>
+                              setDecisionNotesById((prev) => ({
+                                ...prev,
+                                [t.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Review notes (optional)..."
+                            aria-label={`Review notes for waybill ${t.waybillNumber}`}
+                            className="settings-input"
+                            style={{ flex: 1, minWidth: "180px", fontSize: "12px" }}
+                          />
+                          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleDecideTicket(t.id, "reject")}
+                              className="secondary-button"
+                              style={{
+                                minHeight: "32px",
+                                padding: "0 12px",
+                                fontSize: "12px",
+                                color: "#dc2626",
+                                borderColor: "rgba(220, 38, 38, 0.25)",
+                              }}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleDecideTicket(t.id, "approve")}
+                              className="primary-action-button"
+                              style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
+                            >
+                              {isPending ? "Saving…" : "Approve"}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -684,12 +672,12 @@ export function BackdatingTicketsModal({
                 />
               </label>
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
                 <button
                   type="button"
                   onClick={() => setViewTab("queue")}
                   className="secondary-button"
-                  style={{ padding: "7px 16px", fontSize: "12.5px" }}
+                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                 >
                   Cancel
                 </button>
@@ -697,9 +685,9 @@ export function BackdatingTicketsModal({
                   type="submit"
                   disabled={isPending}
                   className="primary-action-button"
-                  style={{ minHeight: "36px", padding: "0 18px", fontSize: "12.5px" }}
+                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                 >
-                  {isPending ? "Submitting…" : "Submit Request"}
+                  {isPending ? "Submitting…" : "Submit"}
                 </button>
               </div>
             </form>
