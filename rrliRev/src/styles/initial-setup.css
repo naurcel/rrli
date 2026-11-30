@@ -287,16 +287,13 @@
   max-width: 520px;
 }
 
-.interstitial-highlight {
+.interstitial-highlight,
+.interstitial-bold {
   font-weight: 700;
   background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-}
-
-.interstitial-bold {
-  font-weight: 700;
 }
 
 .interstitial-subcaption {

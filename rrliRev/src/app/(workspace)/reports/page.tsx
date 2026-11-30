@@ -618,12 +618,11 @@ export default function ReportsPage() {
                       aria-label="Previous day"
                       title="Previous day"
                     >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <polyline points="15 18 9 12 15 6" />
                       </svg>
-                      <span>Prev</span>
                     </button>
-                    <div style={{ minWidth: "165px" }}>
+                    <div style={{ minWidth: "155px" }}>
                       <SingleDatePicker
                         min="2024-01-01"
                         ariaLabel="Select report date"
@@ -642,8 +641,7 @@ export default function ReportsPage() {
                       aria-label="Next day"
                       title="Next day"
                     >
-                      <span>Next</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <polyline points="9 18 15 12 9 6" />
                       </svg>
                     </button>
