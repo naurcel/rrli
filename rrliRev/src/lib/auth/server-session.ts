@@ -23,15 +23,6 @@ import {
 
 export type AuthProviderMode = "supabase" | "server_verified";
 
-export const ROLE_PREVIEW_COOKIE = "routex_role_preview";
-
-export type RolePreviewState = {
-  active: boolean;
-  previewRole: UserRole;
-  actualRole: UserRole;
-  actualRoleLabel: string;
-};
-
 export type AuthenticatedActor = {
   id: string;
   username: string;
@@ -53,8 +44,6 @@ export type AuthenticatedActor = {
   departments?: readonly string[];
   customGrants?: readonly Permission[];
   customRestrictions?: readonly Permission[];
-  canSwitchRole?: boolean;
-  rolePreview?: RolePreviewState | null;
 };
 
 export function getAuthProviderMode(): AuthProviderMode {
@@ -134,10 +123,11 @@ function buildAuthenticatedActor(params: {
 }
 
 /**
- * Resolves the underlying authenticated user and their database-assigned role on the server
- * without applying any temporary role-preview override.
+ * Resolves the current authenticated user and their database-assigned role on the server.
+ * When Supabase Auth is configured, it is the primary provider.
+ * When unconfigured (local development/tests), it verifies the signed HMAC session cookie.
  */
-async function resolveRealAuthenticatedActor(): Promise<AuthenticatedActor | null> {
+export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null> {
   // 1. If Supabase Auth is configured, attempt Supabase session resolution
   if (isSupabaseConfigured()) {
     try {
@@ -285,66 +275,6 @@ async function resolveRealAuthenticatedActor(): Promise<AuthenticatedActor | nul
   } catch {
     return null;
   }
-}
-
-/**
- * Resolves the current authenticated user on the server, applying an active
- * admin role-preview cookie when present and authorized.
- */
-export async function getAuthenticatedActor(options?: {
-  ignoreRolePreview?: boolean;
-}): Promise<AuthenticatedActor | null> {
-  const realActor = await resolveRealAuthenticatedActor();
-  if (!realActor) {
-    return null;
-  }
-
-  const isRealAdmin = realActor.role === "admin" || Boolean(realActor.isSuperadmin);
-
-  if (isRealAdmin && !options?.ignoreRolePreview) {
-    try {
-      const cookieStore = await cookies();
-      const rawPreviewRole = cookieStore.get(ROLE_PREVIEW_COOKIE)?.value;
-      if (isValidUserRole(rawPreviewRole)) {
-        const previewed = buildAuthenticatedActor({
-          id: realActor.id,
-          username: realActor.username,
-          email: realActor.email,
-          phoneNumber: realActor.phoneNumber,
-          fullName: realActor.fullName,
-          role: rawPreviewRole,
-          roles: [rawPreviewRole],
-          mustChangePassword: realActor.mustChangePassword,
-          hasSecurityQuestion: realActor.hasSecurityQuestion,
-          avatarUrl: realActor.avatarUrl,
-          isSuperadmin: false,
-          designation: undefined,
-          departments: [rawPreviewRole],
-          customGrants: [],
-          customRestrictions: [],
-        });
-
-        return {
-          ...previewed,
-          canSwitchRole: true,
-          rolePreview: {
-            active: true,
-            previewRole: rawPreviewRole,
-            actualRole: realActor.role,
-            actualRoleLabel: realActor.roleLabel,
-          },
-        };
-      }
-    } catch {
-      // Ignore cookie read errors outside request context
-    }
-  }
-
-  return {
-    ...realActor,
-    canSwitchRole: isRealAdmin,
-    rolePreview: null,
-  };
 }
 
 /**
