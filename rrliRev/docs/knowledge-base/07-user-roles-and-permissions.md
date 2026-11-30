@@ -85,8 +85,8 @@ graph TD
 
 ## 3. Enforcement Mechanisms & Implementation Status
 
-- **UI & Client-Side Guards (`[Frontend Implemented]`):** Menus, buttons, and mutation forms dynamically hide or disable based on the user's active role.
-- **Route Handlers (`[Implemented Backend]` / `[Mock-Only]`):** Server handlers check session tokens and permissions, returning HTTP 403 Forbidden for unauthorized callers.
+- **UI & Client-Side Guards (`[Frontend Implemented]`):** Menus, buttons (including **Requests** buttons on Deliveries and Finance), and mutation forms dynamically hide or disable based on the user's active permissions (`canMutateDeliveryRecords` for Deliveries Requests; `canManageCompanyExpenses` for Finance Requests).
+- **Route Handlers (`[Implemented Backend]` / `[Mock-Only]`):** Server handlers check session tokens and permissions, returning HTTP 403 Forbidden for unauthorized callers (including `GET /api/deliveries/backdating-tickets` requiring `deliveries:edit` and `GET /api/finance/backdating-tickets` requiring `finance:manage`).
 - **PostgreSQL Row-Level Security (RLS) (`[Planned Backend]`):** Database RLS policies are prepared in migrations for future Supabase connection.
 
 

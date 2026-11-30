@@ -10,7 +10,7 @@
 All commands run from `rrliRev/`:
 
 ```powershell
-npm test             # Run 222+ tests across 16 suites (100% pass required)
+npm test             # Run 407+ tests across 35+ suites (100% pass required)
 npm run typecheck    # Strict TypeScript verification (code 0 required)
 npm run build        # Compile Next.js production bundle with Turbopack
 npm run dev          # Start local development server on port 3000
@@ -26,7 +26,7 @@ npm run dev          # Start local development server on port 3000
 4. **Owned vs Subcontracted:** Owned trucks track itemized expenses + general delivery notes; Subcontracted trucks track a single total subcontractor expense.
 5. **Financial Integrity:** Never silently zero an unknown expense! Deliveries with unknown expenses are marked `incomplete` and excluded from dashboard KPI totals.
 6. **Finance & Duplicates:** Single total amount entry at `/finance`. 6-sheet finance import treats records as completed historical activity (Incoming/Outgoing); duplicates across sheets are flagged for manual review (`Combine`, `Keep Separate`, `Exclude`).
-7. **Backdating Requests:** Operations recording past 3 days submits a Backdating Request for Admin authorization.
+7. **Backdating Requests & Windows:** Deliveries use a rolling **3-working-day** window (`deliveries:edit`); Finance uses a rolling **1-working-day** window (`finance:manage`). Older dates require an Admin-approved Backdating Request. Requests UI/APIs are strictly hidden from view-only roles.
 8. **Truck Profitability:** Isolated from company-wide expenses. Only evaluates trip revenues and trip expenses for that specific plate number.
 9. **Styling Rules:** Single global stylesheet in `src/app/globals.css`. Never use CSS Modules (`*.module.css`). Zero button shadows.
 10. **Layout Shell:** `(workspace)/layout.tsx` is the sole provider of `<OperationalSidebar />` and `.app-shell`. Page components only render `<OperationalTopbar />` and `<div className="content-wrap">`.

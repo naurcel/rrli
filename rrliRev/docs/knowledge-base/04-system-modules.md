@@ -143,6 +143,7 @@ Corporate expense ledger and legacy finance workbook ingestion:
 
 - **Implementation Status:** `[Frontend Implemented]` · `[Mock-Only Storage]`
 - **Company Expense Ledger:** Record, edit, and delete company-wide operating expenses (rent, utilities, administration). Restricted to Admin and Finance roles (`finance:manage`).
+- **Backdating Requests Queue (1-Working-Day Window):** Header **"Requests"** button (visible only to `finance:manage` users) opens `FinanceBackdatingTicketsModal`. Non-admin Finance users can record or edit transactions within a rolling **1-working-day** window (today + previous Philippine working day); older dates require an Admin-approved Finance Backdating Ticket.
 - **6-Sheet Workbook Importer (`/finance/import`):**
   - Ingests all six sheets from the legacy `FINANCE REF.` workbook (Billings, Petty Cash, Checks Received, Payables, Checks Issued, Collections).
   - Normalizes transactions into **Date**, **Total Amount**, and **Description/Subject**, classified strictly as **Incoming** or **Outgoing** (no pending status).

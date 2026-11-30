@@ -44,7 +44,7 @@ Every document indicates its implementation and authority state:
 | [**10 — API & Server Logic**](./knowledge-base/10-api-and-server-logic.md) | `[Authoritative]` | Route Handlers catalog: Auth, Deliveries, Backdating Requests, Finance, Trucks, Users. |
 | [**11 — File Management**](./knowledge-base/11-file-management.md) | `[Authoritative]` | Delivery-level and Location-level POD attachments, private storage pre-signed URLs, SVG previews. |
 | [**12 — Reporting & Calculations**](./knowledge-base/12-reporting-and-calculations.md) | `[Authoritative]` | Daily Trip Report, customizable templates, profit margin formulas, export package suite. |
-| [**13 — Testing & Quality Assurance**](./knowledge-base/13-testing-and-quality-assurance.md) | `[Authoritative]` | 346 automated tests across 18 suites, verification gates, regression safeguards. |
+| [**13 — Testing & Quality Assurance**](./knowledge-base/13-testing-and-quality-assurance.md) | `[Authoritative]` | 407+ automated tests across 35+ suites, verification gates, regression safeguards. |
 | [**14 — Deployment & Maintenance**](./knowledge-base/14-deployment-and-maintenance.md) | `[Authoritative]` | Environment variables, dual-mode deployment, documentation conventions. |
 
 ---
@@ -63,10 +63,11 @@ Every document indicates its implementation and authority state:
 
 ---
 
-## 3. Historical Progress & Early Foundations (`docs/` & `docs/reviews/`)
+## 3. Archived Historical Progress & Early Foundations (`docs/archive/`)
 
-- [`REVISED_SCOPE_AND_AUTH_FOUNDATION.md`](./REVISED_SCOPE_AND_AUTH_FOUNDATION.md) — `[Superseded in part]` Early architectural foundation note.
+- [`archive/REVISED_SCOPE_AND_AUTH_FOUNDATION.md`](./archive/REVISED_SCOPE_AND_AUTH_FOUNDATION.md) — `[Superseded in part]` Early architectural foundation note.
 - [`SMALL_MOCK_DATABASE.md`](./SMALL_MOCK_DATABASE.md) — Specification for the verified in-memory/browser fixture database.
-- [`STAGE_2_DELIVERY_MANAGEMENT_PROGRESS.md`](./STAGE_2_DELIVERY_MANAGEMENT_PROGRESS.md) — `[Historical]` Early Stage 2 progress report.
-- [`STAGE_3_COMPLETED_DELIVERIES_PROGRESS.md`](./STAGE_3_COMPLETED_DELIVERIES_PROGRESS.md) — `[Historical]` Early Stage 3 progress report.
-- [`ROUTEX_RBAC_AND_USE_CASE_DIAGRAM_REFERENCE_GUIDE.md`](./reviews/ROUTEX_RBAC_AND_USE_CASE_DIAGRAM_REFERENCE_GUIDE.md) — Detailed Use Case diagrams and actor references.
+- [`archive/STAGE_2_DELIVERY_MANAGEMENT_PROGRESS.md`](./archive/STAGE_2_DELIVERY_MANAGEMENT_PROGRESS.md) — `[Historical]` Early Stage 2 progress report.
+- [`archive/STAGE_3_COMPLETED_DELIVERIES_PROGRESS.md`](./archive/STAGE_3_COMPLETED_DELIVERIES_PROGRESS.md) — `[Historical]` Early Stage 3 progress report.
+- [`archive/reviews/ROUTEX_RBAC_AND_USE_CASE_DIAGRAM_REFERENCE_GUIDE.md`](./archive/reviews/ROUTEX_RBAC_AND_USE_CASE_DIAGRAM_REFERENCE_GUIDE.md) — Detailed Use Case diagrams and actor references.
+- [`archive/reviews/`](./archive/reviews/) — Historical implementation audits, overnight reports, and review snapshots.

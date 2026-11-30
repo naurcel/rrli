@@ -119,14 +119,16 @@ RouteX enforces standard business language across all UI elements, database colu
 
 1. **Company Foundation Boundary (2024):**
    - RRLI was founded on **January 1, 2024**. No records may precede `2024-01-01`.
-2. **3-Day Operational Window for Operations:**
-   - Operations staff can record or edit deliveries up to 3 days from the delivery date:
-     $$\text{Today} - \text{Delivery Date} \le 3 \text{ days}$$
-   - Any trip recorded past 3 days requires an **Approved Backdating Request**.
-3. **Backdating Requests Queue:**
-   - Operations submits a request with Waybill, Date, Client, Plate, and Reason.
-   - System Admin reviews and approves or rejects the request.
-   - System Admin is exempt from the 3-day restriction.
+2. **Deliveries — Rolling 3-Working-Day Window:**
+   - Operations staff (`deliveries:create` + `deliveries:edit`) can record or edit deliveries within a rolling **3-working-day** Philippine calendar window (`getDeliveryDateWindow(ref, 3)`).
+   - Any trip recorded or edited past 3 working days requires an **Approved Delivery Backdating Ticket**.
+3. **Finance — Rolling 1-Working-Day Window:**
+   - Finance staff (`finance:manage`) can record or edit company finance transactions within a rolling **1-working-day** Philippine calendar window (today + previous working day).
+   - Any transaction recorded or edited past 1 working day requires an **Approved Finance Backdating Ticket**.
+4. **Backdating Requests Queues (Strict Edit-Role Visibility):**
+   - **Deliveries Requests:** Visible only to users who can edit deliveries (`admin`, `operations`); view-only roles cannot see or query `/api/deliveries/backdating-tickets`.
+   - **Finance Requests:** Visible only to users who can edit finance (`admin`, `finance`); view-only roles and `operations` cannot see or query `/api/finance/backdating-tickets`.
+   - System Admin reviews and approves or rejects requests and is exempt from both backdating window restrictions.
 
 ---
 

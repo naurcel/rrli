@@ -30,7 +30,7 @@ Before submitting any turn or code change, run and verify all three gates:
    ```powershell
    npm test
    ```
-   Uses Node's built-in test runner (`node --test --experimental-strip-types`). All 222+ tests across 16 suites must pass with zero failures or skipped tests.
+   Uses Node's built-in test runner (`node --test --experimental-strip-types`). All 407+ tests across 35+ suites must pass with zero failures or skipped tests.
 2. **TypeScript Strict Typecheck (Zero Errors Required):**
    ```powershell
    npm run typecheck
@@ -89,13 +89,16 @@ Always uphold these domain invariants:
 - **Truck Profitability:** Strictly isolated from company-wide expenses. Evaluates solely trips attributable to that specific truck plate.
 - **Company Net Profit:** $\text{Total Delivery Revenue} - \text{Total Delivery Expenses} - \text{Total Company Expenses}$
 
-### E. Recording Windows & RBAC Boundaries
+### E. Recording Windows, Concurrency & RBAC Boundaries
 - **Company Foundation Boundary (2024):** No operational deliveries, expenses, reports, or spreadsheet imports may precede `2024-01-01`.
-- **3-Day Operational Window:** Operations staff recording past 3 days must submit a Backdating Request via the Requests Queue for Admin approval. System Admin is exempt.
+- **Deliveries — Rolling 3-Working-Day Window:** Operations staff (`deliveries:create` + `deliveries:edit`) recording or editing past 3 Philippine working days must submit a Delivery Backdating Request via the **Requests** modal (`/api/deliveries/backdating-tickets`) for Admin approval.
+- **Finance — Rolling 1-Working-Day Window:** Finance staff (`finance:manage`) recording or editing past 1 Philippine working day (today + previous working day) must submit a Finance Backdating Request via the **Requests** modal (`/api/finance/backdating-tickets`) for Admin approval.
+- **Strict Requests Visibility:** Only users who can edit Deliveries see/query Deliveries Requests; only users who can edit Finance see/query Finance Requests. View-only roles receive `403 Forbidden` on both APIs.
+- **Optimistic Concurrency:** Delivery edits and `DELETE /api/deliveries` check `expectedVersion` and return `409 VERSION_CONFLICT` if another user modified the record first.
 - **Admin:** Can do EVERYTHING: full mutation authority across deliveries, trucks, crew, PODs, Excel import, company expenses, and exclusive additional admin features (user management, audited deletion, audit logs, custom templates, request approvals, and unlimited 2024+ recording).
-- **Finance:** Can ONLY edit whatever is on the Finance page (`/finance` — record, edit, delete company operating expenses, and import finance workbooks). View-only across all other modules.
-- **Operations:** Dispatch and execution authority (record/edit deliveries within the 3-day window or approved request, locations, POD files, truck specs, Excel import), but view-only on Finance and excluded from additional admin features.
-- **View-Only Roles** (`hr`, `secretary`, `customerrep`): Can browse and view records, export reports, but cannot mutate deliveries, expenses, trucks, or users. Server-side route guards enforce this.
+- **Finance:** Can ONLY edit whatever is on the Finance page (`/finance` — record, edit, delete company operating expenses within the 1-working-day window or approved request, and import finance workbooks). View-only across all other modules.
+- **Operations:** Dispatch and execution authority (record/edit deliveries within the 3-working-day window or approved request, locations, POD files, truck specs, Excel import), but view-only on Finance and excluded from additional admin features.
+- **View-Only Roles** (`hr`, `secretary`, `customer_representative`): Can browse and view records, export reports, but cannot mutate deliveries, expenses, trucks, or users. Server-side route guards enforce this.
 
 ### E. Pagination & Limit Standards
 - Use `<TablePagination />` ([`src/components/table-pagination.tsx`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/components/table-pagination.tsx)).
@@ -154,7 +157,7 @@ For complete deep-dive documentation, consult the Central Knowledge Base:
 - [`docs/knowledge-base/10-api-and-server-logic.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/10-api-and-server-logic.md) — Route Handlers, contracts, audit logs.
 - [`docs/knowledge-base/11-file-management.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/11-file-management.md) — Stop-level PODs, private bucket, SVG receipts.
 - [`docs/knowledge-base/12-reporting-and-calculations.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/12-reporting-and-calculations.md) — Daily Trip Report, templates, CSV export.
-- [`docs/knowledge-base/13-testing-and-quality-assurance.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/13-testing-and-quality-assurance.md) — 16 suites, 222+ tests, test runner.
+- [`docs/knowledge-base/13-testing-and-quality-assurance.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/13-testing-and-quality-assurance.md) — 35+ suites, 407+ tests, test runner.
 - [`docs/knowledge-base/14-deployment-and-maintenance.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/14-deployment-and-maintenance.md) — Env variables, migrations, troubleshooting.
 
 ---
