@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { validateCompanyExpenseInput } from "@/features/finance/company-expense-domain";
+import { validateFinanceDateWindow } from "@/features/finance/finance-recording-policy";
 import {
   deleteCompanyExpense,
   getCompanyExpenseById,
@@ -60,6 +61,59 @@ export async function PUT(
     return NextResponse.json(
       { ok: false, message: validation.errors[0], errors: validation.errors },
       { status: 422 },
+    );
+  }
+
+  const existing = await getCompanyExpenseById(id);
+  if (!existing) {
+    return NextResponse.json(
+      { ok: false, message: "Company expense not found." },
+      { status: 404 },
+    );
+  }
+
+  const effectiveWindowRole =
+    auth.actor.isSuperadmin || auth.actor.roles.includes("admin")
+      ? "admin"
+      : auth.actor.role;
+
+  const existingDatePolicy = validateFinanceDateWindow(
+    existing.expenseDate,
+    undefined,
+    effectiveWindowRole,
+    {
+      requestedByUsername: auth.actor.username,
+    },
+  );
+  if (!existingDatePolicy.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "FINANCE_DATE_OUTSIDE_WINDOW",
+        requiresApprovalTicket: existingDatePolicy.requiresApprovalTicket,
+        message: existingDatePolicy.message,
+      },
+      { status: 400 },
+    );
+  }
+
+  const nextDatePolicy = validateFinanceDateWindow(
+    validation.data.expenseDate,
+    undefined,
+    effectiveWindowRole,
+    {
+      requestedByUsername: auth.actor.username,
+    },
+  );
+  if (!nextDatePolicy.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "FINANCE_DATE_OUTSIDE_WINDOW",
+        requiresApprovalTicket: nextDatePolicy.requiresApprovalTicket,
+        message: nextDatePolicy.message,
+      },
+      { status: 400 },
     );
   }
 

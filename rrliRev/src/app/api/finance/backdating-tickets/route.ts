@@ -1,0 +1,137 @@
+import { NextResponse } from "next/server";
+
+import {
+  createFinanceBackdatingTicket,
+  decideFinanceBackdatingTicket,
+  listFinanceBackdatingTickets,
+  setFinanceBackdatingTicketAuditRecorder,
+  type FinanceBackdatingTicketStatus,
+} from "@/features/finance/finance-backdating-ticket-store";
+import { recordAuditEntry } from "@/lib/audit/server-audit-store";
+import { verifyServerPermission } from "@/lib/auth/server-session";
+
+setFinanceBackdatingTicketAuditRecorder(recordAuditEntry);
+
+export async function GET(request: Request) {
+  const auth = await verifyServerPermission("finance:manage");
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, code: auth.code, message: auth.message },
+      { status: auth.status },
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const statusParam = searchParams.get("status") as FinanceBackdatingTicketStatus | null;
+
+  const isAdminOrSuperadmin = auth.actor.role === "admin" || auth.actor.isSuperadmin;
+  const tickets = listFinanceBackdatingTickets({
+    status: statusParam || undefined,
+    username: isAdminOrSuperadmin ? undefined : auth.actor.username,
+  });
+
+  return NextResponse.json({ ok: true, tickets });
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const action = typeof body?.action === "string" ? body.action : "create";
+
+  if (action === "create") {
+    const auth = await verifyServerPermission("finance:manage");
+    if (!auth.ok) {
+      return NextResponse.json(
+        { ok: false, code: auth.code, message: auth.message },
+        { status: auth.status },
+      );
+    }
+    if (auth.actor.role === "admin" || auth.actor.isSuperadmin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "FORBIDDEN",
+          message:
+            "Admins and Superadmins cannot submit backdating requests; record or edit backdated transactions directly.",
+        },
+        { status: 403 },
+      );
+    }
+
+    const { expenseDate, description, referenceNumber, transactionType, amount, reason } =
+      body ?? {};
+    if (!expenseDate || !description || !reason) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: "Transaction date, description, and documented reason are required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const result = createFinanceBackdatingTicket({
+      expenseDate: String(expenseDate),
+      description: String(description),
+      referenceNumber: typeof referenceNumber === "string" ? referenceNumber : undefined,
+      transactionType:
+        transactionType === "Incoming" || transactionType === "Outgoing"
+          ? transactionType
+          : undefined,
+      amount: typeof amount === "number" ? amount : Number(amount) || undefined,
+      reason: String(reason),
+      requestedBy: {
+        id: auth.actor.id,
+        username: auth.actor.username,
+        fullName: auth.actor.fullName,
+        role: auth.actor.role,
+      },
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ ok: false, message: result.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ ok: true, ticket: result.ticket }, { status: 201 });
+  }
+
+  if (action === "decide") {
+    const auth = await verifyServerPermission("users:manage");
+    if (!auth.ok || (auth.actor.role !== "admin" && !auth.actor.isSuperadmin)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Only System Administrators can approve or reject finance backdating requests.",
+        },
+        { status: 403 },
+      );
+    }
+
+    const { ticketId, decision, decisionNotes } = body ?? {};
+    if (!ticketId || (decision !== "approve" && decision !== "reject")) {
+      return NextResponse.json(
+        { ok: false, message: "Valid ticketId and decision ('approve' or 'reject') are required." },
+        { status: 400 },
+      );
+    }
+
+    const result = decideFinanceBackdatingTicket({
+      ticketId: String(ticketId),
+      decision,
+      decisionNotes: typeof decisionNotes === "string" ? decisionNotes : undefined,
+      decidedBy: {
+        id: auth.actor.id,
+        username: auth.actor.username,
+        fullName: auth.actor.fullName,
+      },
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ ok: false, message: result.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ ok: true, ticket: result.ticket });
+  }
+
+  return NextResponse.json({ ok: false, message: "Invalid action." }, { status: 400 });
+}

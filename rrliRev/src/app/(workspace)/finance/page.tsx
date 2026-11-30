@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useAuthenticatedActor } from "@/components/auth-context";
 import { ConfirmExpenseDeletionDialog } from "@/components/confirm-expense-deletion-dialog";
 import { EditCompanyExpenseModal } from "@/components/edit-company-expense-modal";
+import { FinanceBackdatingTicketsModal } from "@/components/finance-backdating-tickets-modal";
 import { ViewCompanyExpenseModal } from "@/components/view-company-expense-modal";
 import { RoundedSelect } from "@/components/rounded-select";
 import { SingleDatePicker } from "@/components/single-date-picker";
@@ -54,7 +55,9 @@ let cachedFinanceExpenses: CompanyExpense[] | null = null;
 export default function FinancePage() {
   const actor = useAuthenticatedActor();
   const canManage = canManageCompanyExpenses(actor);
+  const isAdminActor = Boolean(actor.isSuperadmin || actor.role === "admin" || actor.roles?.includes("admin"));
   const { range, setRange } = useGlobalDateRange();
+  const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
 
   // Company expenses state
   const [expenses, setExpenses] = useState<CompanyExpense[]>(() => cachedFinanceExpenses ?? []);
@@ -564,6 +567,15 @@ export default function FinancePage() {
           <div className="page-intro-actions fleet-intro-actions" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             {canManage ? (
               <>
+                <button
+                  type="button"
+                  className="secondary-button page-intro-action"
+                  onClick={() => setBackdatingModalOpen(true)}
+                  title="View or submit finance backdating requests"
+                  style={{ borderRadius: "8px", margin: "0" }}
+                >
+                  Requests
+                </button>
                 <Link
                   className="secondary-button page-intro-action"
                   href="/finance/import"
@@ -581,11 +593,7 @@ export default function FinancePage() {
                   + Record transaction
                 </button>
               </>
-            ) : (
-              <span className="settings-readonly-pill">
-                View-Only ({actor.roleLabel})
-              </span>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -1134,6 +1142,15 @@ export default function FinancePage() {
         }}
         onConfirm={handleConfirmDelete}
       />
+
+      {canManage ? (
+        <FinanceBackdatingTicketsModal
+          isOpen={backdatingModalOpen}
+          onClose={() => setBackdatingModalOpen(false)}
+          isAdmin={isAdminActor}
+          canSubmitRequest={canManage && !isAdminActor}
+        />
+      ) : null}
     </>
   );
 }

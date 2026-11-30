@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { validateCompanyExpenseInput } from "@/features/finance/company-expense-domain";
+import { validateFinanceDateWindow } from "@/features/finance/finance-recording-policy";
 import {
   createCompanyExpense,
   listCompanyExpenses,
@@ -64,6 +65,30 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, message: validation.errors[0], errors: validation.errors },
       { status: 422 },
+    );
+  }
+
+  const effectiveWindowRole =
+    auth.actor.isSuperadmin || auth.actor.roles.includes("admin")
+      ? "admin"
+      : auth.actor.role;
+  const datePolicy = validateFinanceDateWindow(
+    validation.data.expenseDate,
+    undefined,
+    effectiveWindowRole,
+    {
+      requestedByUsername: auth.actor.username,
+    },
+  );
+  if (!datePolicy.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "FINANCE_DATE_OUTSIDE_WINDOW",
+        requiresApprovalTicket: datePolicy.requiresApprovalTicket,
+        message: datePolicy.message,
+      },
+      { status: 400 },
     );
   }
 
