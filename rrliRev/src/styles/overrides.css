@@ -2383,6 +2383,55 @@ html[data-compactness="compact"] .content-wrap {
   max-width: 100% !important;
 }
 
+/* Keep the dashboard's primary KPI values prominent at every font preference.
+   The preference scale intentionally changes these values, while the labels
+   and supporting figures remain compact enough to preserve the card balance. */
+html[data-font-size="small"] .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 32px !important;
+}
+
+html[data-font-size="default"] .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 38px !important;
+}
+
+html[data-font-size="large"] .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 44px !important;
+}
+
+/* Match the Top Client value to the monetary KPI scale, then step down only
+   when the client name needs extra room to wrap cleanly. */
+html[data-font-size="small"] .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 32px;
+}
+
+html[data-font-size="default"] .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 38px;
+}
+
+html[data-font-size="large"] .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 44px;
+}
+
+.dashboard-kpi-grid .stat-card-top-client .stat-client-name--xs {
+  font-size: var(--dashboard-kpi-value-size) !important;
+}
+
+.dashboard-kpi-grid .stat-card-top-client .stat-client-name--short {
+  font-size: clamp(24px, 2.2vw, var(--dashboard-kpi-value-size)) !important;
+}
+
+.dashboard-kpi-grid .stat-card-top-client .stat-client-name--medium {
+  font-size: clamp(20px, 1.8vw, calc(var(--dashboard-kpi-value-size) * 0.86)) !important;
+}
+
+.dashboard-kpi-grid .stat-card-top-client .stat-client-name--long {
+  font-size: clamp(16px, 1.5vw, calc(var(--dashboard-kpi-value-size) * 0.72)) !important;
+}
+
+.dashboard-kpi-grid .stat-card-top-client .stat-client-name--xl {
+  font-size: clamp(14px, 1.25vw, calc(var(--dashboard-kpi-value-size) * 0.58)) !important;
+}
+
 @media (max-width: 1240px) {
   .dashboard-top-layout {
     grid-template-columns: 1fr !important;
@@ -2631,7 +2680,241 @@ html .main-content .page-intro h1 {
   margin-top: auto !important;
 }
 
-/* ==========================================================================
+/* ========================================================================== 
+   DASHBOARD ARRANGEMENT
+   Keeps the existing card designs intact while arranging the dashboard as:
+   KPI row → chart/recent deliveries → attention/top trucks.
+   ========================================================================== */
+.dashboard-overview-grid {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) !important;
+  grid-template-areas:
+    "kpis kpis"
+    "chart recent"
+    "bottom bottom" !important;
+  align-items: stretch !important;
+}
+
+.dashboard-kpi-grid {
+  grid-area: kpis;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.dashboard-overview-grid .revenue-chart-card {
+  grid-area: chart;
+  min-width: 0;
+}
+
+.dashboard-overview-grid .dashboard-recent-deliveries {
+  grid-area: recent;
+  min-width: 0;
+}
+
+.dashboard-bottom-grid {
+  grid-area: bottom;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.dashboard-bottom-grid > * {
+  min-width: 0;
+  height: 100%;
+}
+
+.dashboard-bottom-grid .top-trucks-card {
+  align-self: stretch;
+}
+
+@media (max-width: 1100px) {
+  .dashboard-overview-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-areas:
+      "kpis"
+      "chart"
+      "recent"
+      "bottom" !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .dashboard-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .dashboard-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Classic dashboard preference: 12-column layout with 5/7 top row (KPIs + Chart)
+   and 8/4 bottom row (Recent Deliveries + stacked Attention Needed / Top Trucks). */
+html[data-dashboard-layout="classic"] .dashboard-overview-grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+  grid-template-areas: none !important;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-kpi-grid {
+  grid-area: auto;
+  grid-column: 1 / span 5;
+  grid-row: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-overview-grid .revenue-chart-card {
+  grid-area: auto;
+  grid-column: 6 / span 7;
+  grid-row: 1;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-overview-grid .dashboard-recent-deliveries {
+  grid-area: auto;
+  grid-column: 1 / span 8;
+  grid-row: 2;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-bottom-grid {
+  grid-area: auto;
+  grid-column: 9 / span 4;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 16px;
+  height: auto;
+  min-height: 0;
+  align-self: stretch;
+  align-items: stretch;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-bottom-grid > * {
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-bottom-grid .dashboard-attention-card {
+  order: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+html[data-dashboard-layout="classic"] .dashboard-bottom-grid .top-trucks-card {
+  order: 2;
+  height: auto;
+  min-height: 0;
+}
+
+@media (max-width: 1100px) {
+  html[data-dashboard-layout="classic"] .dashboard-overview-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-areas: none !important;
+  }
+
+  html[data-dashboard-layout="classic"] .dashboard-kpi-grid,
+  html[data-dashboard-layout="classic"] .dashboard-overview-grid .revenue-chart-card,
+  html[data-dashboard-layout="classic"] .dashboard-overview-grid .dashboard-recent-deliveries,
+  html[data-dashboard-layout="classic"] .dashboard-bottom-grid {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  html[data-dashboard-layout="classic"] .dashboard-bottom-grid {
+    display: grid;
+    height: auto;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto;
+  }
+
+  html[data-dashboard-layout="classic"] .dashboard-bottom-grid .top-trucks-card {
+    height: 100%;
+  }
+}
+
+@media (max-width: 900px) {
+  html[data-dashboard-layout="classic"] .dashboard-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  html[data-dashboard-layout="classic"] .dashboard-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  html[data-dashboard-layout="classic"] .dashboard-kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Compact + Expanded needs a tighter proportional KPI scale so four cards
+   remain readable and fit on one row at every font preference. */
+html[data-font-size="small"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 26px !important;
+  letter-spacing: -0.045em;
+}
+
+html[data-font-size="default"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 30px !important;
+  letter-spacing: -0.045em;
+}
+
+html[data-font-size="large"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card:not(.stat-card-top-client) strong {
+  font-size: 34px !important;
+  letter-spacing: -0.045em;
+}
+
+html[data-font-size="small"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 26px;
+}
+
+html[data-font-size="default"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 30px;
+}
+
+html[data-font-size="large"][data-compactness="compact"][data-dashboard-layout="expanded"]
+  .dashboard-kpi-grid .stat-card-top-client {
+  --dashboard-kpi-value-size: 34px;
+}
+
+/* Let the visible Recent Deliveries rows fill the shared chart row height. */
+.dashboard-overview-grid .dashboard-recent-deliveries {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0;
+}
+
+.dashboard-overview-grid .dashboard-recent-deliveries .table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dashboard-overview-grid .dashboard-recent-deliveries .table-wrap table {
+  height: 100%;
+  min-height: 100%;
+}
+
+.dashboard-overview-grid .dashboard-recent-deliveries .table-wrap tbody {
+  height: 100%;
+}
+
+.dashboard-overview-grid .dashboard-recent-deliveries .table-wrap tbody tr {
+  height: calc(100% / var(--dashboard-recent-row-count));
+}
+
+/* ========================================================================== 
    CONSISTENT NEUMORPHIC INPUTS & TEXTAREAS
    Ensures all text-like inputs, textareas, and number steppers share the same
    inset neumorphic surface, radius, border, and focus ring across pages.

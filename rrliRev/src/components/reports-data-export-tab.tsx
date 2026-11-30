@@ -687,17 +687,7 @@ export function ReportsDataExportTab({
                   Return to Live Data
                 </button>
               </>
-            ) : (
-              <button
-                type="button"
-                className="primary-action-button"
-                style={{ minHeight: "34px", padding: "0 16px", fontSize: "12.5px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-                onClick={() => archiveFileInputRef.current?.click()}
-              >
-                <Upload size={13} strokeWidth={2.2} aria-hidden="true" />
-                Load Exported File into Website
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
 

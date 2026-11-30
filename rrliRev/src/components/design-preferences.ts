@@ -3,7 +3,8 @@
  * 
  * Provides centralized storage, DOM state reflection, and synchronization for
  * user interface customizations: Font Size (Small, Default, Large),
- * Compactness (Comfortable, Compact), Reduce Motion, and Theme (Light, Dark).
+ * Compactness (Comfortable, Compact), Dashboard Layout, Reduce Motion, and
+ * Theme (Light, Dark).
  *
  * All settings are strictly scoped per-user to prevent preferences from leaking
  * across different user accounts on the same machine/browser.
@@ -11,11 +12,13 @@
 
 export type FontSizePreference = "small" | "default" | "large";
 export type CompactnessPreference = "comfortable" | "compact";
+export type DashboardLayoutPreference = "expanded" | "classic";
 export type ThemePreference = "light" | "dark";
 
 export interface DesignPreferences {
   fontSize: FontSizePreference;
   compactness: CompactnessPreference;
+  dashboardLayout: DashboardLayoutPreference;
   reduceMotion: boolean;
   theme?: ThemePreference;
 }
@@ -28,6 +31,7 @@ export const THEME_STORAGE_PREFIX = "routex.theme.";
 export const DEFAULT_DESIGN_PREFERENCES: DesignPreferences = {
   fontSize: "default",
   compactness: "comfortable",
+  dashboardLayout: "expanded",
   reduceMotion: false,
 };
 
@@ -68,6 +72,7 @@ export function getDefaultDesignPreferences(): DesignPreferences {
   return {
     fontSize: "default",
     compactness: "comfortable",
+    dashboardLayout: "expanded",
     reduceMotion: getSystemPrefersReducedMotion(),
   };
 }
@@ -85,13 +90,18 @@ function parsePreferences(raw: string, defaults: DesignPreferences): DesignPrefe
         ? parsed.compactness
         : defaults.compactness;
 
+    const dashboardLayout: DashboardLayoutPreference =
+      parsed.dashboardLayout === "classic" || parsed.dashboardLayout === "expanded"
+        ? parsed.dashboardLayout
+        : defaults.dashboardLayout;
+
     const reduceMotion =
       typeof parsed.reduceMotion === "boolean" ? parsed.reduceMotion : defaults.reduceMotion;
 
     const theme: ThemePreference | undefined =
       parsed.theme === "dark" || parsed.theme === "light" ? parsed.theme : undefined;
 
-    return { fontSize, compactness, reduceMotion, ...(theme ? { theme } : {}) };
+    return { fontSize, compactness, dashboardLayout, reduceMotion, ...(theme ? { theme } : {}) };
   } catch {
     return defaults;
   }
@@ -209,6 +219,7 @@ export function applyDesignPreferences(
   // 1. Reflect onto documentElement data attributes for immediate CSS activation
   document.documentElement.dataset.fontSize = preferences.fontSize;
   document.documentElement.dataset.compactness = preferences.compactness;
+  document.documentElement.dataset.dashboardLayout = preferences.dashboardLayout;
   document.documentElement.dataset.reduceMotion = String(preferences.reduceMotion);
   if (preferences.theme) {
     document.documentElement.dataset.theme = preferences.theme;

@@ -663,6 +663,7 @@ export default function DeliveriesPage() {
     let otherExpenses = 0;
 
     const clientRevenue: Record<string, { total: number; trips: number; stops: number }> = {};
+    const clientNamesByKey = new Map<string, string>();
     const ownershipRevenue: Record<string, { total: number; trips: number }> = {
       Owned: { total: 0, trips: 0 },
       Subcontracted: { total: 0, trips: 0 },
@@ -681,7 +682,12 @@ export default function DeliveriesPage() {
       helperAllowance += trip.expenses.helperAllowance ?? 0;
       otherExpenses += trip.expenses.otherExpenses ?? 0;
 
-      const client = trip.clientName || "Unknown Client";
+      const rawClient = trip.clientName?.trim() || "Unknown Client";
+      // Client names are account identifiers for this breakdown, so casing and
+      // accidental surrounding whitespace must not create separate entries.
+      const clientKey = rawClient.toLocaleLowerCase();
+      const client = clientNamesByKey.get(clientKey) ?? rawClient;
+      clientNamesByKey.set(clientKey, client);
       if (!clientRevenue[client]) {
         clientRevenue[client] = { total: 0, trips: 0, stops: 0 };
       }

@@ -234,7 +234,6 @@ export function AccountControl({ className = "" }: { className?: string; collaps
         aria-haspopup="menu"
         aria-controls={menuId}
         aria-label={`User menu for @${actor.username}`}
-        title={!isOpen ? `${actor.fullName || actor.username} · ${actor.roleLabel}` : undefined}
         onClick={() => setIsOpen((prev) => !prev)}
       >
         <div className="topbar-avatar">
@@ -375,6 +374,34 @@ export function AccountControl({ className = "" }: { className?: string; collaps
                       onClick={() => handleUpdatePreferences({ compactness: opt })}
                     >
                       {opt === "comfortable" ? "Comfortable" : "Compact"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Dashboard Layout */}
+              <div className="profile-prefs-section">
+                <div className="profile-prefs-label-row">
+                  <span className="profile-prefs-label">Dashboard Layout</span>
+                  <span className="profile-prefs-current-val">
+                    {preferences.dashboardLayout === "classic" ? "Classic" : "Expanded"}
+                  </span>
+                </div>
+                <div
+                  className="profile-segmented-control"
+                  role="radiogroup"
+                  aria-label="Dashboard Layout options"
+                >
+                  {(["expanded", "classic"] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      role="radio"
+                      aria-checked={preferences.dashboardLayout === opt}
+                      className={`profile-segmented-btn${preferences.dashboardLayout === opt ? " active" : ""}`}
+                      onClick={() => handleUpdatePreferences({ dashboardLayout: opt })}
+                    >
+                      {opt === "expanded" ? "Expanded" : "Classic"}
                     </button>
                   ))}
                 </div>

@@ -12,6 +12,7 @@ import {
   useGlobalDateRange,
 } from "@/components/global-date-range-picker";
 import { OperationalTopbar } from "@/components/operational-topbar";
+import type { DashboardLayoutPreference } from "@/components/design-preferences";
 import type { TableSortDirection } from "@/components/sortable-table-header";
 import {
   buildFinancialTimeSeries,
@@ -85,6 +86,8 @@ export default function DashboardPage() {
   const [companyExpenses, setCompanyExpenses] = useState<CompanyExpense[]>([]);
   const [expandedAttentionIds, setExpandedAttentionIds] = useState<Set<string>>(new Set());
   const [greeting, setGreeting] = useState<string>(() => getTimeOfDayGreeting());
+  const [dashboardLayout, setDashboardLayout] =
+    useState<DashboardLayoutPreference>("expanded");
 
   useEffect(() => {
     setGreeting(getTimeOfDayGreeting());
@@ -184,6 +187,11 @@ export default function DashboardPage() {
   useEffect(() => {
     const syncCompact = () => {
       setIsCompact(document.documentElement.dataset.compactness === "compact");
+      setDashboardLayout(
+        document.documentElement.dataset.dashboardLayout === "classic"
+          ? "classic"
+          : "expanded",
+      );
     };
     syncCompact();
     window.addEventListener(DESIGN_PREFERENCES_EVENT, syncCompact);
@@ -208,9 +216,18 @@ export default function DashboardPage() {
     [filteredDeliveries],
   );
 
-  const sortedDeliveries = useMemo(() => {
+  const recentDeliveries = useMemo(() => {
+    const rowLimit = dashboardLayout === "expanded" ? 5 : isCompact ? 12 : 8;
+    const latestN = [...filteredDeliveries]
+      .sort(
+        (left, right) =>
+          right.deliveryDate.localeCompare(left.deliveryDate) ||
+          left.id.localeCompare(right.id),
+      )
+      .slice(0, rowLimit);
+
     const multiplier = deliverySort.direction === "asc" ? 1 : -1;
-    return [...filteredDeliveries].sort((left, right) => {
+    return latestN.sort((left, right) => {
       const values: Record<string, [string | number, string | number]> = {
         waybill: [left.waybillNumber, right.waybillNumber],
         date: [left.deliveryDate, right.deliveryDate],
@@ -230,11 +247,7 @@ export default function DashboardPage() {
           : String(leftValue).localeCompare(String(rightValue));
       return compared * multiplier || left.id.localeCompare(right.id);
     });
-  }, [deliverySort, filteredDeliveries]);
-
-  const recentDeliveries = useMemo(() => {
-    return sortedDeliveries.slice(0, isCompact ? 12 : 8);
-  }, [sortedDeliveries, isCompact]);
+  }, [deliverySort, filteredDeliveries, isCompact, dashboardLayout]);
 
   const rangeKey = `${range.startDate?.getTime() ?? "all"}-${range.endDate?.getTime() ?? "all"}`;
 
@@ -372,18 +385,16 @@ export default function DashboardPage() {
           className={`dashboard-overview-grid${isLoading ? " is-page-loading" : ""}`}
           aria-label="Performance and profitability overview"
         >
+          <DashboardSummaryCards
+            totals={totals}
+            topClientData={topClientData}
+          />
+
           <DashboardFinancialChart
             series={financialSeries}
             periodLabel={formatDateRange(range)}
           />
 
-          <DashboardSummaryCards
-            totals={totals}
-            topClientData={topClientData}
-          />
-        </section>
-
-        <div className={`dashboard-columns${isLoading ? " is-page-loading" : ""}`}>
           <DashboardRecentDeliveries
             deliveries={recentDeliveries}
             deliverySort={deliverySort}
@@ -391,17 +402,7 @@ export default function DashboardPage() {
             onSelectDelivery={(tripId) => navigateToDashboardDelivery(tripId)}
           />
 
-          <div
-            className="dashboard-actions"
-            style={{ display: "flex", flexDirection: "column", gap: "16px", height: "100%" }}
-          >
-            <DashboardTopTrucks
-              truckRankings={truckRankings}
-              truckRankingMetric={truckRankingMetric}
-              onMetricChange={(metric) => setTruckRankingMetric(metric)}
-              currentDashboardUrl={buildCurrentDashboardUrl()}
-            />
-
+          <div className="dashboard-bottom-grid">
             <DashboardAttentionNeeded
               items={deliveriesWithMissingDetails}
               expandedIds={expandedAttentionIds}
@@ -424,8 +425,15 @@ export default function DashboardPage() {
                 navigateToDashboardDelivery(deliveryId)
               }
             />
+
+            <DashboardTopTrucks
+              truckRankings={truckRankings}
+              truckRankingMetric={truckRankingMetric}
+              onMetricChange={(metric) => setTruckRankingMetric(metric)}
+              currentDashboardUrl={buildCurrentDashboardUrl()}
+            />
           </div>
-        </div>
+        </section>
       </div>
     </>
   );

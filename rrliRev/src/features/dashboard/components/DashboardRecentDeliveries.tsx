@@ -51,8 +51,14 @@ export function DashboardRecentDeliveries({
   onSort,
   onSelectDelivery,
 }: DashboardRecentDeliveriesProps) {
+  const visibleRowCount = Math.max(deliveries.length, 1);
+
   return (
-    <Card className="dashboard-recent-deliveries" aria-label="Recent completed deliveries">
+    <Card
+      className="dashboard-recent-deliveries"
+      aria-label="Recent completed deliveries"
+      style={{ "--dashboard-recent-row-count": visibleRowCount } as React.CSSProperties}
+    >
       <CardHeader
         title="Recent Deliveries"
         actions={

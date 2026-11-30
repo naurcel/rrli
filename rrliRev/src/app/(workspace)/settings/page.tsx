@@ -1196,6 +1196,32 @@ export default function SettingsPage() {
                 </div>
               </div>
 
+              {/* Dashboard Layout */}
+              <div className="appearance-section-item">
+                <div className="appearance-item-header">
+                  <div>
+                    <h3 className="appearance-item-title">Dashboard Layout</h3>
+                    <p className="appearance-item-subtext">
+                      Choose between the expanded four-card dashboard and the classic two-column overview.
+                    </p>
+                  </div>
+                </div>
+                <div className="profile-segmented-control" role="radiogroup" aria-label="Dashboard Layout options" style={{ maxWidth: "340px" }}>
+                  {(["expanded", "classic"] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      role="radio"
+                      aria-checked={preferences.dashboardLayout === opt}
+                      className={`profile-segmented-btn${preferences.dashboardLayout === opt ? " active" : ""}`}
+                      onClick={() => handleUpdatePreferences({ dashboardLayout: opt })}
+                    >
+                      {opt === "expanded" ? "Expanded" : "Classic"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Reduce Motion */}
               <div className="appearance-section-item">
                 <div className="appearance-item-header">

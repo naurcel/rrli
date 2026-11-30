@@ -117,6 +117,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
     const defaults = getDefaultDesignPreferences();
     assert.equal(defaults.fontSize, "default");
     assert.equal(defaults.compactness, "comfortable");
+    assert.equal(defaults.dashboardLayout, "expanded");
     assert.equal(defaults.reduceMotion, false);
   });
 
@@ -131,6 +132,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
       JSON.stringify({
         fontSize: "super-giant", // invalid
         compactness: "ultra-dense", // invalid
+        dashboardLayout: "grid-chaos", // invalid
         reduceMotion: "not-a-boolean", // invalid
       })
     );
@@ -138,6 +140,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
     const prefs = loadDesignPreferences("usr_invalid");
     assert.equal(prefs.fontSize, "default");
     assert.equal(prefs.compactness, "comfortable");
+    assert.equal(prefs.dashboardLayout, "expanded");
     assert.equal(prefs.reduceMotion, false);
   });
 
@@ -151,6 +154,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
       {
         fontSize: "large",
         compactness: "compact",
+        dashboardLayout: "classic",
         reduceMotion: true,
       },
       "usr_admin"
@@ -159,6 +163,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
     // Verify DOM dataset
     assert.equal(dataset.fontSize, "large");
     assert.equal(dataset.compactness, "compact");
+    assert.equal(dataset.dashboardLayout, "classic");
     assert.equal(dataset.reduceMotion, "true");
 
     // Verify Storage for usr_admin
@@ -209,6 +214,7 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
       {
         fontSize: "small",
         compactness: "compact",
+        dashboardLayout: "classic",
         reduceMotion: true,
       },
       "usr_reset"
@@ -221,10 +227,12 @@ test("RouteX: Preferences System (User-Scoped Isolation)", async (t) => {
 
     assert.equal(result.fontSize, "default");
     assert.equal(result.compactness, "comfortable");
+    assert.equal(result.dashboardLayout, "expanded");
     assert.equal(result.reduceMotion, false);
 
     assert.equal(dataset.fontSize, "default");
     assert.equal(dataset.compactness, "comfortable");
+    assert.equal(dataset.dashboardLayout, "expanded");
     assert.equal(dataset.reduceMotion, "false");
   });
 });

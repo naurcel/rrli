@@ -32,6 +32,7 @@ const themeInitScript = `
       var p = JSON.parse(prefRaw);
       if (p.fontSize) document.documentElement.dataset.fontSize = p.fontSize;
       if (p.compactness) document.documentElement.dataset.compactness = p.compactness;
+      if (p.dashboardLayout) document.documentElement.dataset.dashboardLayout = p.dashboardLayout;
       if (typeof p.reduceMotion === "boolean") document.documentElement.dataset.reduceMotion = String(p.reduceMotion);
     }
     if (!document.documentElement.dataset.reduceMotion && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
