@@ -56,6 +56,23 @@ export async function syncTicketsFromSupabase<T extends TicketLike>(
   }
 }
 
+export async function clearTicketsInSupabase(
+  domain: BackdatingTicketDomain,
+): Promise<boolean> {
+  const supabase = await getAdminClient();
+  if (!supabase) return false;
+
+  try {
+    const { error } = await supabase
+      .from("backdating_tickets")
+      .delete()
+      .eq("domain", domain);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function upsertTicketToSupabase<T extends TicketLike>(
   domain: BackdatingTicketDomain,
   ticket: T,

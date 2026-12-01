@@ -12,6 +12,8 @@ import {
 } from "@/features/deliveries/small-mock-repository";
 import { SMALL_MOCK_DATABASE } from "@/features/deliveries/small-mock-database";
 import { clearAllCompanyExpensesStore } from "@/features/finance/server/company-expense-repository";
+import { clearAllDeliveryBackdatingTickets } from "@/features/deliveries/delivery-backdating-ticket-store";
+import { clearAllFinanceBackdatingTickets } from "@/features/finance/finance-backdating-ticket-store";
 
 const clearDataSchema = z.object({
   scope: z.enum(["deliveries", "transactions", "all"]),
@@ -69,10 +71,12 @@ export async function POST(request: Request) {
       deletedDeliveryIds.add(d.record.id);
     }
     savePersistedMockDeliveries();
+    await clearAllDeliveryBackdatingTickets();
   }
 
   if (clearTransactions) {
     clearAllCompanyExpensesStore();
+    await clearAllFinanceBackdatingTickets();
   }
 
   if (isSupabaseConfigured()) {

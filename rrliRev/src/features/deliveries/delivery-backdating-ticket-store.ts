@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isTestRunner } from "../../lib/config/test-mode.ts";
 import {
+  clearTicketsInSupabase,
   syncTicketsFromSupabase,
   upsertTicketToSupabase,
 } from "../../lib/backdating/supabase-ticket-sync.ts";
@@ -348,6 +349,12 @@ export function findApprovedTicketForDelivery(
   }
 
   return null;
+}
+
+export async function clearAllDeliveryBackdatingTickets(): Promise<void> {
+  ticketsMap.clear();
+  savePersistedTickets();
+  await clearTicketsInSupabase("delivery");
 }
 
 export async function syncDeliveryTicketsFromSupabase(): Promise<boolean> {
