@@ -1,0 +1,35 @@
+{
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/**": true,
+    "**/.next/**": true,
+    "**/.tmp-edge-ui-audit/**": true,
+    "**/build/**": true,
+    "**/coverage/**": true,
+    "**/.obsidian/**": true,
+    "**/.vercel/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.next": true,
+    "**/.tmp-edge-ui-audit": true,
+    "**/build": true,
+    "**/coverage": true,
+    "**/.obsidian": true,
+    "**/.vercel": true,
+    "**/*.tsbuildinfo": true
+  },
+  "files.exclude": {
+    "**/.tmp-edge-ui-audit": true
+  },
+  "typescript.tsdk": "rrliRev/node_modules/typescript/lib",
+  "typescript.tsserver.maxTsServerMemory": 3072,
+  "typescript.disableAutomaticTypeAcquisition": true,
+  "typescript.preferences.includePackageJsonAutoImports": "off",
+  "typescript.suggest.autoImports": true,
+  "git.detectSubmodules": false,
+  "java.autobuild.enabled": false,
+  "java.server.launchMode": "LightWeight",
+  "redhat.telemetry.enabled": false
+}

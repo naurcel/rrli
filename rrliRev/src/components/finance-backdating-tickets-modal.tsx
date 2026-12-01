@@ -67,7 +67,7 @@ export function FinanceBackdatingTicketsModal({
   async function fetchTickets() {
     try {
       setLoading(true);
-      const res = await fetch("/api/finance/backdating-tickets");
+      const res = await fetch("/api/finance/backdating-tickets", { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (data?.ok && Array.isArray(data.tickets)) {
         setTickets(data.tickets);
@@ -291,7 +291,7 @@ export function FinanceBackdatingTicketsModal({
               className={viewTab === "queue" ? "active" : ""}
               onClick={() => setViewTab("queue")}
             >
-              <span>Requests Queue ({tickets.length})</span>
+              <span>{isAdmin ? "Requests Queue" : "My Requests"} ({tickets.length})</span>
               {pendingCount > 0 && (
                 <span className="routex-badge tone-warning" style={{ marginLeft: "6px" }}>
                   {pendingCount} Pending

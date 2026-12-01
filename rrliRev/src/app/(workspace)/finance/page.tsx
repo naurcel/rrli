@@ -66,7 +66,7 @@ export default function FinancePage() {
   const loadPendingRequestsCount = useCallback(async () => {
     if (!canManage) return;
     try {
-      const res = await fetch("/api/finance/backdating-tickets?status=pending");
+      const res = await fetch("/api/finance/backdating-tickets?status=pending", { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (data?.ok && Array.isArray(data.tickets)) {
         setPendingRequestsCount(data.tickets.length);

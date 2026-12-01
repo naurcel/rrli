@@ -759,7 +759,7 @@ export default function DeliveriesPage() {
   useEffect(() => {
     if (!canWrite || backdatingModalOpen) return;
     let cancelled = false;
-    fetch("/api/deliveries/backdating-tickets?status=pending")
+    fetch("/api/deliveries/backdating-tickets?status=pending", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.ok && Array.isArray(data.tickets)) {

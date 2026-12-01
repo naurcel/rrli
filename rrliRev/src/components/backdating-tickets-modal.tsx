@@ -81,7 +81,7 @@ export function BackdatingTicketsModal({
   async function fetchTickets() {
     try {
       setLoading(true);
-      const res = await fetch("/api/deliveries/backdating-tickets");
+      const res = await fetch("/api/deliveries/backdating-tickets", { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (data?.ok && Array.isArray(data.tickets)) {
         setTickets(data.tickets);
@@ -96,11 +96,9 @@ export function BackdatingTicketsModal({
   useEffect(() => {
     if (isOpen) {
       fetchTickets();
-      if (initialWaybill && !isAdmin) {
-        setViewTab("request");
-      }
+      setViewTab("queue");
     }
-  }, [isOpen, initialWaybill, isAdmin]);
+  }, [isOpen]);
 
   // Escape key handler & scroll lock
   useEffect(() => {
@@ -303,7 +301,7 @@ export function BackdatingTicketsModal({
               onClick={() => setViewTab("queue")}
               className={`backdating-tab-btn ${viewTab === "queue" ? "active" : ""}`}
             >
-              <span>Requests Queue ({counts.all})</span>
+              <span>{isAdmin ? "Requests Queue" : "My Requests"} ({counts.all})</span>
               {counts.pending > 0 ? (
                 <span
                   style={{

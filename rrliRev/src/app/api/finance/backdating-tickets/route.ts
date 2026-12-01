@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 
 import {
-  createFinanceBackdatingTicket,
-  decideFinanceBackdatingTicket,
-  listFinanceBackdatingTickets,
+  createFinanceBackdatingTicketAsync,
+  decideFinanceBackdatingTicketAsync,
+  listFinanceBackdatingTicketsAsync,
   setFinanceBackdatingTicketAuditRecorder,
   type FinanceBackdatingTicketStatus,
 } from "@/features/finance/finance-backdating-ticket-store";
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
 import { verifyServerPermission } from "@/lib/auth/server-session";
+
+export const dynamic = "force-dynamic";
 
 setFinanceBackdatingTicketAuditRecorder(recordAuditEntry);
 
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
     auth.actor.isSuperadmin ||
     auth.actor.role === "admin" ||
     auth.actor.roles.includes("admin");
-  const tickets = listFinanceBackdatingTickets({
+  const tickets = await listFinanceBackdatingTicketsAsync({
     status: statusParam || undefined,
     username: isAdminOrSuperadmin ? undefined : auth.actor.username,
   });
@@ -91,7 +93,7 @@ export async function POST(request: Request) {
           .slice(0, 20)
       : undefined;
 
-    const result = createFinanceBackdatingTicket({
+    const result = await createFinanceBackdatingTicketAsync({
       expenseId: typeof expenseId === "string" ? expenseId : undefined,
       expenseDate: String(expenseDate),
       description: String(description),
@@ -144,7 +146,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = decideFinanceBackdatingTicket({
+    const result = await decideFinanceBackdatingTicketAsync({
       ticketId: String(ticketId),
       decision,
       decisionNotes: typeof decisionNotes === "string" ? decisionNotes : undefined,

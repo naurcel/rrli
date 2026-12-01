@@ -3,12 +3,14 @@ import { NextResponse } from "next/server";
 import { verifyServerPermission } from "@/lib/auth/server-session";
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
 import {
-  createBackdatingTicket,
-  decideBackdatingTicket,
-  listBackdatingTickets,
+  createBackdatingTicketAsync,
+  decideBackdatingTicketAsync,
+  listBackdatingTicketsAsync,
   setBackdatingTicketAuditRecorder,
   type BackdatingTicketStatus,
 } from "@/features/deliveries/delivery-backdating-ticket-store";
+
+export const dynamic = "force-dynamic";
 
 // Ensure backdating audit events are logged to the server audit store
 setBackdatingTicketAuditRecorder(recordAuditEntry);
@@ -27,7 +29,7 @@ export async function GET(request: Request) {
     auth.actor.isSuperadmin ||
     auth.actor.role === "admin" ||
     auth.actor.roles.includes("admin");
-  const tickets = listBackdatingTickets({
+  const tickets = await listBackdatingTicketsAsync({
     status: statusParam || undefined,
     waybillNumber: waybillParam || undefined,
     username: isAdminOrSuperadmin ? undefined : auth.actor.username,
@@ -83,7 +85,7 @@ export async function POST(request: Request) {
           .slice(0, 25)
       : undefined;
 
-    const result = createBackdatingTicket({
+    const result = await createBackdatingTicketAsync({
       deliveryId: typeof deliveryId === "string" ? deliveryId : undefined,
       waybillNumber,
       deliveryDate,
@@ -128,7 +130,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = decideBackdatingTicket({
+    const result = await decideBackdatingTicketAsync({
       ticketId,
       decision,
       decisionNotes,

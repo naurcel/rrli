@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isTestRunner } from "../../lib/config/test-mode.ts";
+import {
+  syncTicketsFromSupabase,
+  upsertTicketToSupabase,
+} from "../../lib/backdating/supabase-ticket-sync.ts";
 
 /**
  * RouteX: Finance Backdating Approval Ticket Queue
@@ -64,7 +68,13 @@ export type FinanceBackdatingApprovalTicket = {
   decisionNotes?: string;
 };
 
-const ticketsMap = new Map<string, FinanceBackdatingApprovalTicket>();
+const GLOBAL_FINANCE_TICKETS_KEY = "__routex_finance_backdating_tickets_map__";
+const globalStore = globalThis as typeof globalThis & {
+  [GLOBAL_FINANCE_TICKETS_KEY]?: Map<string, FinanceBackdatingApprovalTicket>;
+};
+const ticketsMap =
+  globalStore[GLOBAL_FINANCE_TICKETS_KEY] ??
+  (globalStore[GLOBAL_FINANCE_TICKETS_KEY] = new Map<string, FinanceBackdatingApprovalTicket>());
 
 const TICKETS_STORE_PATH = path.resolve(
   process.cwd(),
@@ -292,9 +302,43 @@ export function decideFinanceBackdatingTicket(input: {
   return { ok: true, ticket: updated };
 }
 
-/**
- * Checks if an approved finance backdating ticket exists for a given date/user or ticketId.
- */
+export async function syncFinanceTicketsFromSupabase(): Promise<boolean> {
+  const synced = await syncTicketsFromSupabase("finance", ticketsMap);
+  if (!synced && !isTestRunner) {
+    loadPersistedTickets();
+  }
+  return synced;
+}
+
+export async function listFinanceBackdatingTicketsAsync(filter?: {
+  status?: FinanceBackdatingTicketStatus;
+  username?: string;
+}): Promise<FinanceBackdatingApprovalTicket[]> {
+  await syncFinanceTicketsFromSupabase();
+  return listFinanceBackdatingTickets(filter);
+}
+
+export async function createFinanceBackdatingTicketAsync(
+  input: Parameters<typeof createFinanceBackdatingTicket>[0],
+) {
+  await syncFinanceTicketsFromSupabase();
+  const result = createFinanceBackdatingTicket(input);
+  if (result.ok) {
+    await upsertTicketToSupabase("finance", result.ticket);
+  }
+  return result;
+}
+
+export async function decideFinanceBackdatingTicketAsync(
+  input: Parameters<typeof decideFinanceBackdatingTicket>[0],
+) {
+  await syncFinanceTicketsFromSupabase();
+  const result = decideFinanceBackdatingTicket(input);
+  if (result.ok) {
+    await upsertTicketToSupabase("finance", result.ticket);
+  }
+  return result;
+}
 export function findApprovedTicketForFinance(params: {
   expenseDate: string;
   ticketId?: string;

@@ -525,9 +525,15 @@ export default function LoginPage() {
               <button
                 className="sign-in-button"
                 type="submit"
-                disabled={status === "submitting"}
+                disabled={status === "submitting" || status === "success"}
               >
-                <span>{status === "submitting" ? "Logging in…" : "Log in"}</span>
+                <span>
+                  {status === "success"
+                    ? "Redirecting to workspace…"
+                    : status === "submitting"
+                      ? "Logging in…"
+                      : "Log in"}
+                </span>
               </button>
 
               <div className="login-forgot-wrap">

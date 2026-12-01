@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isTestRunner } from "../../lib/config/test-mode.ts";
+import {
+  syncTicketsFromSupabase,
+  upsertTicketToSupabase,
+} from "../../lib/backdating/supabase-ticket-sync.ts";
 
 /**
  * RouteX: Delivery Backdating Approval Ticket Queue
@@ -61,8 +65,14 @@ export type BackdatingApprovalTicket = {
   decisionNotes?: string;
 };
 
-// Seeded / in-memory tickets
-const ticketsMap = new Map<string, BackdatingApprovalTicket>();
+// Seeded / in-memory tickets (shared across route bundles via globalThis)
+const GLOBAL_DELIVERY_TICKETS_KEY = "__routex_delivery_backdating_tickets_map__";
+const globalStore = globalThis as typeof globalThis & {
+  [GLOBAL_DELIVERY_TICKETS_KEY]?: Map<string, BackdatingApprovalTicket>;
+};
+const ticketsMap =
+  globalStore[GLOBAL_DELIVERY_TICKETS_KEY] ??
+  (globalStore[GLOBAL_DELIVERY_TICKETS_KEY] = new Map<string, BackdatingApprovalTicket>());
 
 const SAMPLE_BACKDATING_TICKETS: readonly BackdatingApprovalTicket[] = [
   {
@@ -338,4 +348,43 @@ export function findApprovedTicketForDelivery(
   }
 
   return null;
+}
+
+export async function syncDeliveryTicketsFromSupabase(): Promise<boolean> {
+  const synced = await syncTicketsFromSupabase("delivery", ticketsMap);
+  if (!synced && !isTestRunner) {
+    loadPersistedTickets();
+  }
+  return synced;
+}
+
+export async function listBackdatingTicketsAsync(filter?: {
+  status?: BackdatingTicketStatus;
+  waybillNumber?: string;
+  username?: string;
+}): Promise<BackdatingApprovalTicket[]> {
+  await syncDeliveryTicketsFromSupabase();
+  return listBackdatingTickets(filter);
+}
+
+export async function createBackdatingTicketAsync(
+  input: Parameters<typeof createBackdatingTicket>[0],
+) {
+  await syncDeliveryTicketsFromSupabase();
+  const result = createBackdatingTicket(input);
+  if (result.ok) {
+    await upsertTicketToSupabase("delivery", result.ticket);
+  }
+  return result;
+}
+
+export async function decideBackdatingTicketAsync(
+  input: Parameters<typeof decideBackdatingTicket>[0],
+) {
+  await syncDeliveryTicketsFromSupabase();
+  const result = decideBackdatingTicket(input);
+  if (result.ok) {
+    await upsertTicketToSupabase("delivery", result.ticket);
+  }
+  return result;
 }
