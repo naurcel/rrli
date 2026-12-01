@@ -2202,7 +2202,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                     <input
                       value={dropoff.storeName}
                       onChange={(event) => updateDropoff(dropoff.id, "storeName", event.target.value)}
-                      placeholder="e.g. Landers Balintawak"
+                      placeholder="Enter store name"
                     />
                   </label>
                   <label className="dropoff-field">
@@ -2210,7 +2210,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                     <input
                       value={dropoff.destinationArea}
                       onChange={(event) => updateDropoff(dropoff.id, "destinationArea", event.target.value)}
-                      placeholder="e.g. Quezon City, Metro Manila"
+                      placeholder="Enter location"
                     />
                   </label>
                   <label className="dropoff-field" style={{ maxWidth: "140px" }} htmlFor={`dropoff-count-${dropoff.id}`}>
