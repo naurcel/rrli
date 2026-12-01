@@ -621,7 +621,7 @@ export default function TruckProfitabilityPage() {
     };
     syncLocal();
 
-    fetch("/api/trucks")
+    fetch("/api/trucks", { cache: "no-store" })
       .then((res) => res.json())
       .then((data: { ok?: boolean; trucks?: FleetTruck[] }) => {
         if (data?.ok && Array.isArray(data.trucks)) {

@@ -486,25 +486,33 @@ export async function POST(request: Request) {
 
       const { data: existing } = await supabase
         .from("trucks")
-        .select("id")
+        .select("id, is_active")
         .ilike("plate_number", clean)
-        .eq("is_active", true)
         .maybeSingle();
 
       if (existing?.id) {
+        if (existing.is_active === false) {
+          await supabase
+            .from("trucks")
+            .update({ is_active: true, updated_at: new Date().toISOString() })
+            .eq("id", existing.id);
+        }
         truckCache.set(lower, existing.id);
         return existing.id;
       }
 
       const derivedCapability = classifyStorageCapabilityFromTemperature(truckTemperature);
+      const safeCapability = derivedCapability === "Unknown" ? "Dry" : derivedCapability;
+      const safeRateBasis = ownership === "Subcontracted" ? "Trucker Rate" : "Redeemed Rate";
       const { data: created, error } = await supabase
         .from("trucks")
         .insert({
           plate_number: clean,
-          truck_type: truckType,
-          storage_capability: derivedCapability === "Unknown" ? null : derivedCapability,
+          truck_type: truckType || "6-Wheeler",
+          storage_capability: safeCapability,
           ownership_type: ownership,
-          rate_basis: "Redeemed Rate",
+          rate_basis: safeRateBasis,
+          provider: ownership === "Subcontracted" ? "Subcontracted Partner" : null,
           is_active: true,
         })
         .select("id")
@@ -517,10 +525,16 @@ export async function POST(request: Request) {
       if (error?.code === "23505") {
         const { data: retry } = await supabase
           .from("trucks")
-          .select("id")
+          .select("id, is_active")
           .ilike("plate_number", clean)
           .maybeSingle();
         if (retry?.id) {
+          if (retry.is_active === false) {
+            await supabase
+              .from("trucks")
+              .update({ is_active: true, updated_at: new Date().toISOString() })
+              .eq("id", retry.id);
+          }
           truckCache.set(lower, retry.id);
           return retry.id;
         }
@@ -675,7 +689,12 @@ export async function POST(request: Request) {
         chunk.map(async (row) => {
           try {
             await resolveClientId(row.clientName);
-            await resolveTruckId(row.plateNumber, row.truckType, row.truckOwnership);
+            await resolveTruckId(
+              row.plateNumber,
+              row.truckType,
+              row.truckOwnership,
+              row.truckTemperature,
+            );
             const driverId = await resolveDriverId(row.driverName);
             const helperId = await resolveHelperId(row.helperName);
 
