@@ -19,7 +19,12 @@ import {
   listSmallMockDeliveryRecords,
   savePersistedMockDeliveries,
 } from "@/features/deliveries/small-mock-repository";
-import { listDeliveryRecords } from "@/features/deliveries/server/delivery-repository";
+import {
+  getDeliveryRecordById,
+  listDeliveryRecords,
+} from "@/features/deliveries/server/delivery-repository";
+
+export const dynamic = "force-dynamic";
 import { getFleetTrucks, registerFleetTruck } from "@/features/deliveries/truck-registry";
 import {
   checkCrewDateAvailability,
@@ -191,7 +196,54 @@ export async function GET(request: Request) {
     );
   }
 
-  const parsedQuery = parseDeliveryListQuery(new URL(request.url).searchParams);
+  const requestUrl = new URL(request.url);
+  const requestedId = requestUrl.searchParams.get("id")?.trim();
+  if (requestedId) {
+    if (!isSupabaseConfigured()) {
+      const mockList = listSmallMockDeliveryRecords({
+        page: 1,
+        pageSize: 1000,
+        sort: "delivery_date",
+        direction: "desc",
+      });
+      const cleanReq = requestedId.replace(/^#/, "").toLowerCase();
+      const found = mockList.items.find(
+        (item) =>
+          item.id.toLowerCase() === cleanReq ||
+          item.waybillNumber.replace(/^#/, "").toLowerCase() === cleanReq,
+      );
+      return NextResponse.json({
+        ok: true,
+        source: "bundled-mock",
+        items: found ? [found] : [],
+        total: found ? 1 : 0,
+      });
+    }
+    try {
+      const item = await getDeliveryRecordById(requestedId);
+      return NextResponse.json({
+        ok: true,
+        items: item ? [item] : [],
+        total: item ? 1 : 0,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to load delivery record.";
+      if (
+        message.includes("schema cache") ||
+        message.includes("does not exist") ||
+        message.includes("relation") ||
+        message.includes("delivery_ledger")
+      ) {
+        return NextResponse.json({ ok: true, items: [], total: 0 });
+      }
+      return NextResponse.json(
+        { ok: false, code: "DELIVERY_QUERY_FAILED", message },
+        { status: 500 },
+      );
+    }
+  }
+
+  const parsedQuery = parseDeliveryListQuery(requestUrl.searchParams);
   if (!parsedQuery.ok) {
     return NextResponse.json(
       { ok: false, code: "INVALID_QUERY", message: parsedQuery.message },
@@ -1042,7 +1094,8 @@ export async function PATCH(request: Request) {
       return runMockDeliveryMutation();
     }
 
-    const currentVersion = typeof currentRow.version === "number" ? currentRow.version : 1;
+    const rawVersion = currentRow.version;
+    const currentVersion = typeof rawVersion === "number" && rawVersion > 0 ? rawVersion : 1;
     if (currentVersion !== mutation.expectedVersion) {
       return NextResponse.json(
         {
@@ -1128,11 +1181,15 @@ export async function PATCH(request: Request) {
       if (typeof expStates.otherExpenses === "string") directUpdates.other_expenses_status = expStates.otherExpenses;
     }
 
-    const { data: updatedRow, error: updateErr } = await supabase
+    let updateQuery = supabase
       .from("deliveries")
       .update(directUpdates)
-      .eq("id", mutation.deliveryId)
-      .eq("version", currentVersion)
+      .eq("id", mutation.deliveryId);
+    updateQuery =
+      rawVersion === null || rawVersion === undefined
+        ? updateQuery.is("version", null)
+        : updateQuery.eq("version", rawVersion);
+    const { data: updatedRow, error: updateErr } = await updateQuery
       .select("id, version")
       .maybeSingle();
 

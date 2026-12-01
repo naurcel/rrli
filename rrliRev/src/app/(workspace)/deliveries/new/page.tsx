@@ -289,31 +289,41 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     }
 
     let cancelled = false;
-    fetch(`/api/deliveries?page=1&pageSize=100&q=${encodeURIComponent(cleanId)}`)
+    const lookupKey = decodedEditId || cleanId;
+    fetch(`/api/deliveries?id=${encodeURIComponent(lookupKey)}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;
         const list = (data.items ?? data.deliveries ?? []) as DeliveryLedgerItem[];
-        const found = list.find(matchDelivery);
+        const found = list.find(matchDelivery) ?? list[0];
         if (found) {
           if (local) {
-            setExistingDelivery((prev) => (prev ? { ...prev, version: found.version ?? prev.version } : found));
+            setExistingDelivery((prev) =>
+              prev ? { ...prev, version: found.version ?? prev.version } : found,
+            );
           } else {
             applyDelivery(found);
           }
-        } else if (!local) {
-          fetch("/api/deliveries?page=1&pageSize=100")
-            .then((res) => res.json())
-            .then((allData) => {
-              if (cancelled) return;
-              const allList = (allData.items ?? allData.deliveries ?? []) as DeliveryLedgerItem[];
-              const broadFound = allList.find(matchDelivery);
-              if (broadFound) {
+          return;
+        }
+        return fetch(`/api/deliveries?page=1&pageSize=100&q=${encodeURIComponent(cleanId)}`, {
+          cache: "no-store",
+        })
+          .then((res) => res.json())
+          .then((fallbackData) => {
+            if (cancelled) return;
+            const fallbackList = (fallbackData.items ?? fallbackData.deliveries ?? []) as DeliveryLedgerItem[];
+            const broadFound = fallbackList.find(matchDelivery);
+            if (broadFound) {
+              if (local) {
+                setExistingDelivery((prev) =>
+                  prev ? { ...prev, version: broadFound.version ?? prev.version } : broadFound,
+                );
+              } else {
                 applyDelivery(broadFound);
               }
-            })
-            .catch(() => {});
-        }
+            }
+          });
       })
       .catch((err) => {
         if (!local) console.error("Error loading delivery for edit:", err);

@@ -355,3 +355,30 @@ export async function listDeliveryRecords(
     },
   };
 }
+
+export async function getDeliveryRecordById(id: string): Promise<DeliveryLedgerItem | null> {
+  const cleanId = id.trim();
+  if (!cleanId) return null;
+
+  const supabase = createAdminSupabaseClient();
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+  const query = supabase.from("delivery_ledger").select("*");
+  const { data: row, error } = isUuid
+    ? await query.eq("id", cleanId).maybeSingle()
+    : await query.ilike("waybill_number", cleanId.replace(/^#/, "")).maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!row) return null;
+
+  const deliveryId = asString(row.id);
+  const { data: dropoffRows } = await supabase
+    .from("delivery_dropoffs")
+    .select("*")
+    .eq("delivery_id", deliveryId)
+    .order("sequence", { ascending: true });
+
+  const dropoffs = (dropoffRows ?? []).map((raw) => mapDropoff(raw as Record<string, unknown>));
+  return mapLedgerRow(row as Record<string, unknown>, dropoffs);
+}
