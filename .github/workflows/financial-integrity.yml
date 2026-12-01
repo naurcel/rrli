@@ -21,6 +21,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+        env:
+          ROUTEX_SESSION_SECRET: ci-build-placeholder-secret-32-chars-minimum
 
   postgres-parity:
     runs-on: ubuntu-latest
@@ -35,7 +37,7 @@ jobs:
       - name: Initialize Supabase config if missing
         run: |
           if [ ! -f supabase/config.toml ]; then
-            supabase init
+            supabase init --force
           fi
       - run: supabase start
       - run: supabase db reset
