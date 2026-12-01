@@ -63,6 +63,7 @@ import {
   type FleetCrewMember,
 } from "@/features/deliveries/driver-registry";
 import {
+  classifyStorageCapabilityFromTemperature,
   getTruckStorageCapability,
   TRUCK_CLASSIFICATION_FILTER_OPTIONS,
   TRUCK_PERFORMANCE_FILTER_OPTIONS,
@@ -671,9 +672,7 @@ export default function TruckProfitabilityPage() {
     const byPlate = new Map<string, FleetTruck>();
     for (const truck of apiTrucks) {
       const key = truck.plateNumber.trim().toUpperCase();
-      if (!deletedPlates.has(key)) {
-        byPlate.set(key, truck);
-      }
+      byPlate.set(key, truck);
     }
     for (const truck of localTrucks) {
       const key = truck.plateNumber.trim().toUpperCase();
@@ -681,8 +680,30 @@ export default function TruckProfitabilityPage() {
         byPlate.set(key, truck);
       }
     }
+    for (const trip of dateFilteredTrips) {
+      const cleanPlate = trip.plateNumber?.trim().toUpperCase();
+      if (!cleanPlate || byPlate.has(cleanPlate) || deletedPlates.has(cleanPlate)) continue;
+      const derivedCap = classifyStorageCapabilityFromTemperature(trip.truckTemperature);
+      const capability = getTruckStorageCapability(
+        cleanPlate,
+        derivedCap === "Unknown" ? "Dry" : derivedCap,
+      );
+      const isSubcon = trip.truckOwnership === "Subcontracted";
+      byPlate.set(cleanPlate, {
+        id: `trip-truck-${cleanPlate.replace(/[^A-Z0-9]+/g, "-")}`,
+        plateNumber: cleanPlate,
+        truckType: trip.truckType || "6-Wheeler",
+        storageCapability: capability,
+        ownershipType: isSubcon ? "Subcontracted" : "Owned",
+        rateBasis: trip.rateBasis || (isSubcon ? "Trucker Rate" : "Redeemed Rate"),
+        provider: isSubcon ? "Subcontracted Partner" : null,
+        contactPerson: null,
+        driverName: trip.driverName ?? null,
+        helperName: trip.helperName ?? null,
+      });
+    }
     return Array.from(byPlate.values());
-  }, [apiTrucks, localTrucks, deletedPlates]);
+  }, [apiTrucks, localTrucks, deletedPlates, dateFilteredTrips]);
 
   const allOwnedTrucks = useMemo(
     () => allFleetTrucks.filter((t) => t.ownershipType === "Owned"),
