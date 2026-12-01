@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { isLocalMockAuthEnabled, isProductionEnvironment } from "../config/env.ts";
+import { canDeleteCompanyExpenses, canManageCompanyExpenses } from "./rbac.ts";
 import { INITIAL_SERVER_ACCOUNTS } from "./server-account-store.ts";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
@@ -88,4 +89,14 @@ test("forgot-password/route.ts supports Supabase user_profiles recovery and Auth
   const forgotSource = readSrc("app/api/auth/forgot-password/route.ts");
   assert.ok(forgotSource.includes("findSupabaseRecoveryProfile"));
   assert.ok(forgotSource.includes("auth.admin.updateUserById"));
+});
+
+test("Finance role cannot delete finance records by default and DELETE endpoint enforces finance:delete", () => {
+  assert.equal(canManageCompanyExpenses("finance"), true);
+  assert.equal(canDeleteCompanyExpenses("finance"), false);
+  assert.equal(canDeleteCompanyExpenses("operations"), false);
+  assert.equal(canDeleteCompanyExpenses("admin"), true);
+
+  const deleteRouteSource = readSrc("app/api/finance/expenses/[id]/route.ts");
+  assert.ok(deleteRouteSource.includes('verifyServerPermission("finance:delete")'));
 });

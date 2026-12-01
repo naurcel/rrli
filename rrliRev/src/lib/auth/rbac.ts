@@ -291,6 +291,10 @@ export function canManageCompanyExpenses(subject: PermissionCheckSubject): boole
   return subjectHasPermission(subject, "finance:manage");
 }
 
+export function canDeleteCompanyExpenses(subject: PermissionCheckSubject): boolean {
+  return subjectHasPermission(subject, "finance:delete");
+}
+
 export type NavigationSection = "primary" | "management";
 
 export type NavigationItem = {

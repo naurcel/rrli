@@ -12,12 +12,14 @@ import { formatPeso } from "@/lib/format";
 export function ViewCompanyExpenseModal({
   expense,
   canManage,
+  canDelete = false,
   onClose,
   onEdit,
   onDelete,
 }: {
   expense: CompanyExpense | null;
   canManage: boolean;
+  canDelete?: boolean;
   onClose: () => void;
   onEdit?: (expense: CompanyExpense) => void;
   onDelete?: (expense: CompanyExpense) => void;
@@ -258,7 +260,7 @@ export function ViewCompanyExpenseModal({
           }}
         >
           <div>
-            {canManage && onDelete ? (
+            {canDelete && onDelete ? (
               <button
                 type="button"
                 className="secondary-button"

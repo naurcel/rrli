@@ -140,7 +140,7 @@ export async function DELETE(
   request: Request,
   props: { params: Promise<{ id: string }> },
 ) {
-  const auth = await verifyServerPermission("finance:manage");
+  const auth = await verifyServerPermission("finance:delete");
   if (!auth.ok) {
     return NextResponse.json(
       { ok: false, code: auth.code, message: auth.message },
