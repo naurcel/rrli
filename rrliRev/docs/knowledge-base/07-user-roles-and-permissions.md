@@ -72,7 +72,7 @@ graph TD
 | **View Company Expense Ledger** | ✓ | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) | 👁 (Read) |
 | **Record / Edit Company Expenses** | ✓ | **✓ (Write)** | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
 | **Finance Workbook Import** | ✓ | **✓ (Write)** | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
-| **Delete Company Expenses (Audited)**| ✓ | **✓ (Delete)** | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
+| **Delete Company Expenses (Audited)**| **✓ (Exclusive)** | ✗ *(Requires `finance:delete` grant)* | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
 | **Generate & View Reports** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
 | **Export Reports to CSV / Excel** | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | **Approve Data Export Requests** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |

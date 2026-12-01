@@ -125,9 +125,10 @@ RouteX enforces standard business language across all UI elements, database colu
 3. **Finance — Rolling 1-Working-Day Window:**
    - Finance staff (`finance:manage`) can record or edit company finance transactions within a rolling **1-working-day** Philippine calendar window (today + previous working day).
    - Any transaction recorded or edited past 1 working day requires an **Approved Finance Backdating Ticket**.
-4. **Backdating Requests Queues (Strict Edit-Role Visibility):**
-   - **Deliveries Requests:** Visible only to users who can edit deliveries (`admin`, `operations`); view-only roles cannot see or query `/api/deliveries/backdating-tickets`.
-   - **Finance Requests:** Visible only to users who can edit finance (`admin`, `finance`); view-only roles and `operations` cannot see or query `/api/finance/backdating-tickets`.
+4. **Backdating Requests Queues & "Send Request" Edit Flow:**
+   - **Deliveries & Finance Edit Forms:** When a non-admin user edits (or records, for deliveries) a record that falls outside the rolling window, the primary action button becomes **Send Request** instead of **Save Changes**, requiring a documented justification reason and automatically capturing a `proposedChanges` diff (`from → to`).
+   - **Deliveries Requests:** Visible only to users who can edit deliveries (`admin`, `operations`); view-only roles cannot see or query `/api/deliveries/backdating-tickets`. The **Requests** header button displays a pending count badge and opens the Requests Queue (showing proposed changes and justification reasons).
+   - **Finance Requests:** Visible only to users who can edit finance (`admin`, `finance`); view-only roles and `operations` cannot see or query `/api/finance/backdating-tickets`. The **Requests** header button displays a pending count badge and opens the Requests Queue.
    - System Admin (including `isSuperadmin`, `role === "admin"`, or `roles.includes("admin")`) reviews and approves or rejects requests and is exempt from both backdating window restrictions.
 
 ---
