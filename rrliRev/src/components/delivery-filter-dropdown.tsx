@@ -113,8 +113,21 @@ export function DeliveryFilterDropdown({
     return `Clients (${selectedClients.length})`;
   }, [clients, selectedClients]);
 
+  const ownedIds = useMemo(() => ownedTrucks.map((t) => t.id), [ownedTrucks]);
+  const subconIds = useMemo(() => subcontractedTrucks.map((t) => t.id), [subcontractedTrucks]);
+  const allOwnedSelected =
+    ownedIds.length > 0 && ownedIds.every((id) => selectedTrucks.includes(id));
+  const allSubconSelected =
+    subconIds.length > 0 && subconIds.every((id) => selectedTrucks.includes(id));
+
   const truckTriggerLabel = useMemo(() => {
     if (selectedTrucks.length === 0) return "All Trucks";
+    if (allOwnedSelected && selectedTrucks.length === ownedIds.length) {
+      return "All Owned";
+    }
+    if (allSubconSelected && selectedTrucks.length === subconIds.length) {
+      return "All Subcon";
+    }
     if (selectedTrucks.length === 1) {
       const match = trucks.find(
         (t) =>
@@ -124,7 +137,7 @@ export function DeliveryFilterDropdown({
       return match?.label ?? selectedTrucks[0];
     }
     return `Trucks (${selectedTrucks.length})`;
-  }, [trucks, selectedTrucks]);
+  }, [trucks, selectedTrucks, allOwnedSelected, allSubconSelected, ownedIds.length, subconIds.length]);
 
   // Close on outside click or Escape
   useEffect(() => {
@@ -173,6 +186,18 @@ export function DeliveryFilterDropdown({
       onTrucksChange(selectedTrucks.filter((id) => id !== truckId));
     } else {
       onTrucksChange([...selectedTrucks, truckId]);
+    }
+  }
+
+  function toggleTruckGroup(groupIds: string[], isAllSelected: boolean) {
+    if (groupIds.length === 0) return;
+    if (isAllSelected) {
+      const groupSet = new Set(groupIds);
+      onTrucksChange(selectedTrucks.filter((id) => !groupSet.has(id)));
+    } else {
+      const next = new Set(selectedTrucks);
+      for (const id of groupIds) next.add(id);
+      onTrucksChange(Array.from(next));
     }
   }
 
@@ -437,6 +462,54 @@ export function DeliveryFilterDropdown({
                 )}
               </div>
 
+              {(ownedTrucks.length > 0 || subcontractedTrucks.length > 0) && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "6px",
+                    marginTop: "8px",
+                  }}
+                >
+                  {ownedTrucks.length > 0 && (
+                    <button
+                      type="button"
+                      className="filter-popover-clear"
+                      style={{
+                        padding: "3px 8px",
+                        borderRadius: "999px",
+                        border: "1px solid var(--color-border-subtle, #e2e8f0)",
+                        background: allOwnedSelected
+                          ? "var(--color-accent-soft, rgba(22, 163, 74, 0.12))"
+                          : "transparent",
+                        fontWeight: allOwnedSelected ? 700 : 600,
+                      }}
+                      onClick={() => toggleTruckGroup(ownedIds, allOwnedSelected)}
+                    >
+                      {allOwnedSelected ? "✓ " : ""}All Owned ({ownedTrucks.length})
+                    </button>
+                  )}
+                  {subcontractedTrucks.length > 0 && (
+                    <button
+                      type="button"
+                      className="filter-popover-clear"
+                      style={{
+                        padding: "3px 8px",
+                        borderRadius: "999px",
+                        border: "1px solid var(--color-border-subtle, #e2e8f0)",
+                        background: allSubconSelected
+                          ? "var(--color-accent-soft, rgba(22, 163, 74, 0.12))"
+                          : "transparent",
+                        fontWeight: allSubconSelected ? 700 : 600,
+                      }}
+                      onClick={() => toggleTruckGroup(subconIds, allSubconSelected)}
+                    >
+                      {allSubconSelected ? "✓ " : ""}All Subcon ({subcontractedTrucks.length})
+                    </button>
+                  )}
+                </div>
+              )}
+
               {truckSearch.trim().length >= 2 &&
                 !visibleOwnedTrucks.some(
                   (t) => t.label.toUpperCase() === truckSearch.trim().toUpperCase(),
@@ -467,7 +540,31 @@ export function DeliveryFilterDropdown({
                 {/* Owned Trucks */}
                 {visibleOwnedTrucks.length > 0 && (
                   <div className="filter-subsection">
-                    <span className="filter-subsection-label">Owned Fleet</span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingRight: "4px",
+                      }}
+                    >
+                      <span className="filter-subsection-label">Owned Fleet</span>
+                      <button
+                        type="button"
+                        className="filter-popover-clear"
+                        onClick={() => {
+                          const visibleIds = visibleOwnedTrucks.map((t) => t.id);
+                          const allVisibleSelected = visibleIds.every((id) =>
+                            selectedTrucks.includes(id),
+                          );
+                          toggleTruckGroup(visibleIds, allVisibleSelected);
+                        }}
+                      >
+                        {visibleOwnedTrucks.every((t) => selectedTrucks.includes(t.id))
+                          ? "Clear owned"
+                          : "Select all owned"}
+                      </button>
+                    </div>
                     <div className="filter-options-list">
                       {visibleOwnedTrucks.map((truck) => {
                         const isChecked = selectedTrucks.includes(truck.id);
@@ -500,7 +597,31 @@ export function DeliveryFilterDropdown({
                 {/* Subcontracted Trucks */}
                 {visibleSubcontractedTrucks.length > 0 && (
                   <div className="filter-subsection">
-                    <span className="filter-subsection-label">Subcontracted</span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingRight: "4px",
+                      }}
+                    >
+                      <span className="filter-subsection-label">Subcontracted</span>
+                      <button
+                        type="button"
+                        className="filter-popover-clear"
+                        onClick={() => {
+                          const visibleIds = visibleSubcontractedTrucks.map((t) => t.id);
+                          const allVisibleSelected = visibleIds.every((id) =>
+                            selectedTrucks.includes(id),
+                          );
+                          toggleTruckGroup(visibleIds, allVisibleSelected);
+                        }}
+                      >
+                        {visibleSubcontractedTrucks.every((t) => selectedTrucks.includes(t.id))
+                          ? "Clear subcon"
+                          : "Select all subcon"}
+                      </button>
+                    </div>
                     <div className="filter-options-list">
                       {visibleSubcontractedTrucks.map((truck) => {
                         const isChecked = selectedTrucks.includes(truck.id);
