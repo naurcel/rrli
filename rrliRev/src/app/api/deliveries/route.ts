@@ -1018,17 +1018,147 @@ export async function PATCH(request: Request) {
         p_reason: mutation.reason,
         p_idempotency_key: mutation.idempotencyKey,
       });
-  const { data, error } = response;
+  let { data, error } = response;
 
-  if (error) {
-    if (
-      error.message.includes("schema cache") ||
+  if (
+    error &&
+    (error.message.includes("schema cache") ||
       error.message.includes("does not exist") ||
       error.message.includes("correct_delivery_financials") ||
-      error.message.includes("finalize_delivery_financials")
-    ) {
+      error.message.includes("finalize_delivery_financials"))
+  ) {
+    // Perform direct Supabase update when RPCs are not installed in the schema
+    const { data: currentRow, error: fetchErr } = await supabase
+      .from("deliveries")
+      .select("id, version")
+      .eq("id", mutation.deliveryId)
+      .maybeSingle();
+
+    if (fetchErr && (fetchErr.message.includes("schema cache") || fetchErr.message.includes("does not exist"))) {
       return runMockDeliveryMutation();
     }
+
+    if (!currentRow) {
+      return runMockDeliveryMutation();
+    }
+
+    const currentVersion = typeof currentRow.version === "number" ? currentRow.version : 1;
+    if (currentVersion !== mutation.expectedVersion) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "VERSION_CONFLICT",
+          message: `VERSION_CONFLICT: Expected version ${mutation.expectedVersion}, but current version is ${currentVersion}.`,
+          preserveInput: true,
+        },
+        { status: 409 },
+      );
+    }
+
+    const nextVersion = currentVersion + 1;
+    const directUpdates: Record<string, unknown> = {
+      version: nextVersion,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (mutation.action === "finalize_financials") {
+      directUpdates.financial_state = "finalized";
+      directUpdates.financial_finalized_at = new Date().toISOString();
+      directUpdates.financial_finalized_by = actor.id;
+    } else {
+      const chg = mutation.changes;
+      if (typeof chg.waybillNumber === "string" && chg.waybillNumber.trim()) {
+        directUpdates.waybill_number = chg.waybillNumber.trim();
+      }
+      if (typeof chg.deliveryDate === "string" && chg.deliveryDate.trim()) {
+        directUpdates.delivery_date = chg.deliveryDate.trim().slice(0, 10);
+      }
+      if (typeof chg.origin === "string") directUpdates.origin = chg.origin.trim();
+      if (typeof chg.distanceKm === "number") directUpdates.distance_km = chg.distanceKm;
+      if (typeof chg.fuelRate === "number") directUpdates.fuel_rate = chg.fuelRate;
+      if (typeof chg.deliveryRate === "number") directUpdates.delivery_rate = chg.deliveryRate;
+      if (typeof chg.financialState === "string") directUpdates.financial_state = chg.financialState;
+
+      if (typeof chg.clientName === "string" && chg.clientName.trim()) {
+        const cName = chg.clientName.trim();
+        let { data: clientRow } = await supabase
+          .from("clients")
+          .select("id")
+          .ilike("name", cName)
+          .maybeSingle();
+        if (!clientRow) {
+          const { data: createdClient } = await supabase
+            .from("clients")
+            .insert({ name: cName, is_active: true })
+            .select("id")
+            .single();
+          clientRow = createdClient;
+        }
+        if (clientRow?.id) directUpdates.client_id = clientRow.id;
+      }
+
+      if (typeof chg.plateNumber === "string" && chg.plateNumber.trim()) {
+        const plate = chg.plateNumber.trim().toUpperCase();
+        const { data: truckRow } = await supabase
+          .from("trucks")
+          .select("id")
+          .ilike("plate_number", plate)
+          .maybeSingle();
+        if (truckRow?.id) directUpdates.truck_id = truckRow.id;
+      }
+
+      const exp = (chg.expenses && typeof chg.expenses === "object" ? chg.expenses : {}) as Record<string, unknown>;
+      const expStates = (chg.expenseStates && typeof chg.expenseStates === "object" ? chg.expenseStates : {}) as Record<string, unknown>;
+      if (exp.dieselExpenses !== undefined) directUpdates.diesel_expenses = Number(exp.dieselExpenses ?? 0);
+      if (typeof expStates.dieselExpenses === "string") directUpdates.diesel_expenses_status = expStates.dieselExpenses;
+      if (exp.tollGateExpenses !== undefined) directUpdates.toll_gate_expenses = Number(exp.tollGateExpenses ?? 0);
+      if (typeof expStates.tollGateExpenses === "string") directUpdates.toll_gate_expenses_status = expStates.tollGateExpenses;
+      if (typeof exp.tollGateBreakdown === "string") directUpdates.toll_gate_breakdown = exp.tollGateBreakdown;
+      if (exp.entryFees !== undefined) directUpdates.entry_fees = Number(exp.entryFees ?? 0);
+      if (typeof expStates.entryFees === "string") directUpdates.entry_fees_status = expStates.entryFees;
+      if (exp.driverAllowance !== undefined) directUpdates.driver_allowance = Number(exp.driverAllowance ?? 0);
+      if (typeof expStates.driverAllowance === "string") directUpdates.driver_allowance_status = expStates.driverAllowance;
+      if (exp.driverDailyRate !== undefined) directUpdates.driver_daily_rate = Number(exp.driverDailyRate ?? 0);
+      if (typeof expStates.driverDailyRate === "string") directUpdates.driver_daily_rate_status = expStates.driverDailyRate;
+      if (exp.helperAllowance !== undefined) directUpdates.helper_allowance = Number(exp.helperAllowance ?? 0);
+      if (typeof expStates.helperAllowance === "string") directUpdates.helper_allowance_status = expStates.helperAllowance;
+      if (exp.helperDailyRate !== undefined) directUpdates.helper_daily_rate = Number(exp.helperDailyRate ?? 0);
+      if (typeof expStates.helperDailyRate === "string") directUpdates.helper_daily_rate_status = expStates.helperDailyRate;
+      if (exp.otherExpenses !== undefined) directUpdates.other_expenses = Number(exp.otherExpenses ?? 0);
+      if (typeof expStates.otherExpenses === "string") directUpdates.other_expenses_status = expStates.otherExpenses;
+    }
+
+    const { data: updatedRow, error: updateErr } = await supabase
+      .from("deliveries")
+      .update(directUpdates)
+      .eq("id", mutation.deliveryId)
+      .eq("version", currentVersion)
+      .select("id, version")
+      .maybeSingle();
+
+    if (updateErr) {
+      return NextResponse.json(
+        { ok: false, code: "DELIVERY_UPDATE_FAILED", message: updateErr.message, preserveInput: true },
+        { status: 400 },
+      );
+    }
+    if (!updatedRow) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "VERSION_CONFLICT",
+          message: "VERSION_CONFLICT: Delivery was modified concurrently by another user.",
+          preserveInput: true,
+        },
+        { status: 409 },
+      );
+    }
+
+    data = { version: nextVersion };
+    error = null;
+  }
+
+  if (error) {
     const notFound = error.message.includes("NOT_FOUND");
     const conflict = error.message.includes("VERSION_CONFLICT");
     const incomplete = error.message.includes("FINANCIALS_INCOMPLETE");

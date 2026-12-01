@@ -48,7 +48,7 @@ export function BackdatingTicketsModal({
   const [isPending, startTransition] = useTransition();
 
   const isAdmin = currentUserRole === "admin" || currentUserRole === "superadmin";
-  const canSubmit = (canSubmitRequest ?? true) && !isAdmin;
+  const canSubmit = false;
 
   useEffect(() => {
     if (!canSubmit && viewTab === "request") {

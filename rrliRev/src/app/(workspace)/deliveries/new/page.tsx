@@ -370,7 +370,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     !isAdmin &&
     ((Boolean(values.deliveryDate) && values.deliveryDate < deliveryDateWindow.min) ||
       (isEditMode && Boolean(originalDeliveryDate) && originalDeliveryDate < deliveryDateWindow.min));
-  const requiresBackdatingSendRequest = Boolean(isEditMode && isOlderThanWindow && !approvedTicket);
+  const requiresBackdatingSendRequest = Boolean(isOlderThanWindow && !approvedTicket);
 
   useEffect(() => {
     if (!isOlderThanWindow || !values.waybillNumber.trim() || !values.deliveryDate) {
@@ -1213,15 +1213,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       triggerSubmitError(`Delivery date cannot be in the future. Today in Manila is ${deliveryDateWindow.max}.`);
       return;
     }
-    if (!isEditMode && !isAdmin && values.deliveryDate < deliveryDateWindow.min) {
-      if (!approvedTicket) {
-        triggerSubmitError(
-          `Delivery date precedes the rolling 3-working-day window (${deliveryDateWindow.min}). Please submit an Admin Backdating Request.`
-        );
-        return;
-      }
-    }
-    if (isEditMode && !isAdmin && editReason.trim().length < 5) {
+    if ((isEditMode || requiresBackdatingSendRequest) && !isAdmin && editReason.trim().length < 5) {
       if (!editReason.trim() && !requiresBackdatingSendRequest) {
         setEditReason("Operational details update");
       } else {
@@ -1249,52 +1241,54 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     const payload = buildPayload();
 
     const editId = existingDelivery?.id || resolvedEditId || propEditDeliveryId;
-    if (isEditMode && editId && requiresBackdatingSendRequest) {
+    if (requiresBackdatingSendRequest) {
       const proposedChanges: Array<{ field: string; label: string; from: string; to: string }> = [];
-      const prevDate = existingDelivery?.deliveryDate?.slice(0, 10) || "";
-      if (prevDate && payload.deliveryDate !== prevDate) {
-        proposedChanges.push({ field: "deliveryDate", label: "Delivery Date", from: prevDate, to: payload.deliveryDate });
-      }
-      if (existingDelivery?.clientName && payload.clientName !== existingDelivery.clientName) {
-        proposedChanges.push({ field: "clientName", label: "Client", from: existingDelivery.clientName, to: payload.clientName || "—" });
-      }
-      if (existingDelivery?.plateNumber && payload.plateNumber !== existingDelivery.plateNumber) {
-        proposedChanges.push({ field: "plateNumber", label: "Truck Plate", from: existingDelivery.plateNumber, to: payload.plateNumber });
-      }
-      if (existingDelivery && payload.deliveryRate !== existingDelivery.deliveryRate) {
-        proposedChanges.push({
-          field: "deliveryRate",
-          label: "Delivery Rate",
-          from: existingDelivery.deliveryRate != null ? formatPeso(existingDelivery.deliveryRate) : "—",
-          to: payload.deliveryRate != null ? formatPeso(payload.deliveryRate) : "—",
-        });
-      }
-      const prevExp = existingDelivery?.totalExpenses;
-      const nextExp = financialReview.totalExpenses;
-      if (existingDelivery && nextExp !== prevExp) {
-        proposedChanges.push({
-          field: "totalExpenses",
-          label: "Total Expenses",
-          from: prevExp != null ? formatPeso(prevExp) : "Unknown",
-          to: nextExp != null ? formatPeso(nextExp) : "Unknown",
-        });
-      }
-      if (existingDelivery && (payload.origin || "") !== (existingDelivery.origin || "")) {
-        proposedChanges.push({ field: "origin", label: "Origin", from: existingDelivery.origin || "—", to: payload.origin || "—" });
-      }
-      if (existingDelivery && (payload.driverName || "") !== (existingDelivery.driverName || "")) {
-        proposedChanges.push({ field: "driverName", label: "Driver", from: existingDelivery.driverName || "—", to: payload.driverName || "—" });
-      }
-      if (existingDelivery && (payload.notes || "") !== (existingDelivery.notes || "")) {
-        proposedChanges.push({ field: "notes", label: "Notes", from: existingDelivery.notes || "—", to: payload.notes || "—" });
-      }
-      if (proposedChanges.length === 0) {
-        proposedChanges.push({
-          field: "edit",
-          label: "Delivery Edit",
-          from: `Waybill #${payload.waybillNumber}`,
-          to: "Updated trip details / drop-offs",
-        });
+      if (isEditMode && existingDelivery) {
+        const prevDate = existingDelivery.deliveryDate?.slice(0, 10) || "";
+        if (prevDate && payload.deliveryDate !== prevDate) {
+          proposedChanges.push({ field: "deliveryDate", label: "Delivery Date", from: prevDate, to: payload.deliveryDate });
+        }
+        if (existingDelivery.clientName && payload.clientName !== existingDelivery.clientName) {
+          proposedChanges.push({ field: "clientName", label: "Client", from: existingDelivery.clientName, to: payload.clientName || "—" });
+        }
+        if (existingDelivery.plateNumber && payload.plateNumber !== existingDelivery.plateNumber) {
+          proposedChanges.push({ field: "plateNumber", label: "Truck Plate", from: existingDelivery.plateNumber, to: payload.plateNumber });
+        }
+        if (payload.deliveryRate !== existingDelivery.deliveryRate) {
+          proposedChanges.push({
+            field: "deliveryRate",
+            label: "Delivery Rate",
+            from: existingDelivery.deliveryRate != null ? formatPeso(existingDelivery.deliveryRate) : "—",
+            to: payload.deliveryRate != null ? formatPeso(payload.deliveryRate) : "—",
+          });
+        }
+        const prevExp = existingDelivery.totalExpenses;
+        const nextExp = financialReview.totalExpenses;
+        if (nextExp !== prevExp) {
+          proposedChanges.push({
+            field: "totalExpenses",
+            label: "Total Expenses",
+            from: prevExp != null ? formatPeso(prevExp) : "Unknown",
+            to: nextExp != null ? formatPeso(nextExp) : "Unknown",
+          });
+        }
+        if ((payload.origin || "") !== (existingDelivery.origin || "")) {
+          proposedChanges.push({ field: "origin", label: "Origin", from: existingDelivery.origin || "—", to: payload.origin || "—" });
+        }
+        if ((payload.driverName || "") !== (existingDelivery.driverName || "")) {
+          proposedChanges.push({ field: "driverName", label: "Driver", from: existingDelivery.driverName || "—", to: payload.driverName || "—" });
+        }
+        if ((payload.notes || "") !== (existingDelivery.notes || "")) {
+          proposedChanges.push({ field: "notes", label: "Notes", from: existingDelivery.notes || "—", to: payload.notes || "—" });
+        }
+        if (proposedChanges.length === 0) {
+          proposedChanges.push({
+            field: "edit",
+            label: "Delivery Edit",
+            from: `Waybill #${payload.waybillNumber}`,
+            to: "Updated trip details / drop-offs",
+          });
+        }
       }
 
       try {
@@ -1308,22 +1302,22 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             deliveryDate: payload.deliveryDate,
             clientName: payload.clientName || existingDelivery?.clientName,
             plateNumber: payload.plateNumber || existingDelivery?.plateNumber,
-            proposedChanges,
+            proposedChanges: proposedChanges.length > 0 ? proposedChanges : undefined,
             reason: editReason.trim(),
           }),
         });
         const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string; ticket?: { id: string } } | null;
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.message || "Failed to submit backdating edit request.");
+          throw new Error(data?.message || "Failed to submit backdating request.");
         }
-        toast.success("Backdating edit request sent", {
+        toast.success(isEditMode ? "Backdating edit request sent" : "Backdating request sent", {
           description: `Request ${data.ticket?.id ?? ""} queued for Administrator approval.`,
         });
         router.push(backTarget.href);
         router.refresh();
         return;
       } catch (error) {
-        triggerSubmitError(error instanceof Error ? error.message : "Failed to submit backdating edit request.");
+        triggerSubmitError(error instanceof Error ? error.message : "Failed to submit backdating request.");
         setSubmitting(false);
         return;
       }
@@ -2008,16 +2002,6 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                     </span>
                   )}
                 </div>
-                {!approvedTicket && actor.role !== "admin" && !actor.isSuperadmin && (
-                  <button
-                    type="button"
-                    onClick={() => setBackdatingModalOpen(true)}
-                    className="secondary-button"
-                    style={{ padding: "4px 10px", fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}
-                  >
-                    Submit Request
-                  </button>
-                )}
               </div>
             )}
             <div className="client-field-group">
@@ -3029,9 +3013,12 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
           </div>
         </section>
 
-        {isEditMode ? (
+        {isEditMode || requiresBackdatingSendRequest ? (
           <section className="delivery-form-section">
-            <FormHeading number="06" title="Reason for edit" />
+            <FormHeading
+              number="06"
+              title={requiresBackdatingSendRequest ? "Backdating request reason" : "Reason for edit"}
+            />
             <div className="delivery-field-grid">
               <label style={{ gridColumn: "1 / -1" }}>
                 <span className="field-label-text">
