@@ -203,17 +203,6 @@ export function CompanyExpenseImportClient({
     );
   }
 
-  function loadSampleData() {
-    const csv = generateCompanyExpenseSampleCsv();
-    setFileName("RouteX-Company-Expenses-Sample.csv");
-    setBatchName(`Expenses-Sample-${new Date().toISOString().slice(0, 10)}`);
-    setErrorMessage(null);
-    const parsed = parseCsvCompanyExpenseImport(csv, existingExpenses);
-    setStagedRows(parsed.rows);
-    setStep(2);
-    toast.success(`Loaded ${parsed.rows.length} sample expense rows.`);
-  }
-
   function resetImportFlow() {
     setStagedRows([]);
     setFileName(null);
@@ -268,20 +257,6 @@ export function CompanyExpenseImportClient({
     const dupCount = stagedRows.filter((r) => r.status === "duplicate").length;
     setStagedRows((prev) => prev.filter((r) => r.status !== "duplicate"));
     toast.success(`Excluded ${dupCount} duplicate rows from batch.`);
-  }
-
-  function toggleRowStatus(id: string) {
-    setStagedRows((prev) =>
-      prev.map((r) => {
-        if (r.id !== id) return r;
-        if (r.status === "duplicate") {
-          return { ...r, status: "ready" };
-        } else if (r.status === "ready") {
-          return { ...r, status: "duplicate", duplicateReason: "Manually excluded as duplicate." };
-        }
-        return r;
-      }),
-    );
   }
 
   // Metrics (single pass)
@@ -570,38 +545,38 @@ export function CompanyExpenseImportClient({
 
       {/* STEP 1: Upload */}
       {step === 1 ? (
-        <section className="records-card" aria-label="Upload Finance Spreadsheet">
+          <section className="records-card" aria-label="Upload Finance Transactions Spreadsheet">
           <div className="records-heading">
             <div>
-              <h2>1. Upload Finance Workbook</h2>
+                <h2>1. Upload Finance Transactions</h2>
               <p>
                 Import historical incoming revenue and outgoing expenses from your Excel workbook (supports all 6 FINANCE REF. sheets) or standard CSV.
               </p>
             </div>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={downloadSampleCsv}
-                title="Download CSV template"
-              >
-                Sample CSV
-              </button>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="secondary-button"
                 onClick={downloadSampleXlsx}
-                title="Download Excel template"
               >
-                Sample Excel
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download Excel (.xlsx) Template
               </button>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={loadSampleData}
-                title="Load sample expense rows into preview"
+                onClick={downloadSampleCsv}
               >
-                Load Sample Data
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download CSV Template
               </button>
             </div>
           </div>
@@ -753,34 +728,34 @@ export function CompanyExpenseImportClient({
           )}
 
           {/* Financial Summary Badges */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", padding: "16px 22px", background: "rgba(0,0,0,0.02)", borderBottom: "1px solid var(--color-border-subtle)" }}>
-            <div style={{ padding: "10px 14px", background: "var(--color-surface, #ffffff)", borderRadius: "8px", border: "1px solid var(--color-border)" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--color-text-muted)", display: "block" }}>TOTAL INCOMING</span>
-              <strong style={{ fontSize: "16px", color: "var(--color-status-success, #059669)", display: "block", marginTop: "2px" }}>
+          <div className="finance-import-summary">
+            <div className="finance-import-summary-card tone-incoming">
+              <span className="finance-import-summary-label">TOTAL INCOMING</span>
+              <strong className="finance-import-summary-value">
                 +{formatPeso(totalIncomingStaged)}
               </strong>
-              <span style={{ fontSize: "11px", color: "var(--color-text-muted)" }}>{incomingReadyRows.length} transactions</span>
+              <span className="finance-import-summary-meta">{incomingReadyRows.length} transactions</span>
             </div>
 
-            <div style={{ padding: "10px 14px", background: "var(--color-surface, #ffffff)", borderRadius: "8px", border: "1px solid var(--color-border)" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--color-text-muted)", display: "block" }}>TOTAL OUTGOING</span>
-              <strong style={{ fontSize: "16px", color: "var(--color-danger, #dc2626)", display: "block", marginTop: "2px" }}>
+            <div className="finance-import-summary-card tone-outgoing">
+              <span className="finance-import-summary-label">TOTAL OUTGOING</span>
+              <strong className="finance-import-summary-value">
                 -{formatPeso(totalOutgoingStaged)}
               </strong>
-              <span style={{ fontSize: "11px", color: "var(--color-text-muted)" }}>{outgoingReadyRows.length} transactions</span>
+              <span className="finance-import-summary-meta">{outgoingReadyRows.length} transactions</span>
             </div>
 
-            <div style={{ padding: "10px 14px", background: "var(--color-surface, #ffffff)", borderRadius: "8px", border: "1px solid var(--color-border)" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--color-text-muted)", display: "block" }}>NET ACTIVITY</span>
-              <strong style={{ fontSize: "16px", color: netActivityStaged >= 0 ? "var(--color-status-success, #059669)" : "var(--color-danger, #dc2626)", display: "block", marginTop: "2px" }}>
+            <div className={`finance-import-summary-card ${netActivityStaged >= 0 ? "tone-incoming" : "tone-outgoing"}`}>
+              <span className="finance-import-summary-label">NET ACTIVITY</span>
+              <strong className="finance-import-summary-value">
                 {netActivityStaged >= 0 ? "+" : ""}{formatPeso(netActivityStaged)}
               </strong>
-              <span style={{ fontSize: "11px", color: "var(--color-text-muted)" }}>{readyCount} transactions</span>
+              <span className="finance-import-summary-meta">{readyCount} transactions</span>
             </div>
           </div>
 
           {/* Filter Tabs */}
-          <div className="delivery-status-tabs" role="tablist" aria-label="Filter staged rows by validation status">
+          <div className="delivery-status-tabs finance-import-filter-tabs" role="tablist" aria-label="Filter staged rows by validation status">
             <button
               type="button"
               role="tab"
@@ -1057,27 +1032,6 @@ export function CompanyExpenseImportClient({
                       {/* Actions */}
                       <td style={{ textAlign: "right" }}>
                         <div style={{ display: "inline-flex", gap: "4px", alignItems: "center" }}>
-                          {row.status === "duplicate" ? (
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              style={{ padding: "2px 6px", fontSize: "10px" }}
-                              onClick={() => toggleRowStatus(row.id)}
-                              title="Keep this duplicate row"
-                            >
-                              Keep
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              style={{ padding: "2px 6px", fontSize: "10px", color: "var(--color-text-muted)" }}
-                              onClick={() => toggleRowStatus(row.id)}
-                              title="Mark row as duplicate to skip"
-                            >
-                              Skip
-                            </button>
-                          )}
                           <button
                             type="button"
                             className="truck-action-icon-btn danger"

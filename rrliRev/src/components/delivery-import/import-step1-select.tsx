@@ -9,7 +9,6 @@ export interface ImportStep1SelectProps {
   onFileInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDownloadXlsxTemplate: () => void;
   onDownloadCsvTemplate: () => void;
-  onLoadSampleData: () => void;
 }
 
 export function ImportStep1Select({
@@ -21,7 +20,6 @@ export function ImportStep1Select({
   onFileInputChange,
   onDownloadXlsxTemplate,
   onDownloadCsvTemplate,
-  onLoadSampleData,
 }: ImportStep1SelectProps) {
   return (
     <section className="records-card" aria-label="Select Import File">
@@ -46,13 +44,6 @@ export function ImportStep1Select({
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             Download CSV Template
-          </button>
-          <button type="button" className="secondary-button" onClick={onLoadSampleData}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="1 4 1 10 7 10" />
-              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-            </svg>
-            Load Sample DTR Rows
           </button>
         </div>
       </div>

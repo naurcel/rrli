@@ -88,6 +88,7 @@ export default function FinancePage() {
   const [sortField, setSortField] = useState<"date" | "amount">("date");
   const [sortDirection, setSortDirection] = useState<TableSortDirection>("desc");
   const [page, setPage] = useState(1);
+  const [selectedExpenseIds, setSelectedExpenseIds] = useState<Set<string>>(new Set());
 
   // View, Edit & Delete dialog states
   const [viewingExpense, setViewingExpense] = useState<CompanyExpense | null>(null);
@@ -166,17 +167,6 @@ export default function FinancePage() {
       window.removeEventListener(ROUTEX_COMPANY_EXPENSES_CHANGED, handleExpenseChange);
     };
   }, []);
-
-  useEffect(() => {
-    if (!isRecordModalOpen) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !submitting) {
-        setIsRecordModalOpen(false);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isRecordModalOpen, submitting]);
 
   // Filter expenses by global date range
   const dateFilteredExpenses = useMemo(() => {
@@ -294,6 +284,10 @@ export default function FinancePage() {
     const start = (page - 1) * PAGE_SIZE;
     return filteredAndSortedExpenses.slice(start, start + PAGE_SIZE);
   }, [filteredAndSortedExpenses, page]);
+
+  const allVisibleExpensesSelected =
+    paginatedExpenses.length > 0 &&
+    paginatedExpenses.every((expense) => selectedExpenseIds.has(expense.id));
 
   useEffect(() => {
     if (page > pageCount) {
@@ -649,7 +643,7 @@ export default function FinancePage() {
               </span>
             </div>
             <strong>
-              <CompactMoney value={financeActivity.totalIncoming} />
+              {formatPeso(financeActivity.totalIncoming)}
             </strong>
             <span className={`stat-meta ${financeActivity.totalIncoming > 0 ? "positive" : ""}`}>
               {financeActivity.incomingCount} income {financeActivity.incomingCount === 1 ? "record" : "records"}
@@ -673,7 +667,7 @@ export default function FinancePage() {
               </span>
             </div>
             <strong>
-              <CompactMoney value={financeActivity.totalOutgoing} />
+              {formatPeso(financeActivity.totalOutgoing)}
             </strong>
             <span className="stat-meta">
               {financeActivity.outgoingCount} expense {financeActivity.outgoingCount === 1 ? "record" : "records"}
@@ -697,7 +691,7 @@ export default function FinancePage() {
               </span>
             </div>
             <strong className={financeActivity.netActivity >= 0 ? undefined : "warning"}>
-              <CompactMoney value={financeActivity.netActivity} />
+              {formatPeso(financeActivity.netActivity)}
             </strong>
             <span className={`stat-meta ${financeActivity.netActivity >= 0 ? "positive" : "warning"}`}>
               {financeActivity.totalIncoming > 0
@@ -718,6 +712,22 @@ export default function FinancePage() {
               {filteredAndSortedExpenses.length} of {expenses.length} records
             </span>
           </div>
+
+          {selectedExpenseIds.size > 0 && (
+            <div className="bulk-selection-bar" role="region" aria-label="Selected finance records">
+              <span className="bulk-selection-count">
+                <strong>{selectedExpenseIds.size}</strong> finance record{selectedExpenseIds.size === 1 ? "" : "s"} selected
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ minHeight: "28px", fontSize: "11.5px", padding: "0 10px" }}
+                onClick={() => setSelectedExpenseIds(new Set())}
+              >
+                Clear selection
+              </button>
+            </div>
+          )}
 
           <div className="filters" aria-label="Filter company expenses">
             <label
@@ -797,6 +807,25 @@ export default function FinancePage() {
               <table className="finance-ledger-table">
                 <thead>
                   <tr>
+                    <th style={{ width: "36px", textAlign: "center", paddingLeft: "12px", paddingRight: "4px" }}>
+                      <input
+                        type="checkbox"
+                        className="table-select-checkbox"
+                        aria-label="Select all finance records on page"
+                        checked={allVisibleExpensesSelected}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelectedExpenseIds((previous) => {
+                            const next = new Set(previous);
+                            for (const expense of paginatedExpenses) {
+                              if (checked) next.add(expense.id);
+                              else next.delete(expense.id);
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                    </th>
                     <SortableTableHeader
                       label="Date"
                       sortKey="date"
@@ -829,7 +858,7 @@ export default function FinancePage() {
                 <tbody>
                   {filteredAndSortedExpenses.length === 0 ? (
                     <tr>
-                      <td colSpan={canManage ? 6 : 5} className="table-empty-cell">
+                      <td colSpan={canManage ? 7 : 6} className="table-empty-cell">
                         <div className="empty-state minimal">
                           <strong className="empty-state-title">No records found</strong>
                           <span className="empty-state-desc">
@@ -843,7 +872,7 @@ export default function FinancePage() {
                       return (
                         <tr
                           key={exp.id}
-                          className="clickable-table-row"
+                          className={`clickable-table-row${selectedExpenseIds.has(exp.id) ? " is-selected" : ""}`}
                           tabIndex={0}
                           onClick={() => setViewingExpense(exp)}
                           onKeyDown={(e) => {
@@ -853,7 +882,27 @@ export default function FinancePage() {
                             }
                           }}
                         >
-                          <td className="cell-date">{exp.expenseDate}</td>
+                      <td
+                        style={{ width: "36px", textAlign: "center", paddingLeft: "12px", paddingRight: "4px" }}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          className="table-select-checkbox"
+                          aria-label={`Select finance record ${exp.description || exp.id}`}
+                          checked={selectedExpenseIds.has(exp.id)}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelectedExpenseIds((previous) => {
+                              const next = new Set(previous);
+                              if (checked) next.add(exp.id);
+                              else next.delete(exp.id);
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className="cell-date">{exp.expenseDate}</td>
                           <td>
                             <strong>
                               {exp.description || "Total Company Expenses"}

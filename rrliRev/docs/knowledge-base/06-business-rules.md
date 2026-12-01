@@ -128,7 +128,16 @@ RouteX enforces standard business language across all UI elements, database colu
 4. **Backdating Requests Queues (Strict Edit-Role Visibility):**
    - **Deliveries Requests:** Visible only to users who can edit deliveries (`admin`, `operations`); view-only roles cannot see or query `/api/deliveries/backdating-tickets`.
    - **Finance Requests:** Visible only to users who can edit finance (`admin`, `finance`); view-only roles and `operations` cannot see or query `/api/finance/backdating-tickets`.
-   - System Admin reviews and approves or rejects requests and is exempt from both backdating window restrictions.
+   - System Admin (including `isSuperadmin`, `role === "admin"`, or `roles.includes("admin")`) reviews and approves or rejects requests and is exempt from both backdating window restrictions.
+
+---
+
+## 6B. Delivery Spreadsheet Import & Missing-Waybill Duplicate Rules
+
+1. **Waybill & Trip-Fingerprint Duplicate Detection:**
+   - Staged rows whose `waybillNumber` already exists in RouteX or earlier in the same batch are flagged as `duplicate` and skipped.
+   - Staged rows with a **missing waybill** are additionally checked by normalized trip fingerprint (`deliveryDate`, `plateNumber`, `clientName`, `deliveryRate`, and sorted drop-off `storeName`s) against existing deliveries and earlier batch rows.
+   - If a matching trip exists, the row is flagged as `duplicate` (referencing the matched waybill when available) and **Auto-Fill Missing Waybills** will **not** generate a waybill for it.
 
 ---
 

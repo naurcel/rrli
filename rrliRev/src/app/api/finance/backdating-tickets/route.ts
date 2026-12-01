@@ -24,7 +24,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const statusParam = searchParams.get("status") as FinanceBackdatingTicketStatus | null;
 
-  const isAdminOrSuperadmin = auth.actor.role === "admin" || auth.actor.isSuperadmin;
+  const isAdminOrSuperadmin =
+    auth.actor.isSuperadmin ||
+    auth.actor.role === "admin" ||
+    auth.actor.roles.includes("admin");
   const tickets = listFinanceBackdatingTickets({
     status: statusParam || undefined,
     username: isAdminOrSuperadmin ? undefined : auth.actor.username,
@@ -45,7 +48,11 @@ export async function POST(request: Request) {
         { status: auth.status },
       );
     }
-    if (auth.actor.role === "admin" || auth.actor.isSuperadmin) {
+    if (
+      auth.actor.isSuperadmin ||
+      auth.actor.role === "admin" ||
+      auth.actor.roles.includes("admin")
+    ) {
       return NextResponse.json(
         {
           ok: false,
@@ -96,7 +103,12 @@ export async function POST(request: Request) {
 
   if (action === "decide") {
     const auth = await verifyServerPermission("users:manage");
-    if (!auth.ok || (auth.actor.role !== "admin" && !auth.actor.isSuperadmin)) {
+    const isAdminOrSuperadmin =
+      auth.ok &&
+      (auth.actor.isSuperadmin ||
+        auth.actor.role === "admin" ||
+        auth.actor.roles.includes("admin"));
+    if (!isAdminOrSuperadmin) {
       return NextResponse.json(
         {
           ok: false,

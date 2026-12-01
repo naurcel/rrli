@@ -271,7 +271,7 @@ export function FinanceBackdatingTicketsModal({
                 <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-muted)" }}>
                   Filter:
                 </span>
-                <div className="backdating-filter-pills" role="tablist" aria-label="Filter requests by status">
+                <div className="backdating-filter-tabs" role="tablist" aria-label="Filter requests by status">
                   {(["all", "pending", "approved", "rejected"] as const).map((status) => {
                     const count =
                       status === "all"

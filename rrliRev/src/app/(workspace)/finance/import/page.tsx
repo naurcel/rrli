@@ -15,7 +15,7 @@ export default async function CompanyExpenseImportPage({
   const actor = await requireAuthenticatedActor();
 
   // Server-side RBAC enforcement: View-only personnel cannot import company expenses
-  if (!canManageCompanyExpenses(actor.role)) {
+  if (!canManageCompanyExpenses(actor)) {
     redirect("/finance?access=restricted");
   }
 
@@ -29,7 +29,7 @@ export default async function CompanyExpenseImportPage({
 
   return (
     <>
-      <OperationalTopbar contextLabel="Finance Expense Import" showDateFilter={false} />
+      <OperationalTopbar contextLabel="Finance Transaction Import" showDateFilter={false} />
 
       <div className="content-wrap">
         <header className="page-intro">
@@ -37,9 +37,9 @@ export default async function CompanyExpenseImportPage({
             <Link className="back-link" href={backTarget.href}>
               ← {backTarget.label}
             </Link>
-            <h1>Import company expenses</h1>
+            <h1>Import company transactions</h1>
             <p className="subtitle">
-              Batch import company operating expenses from Excel or CSV spreadsheets.
+              Batch import company income and expenses from Excel or CSV spreadsheets.
             </p>
           </div>
         </header>

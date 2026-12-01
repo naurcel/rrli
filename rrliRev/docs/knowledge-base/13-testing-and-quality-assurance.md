@@ -31,7 +31,7 @@ This delivers ultra-fast execution (~4.5 seconds for 222 tests) without Jest or 
 
 ---
 
-## 3. Test Suite Inventory (35+ Suites, 407+ Tests)
+## 3. Test Suite Inventory (35 Suites, 414 Tests)
 
 | Suite File | Tests | Focus Area & Verified Invariants |
 | :--- | :---: | :--- |

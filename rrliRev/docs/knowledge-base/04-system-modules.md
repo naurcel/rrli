@@ -111,7 +111,8 @@ Bulk spreadsheet ingestion for dispatch logs:
 - **Automatic Truck Registration:** If a plate number is not found in the truck registry, the system **automatically registers the truck** using available spreadsheet data without blocking the import or requiring manual pre-registration.
 - **Owned vs. Subcontracted Distinction:** Recognizes subcontracted trucks by spreadsheet structure and formatting (unshaded/white cell backgrounds), applying the appropriate financial structure.
 - **Crew Matching:** Matches imported driver and helper names against existing records, selecting matching personnel while supporting on-the-fly creation.
-- **Staged Row Review:** Interactive preview table highlighting validation warnings, missing fields, and unmapped columns before committing.
+- **Staged Row Review:** Interactive preview table highlighting validation warnings, missing fields, duplicate waybills, and unmapped columns before committing.
+- **Missing-Waybill Duplicate Guard:** Rows with an empty waybill number are fingerprinted by normalized `(deliveryDate, plateNumber, clientName, deliveryRate, dropoffStores)` against both existing system deliveries and earlier rows in the same import batch. Matching rows are flagged as `duplicate` and skipped by **Auto-Fill Missing Waybills** so no new waybill is generated for an already-recorded or already-imported trip.
 
 ---
 

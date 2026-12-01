@@ -3,6 +3,7 @@ import test from "node:test";
 import * as XLSX from "xlsx";
 
 import {
+  buildDeliveryTripFingerprint,
   generateImportErrorReport,
   generateSampleCsv,
   generateSampleXlsx,
@@ -342,4 +343,43 @@ test("parseDeliveryImport correctly distinguishes Owned vs Subcontracted trucks 
   assert.equal(result.subconCount, 1);
   assert.equal(result.readyCount, 2);
   assert.equal(result.autoCompletedCount, 2);
+});
+
+test("Missing waybills matching existing or in-batch deliveries are flagged as duplicates instead of generating new waybills", () => {
+  const existingFp = buildDeliveryTripFingerprint({
+    deliveryDate: "2026-11-02",
+    plateNumber: "CBC 5519",
+    clientName: "Vanguard",
+    deliveryRate: 19500,
+    dropoffs: [{ storeName: "Vanguard Pasig Hub" }],
+  });
+  assert.ok(existingFp);
+  const existingTripFingerprints = new Map<string, string>([[existingFp, "WB-2611-9003"]]);
+
+  const csv = [
+    "Delivery Date,Waybill Number,Client Name,Truck Plate,Revenue,Store Name,Destination Area",
+    // Row 1: Missing waybill, matches existing system record WB-2611-9003
+    "2026-11-02,,Vanguard,CBC 5519,19500,Vanguard Pasig Hub,Pasig City",
+    // Row 2: Has waybill, distinct new trip
+    "2026-11-03,WB-2611-9010,Landers,NGS 4281,24000,Landers Otis,Manila",
+    // Row 3: Missing waybill, duplicates Row 2 within the same batch
+    "2026-11-03,,Landers,NGS 4281,24000,Landers Otis,Manila",
+    // Row 4: Missing waybill, genuinely new trip (different store) -> needs_attention for auto-fill
+    "2026-11-03,,Landers,NGS 4281,24000,Landers Alabang,Muntinlupa",
+  ].join("\n");
+
+  const result = parseDeliveryImport(csv, new Set(["WB-2611-9003"]), existingTripFingerprints);
+  assert.equal(result.totalGroupedDeliveries, 4);
+
+  assert.equal(result.rows[0].waybillNumber, "");
+  assert.equal(result.rows[0].status, "duplicate");
+  assert.ok(result.rows[0].issues[0]?.message.includes("WB-2611-9003"));
+
+  assert.equal(result.rows[1].status, "ready");
+
+  assert.equal(result.rows[2].waybillNumber, "");
+  assert.equal(result.rows[2].status, "duplicate");
+
+  assert.equal(result.rows[3].waybillNumber, "");
+  assert.equal(result.rows[3].status, "needs_attention");
 });

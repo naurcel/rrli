@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  buildDeliveryTripFingerprint,
   generateImportErrorReport,
   generateSampleCsv,
   generateSampleXlsx,
@@ -47,6 +48,9 @@ export function DeliveryExcelImportClient({
   const [isDragging, setIsDragging] = useState(false);
   const [stagedRows, setStagedRows] = useState<StagedDeliveryRow[]>([]);
   const [existingWaybills, setExistingWaybills] = useState<Set<string>>(new Set());
+  const [existingTripFingerprints, setExistingTripFingerprints] = useState<Map<string, string>>(
+    () => new Map(),
+  );
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -78,10 +82,15 @@ export function DeliveryExcelImportClient({
   // Load existing waybills and live registries from server
   useEffect(() => {
     const waybills = new Set<string>();
+    const fingerprints = new Map<string, string>();
     try {
       const browserItems = readBrowserPreviewDeliveries();
       for (const item of browserItems) {
         if (item.waybillNumber) waybills.add(item.waybillNumber.trim().toUpperCase());
+        const fp = buildDeliveryTripFingerprint(item);
+        if (fp && !fingerprints.has(fp)) {
+          fingerprints.set(fp, item.waybillNumber ?? "");
+        }
       }
     } catch {
       // Ignore localStorage read errors
@@ -95,17 +104,24 @@ export function DeliveryExcelImportClient({
           for (const item of data.items) {
             if (item.waybillNumber) waybills.add(item.waybillNumber.trim().toUpperCase());
             if (item.clientName) clientNames.add(item.clientName.trim());
+            const fp = buildDeliveryTripFingerprint(item);
+            if (fp && !fingerprints.has(fp)) {
+              fingerprints.set(fp, item.waybillNumber ?? "");
+            }
           }
           setExistingWaybills(waybills);
+          setExistingTripFingerprints(fingerprints);
           if (clientNames.size > 0) {
             setLiveClients(Array.from(clientNames).sort());
           }
         } else {
           setExistingWaybills(waybills);
+          setExistingTripFingerprints(fingerprints);
         }
       })
       .catch(() => {
         setExistingWaybills(waybills);
+        setExistingTripFingerprints(fingerprints);
       });
 
     fetch("/api/trucks")
@@ -134,7 +150,7 @@ export function DeliveryExcelImportClient({
     setFileName(name);
 
     try {
-      const result = parseDeliveryImport(content, existingWaybills);
+      const result = parseDeliveryImport(content, existingWaybills, existingTripFingerprints);
       if (result.errors.length > 0 && result.rows.length === 0) {
         setErrorMessage(result.errors.join(". "));
         return;
@@ -162,7 +178,7 @@ export function DeliveryExcelImportClient({
     setFileName(name);
 
     try {
-      const result = parseXlsxDeliveryImport(buffer, existingWaybills);
+      const result = parseXlsxDeliveryImport(buffer, existingWaybills, existingTripFingerprints);
       if (result.errors.length > 0 && result.rows.length === 0) {
         setErrorMessage(result.errors.join(". "));
         return;
@@ -232,12 +248,6 @@ export function DeliveryExcelImportClient({
     if (file) handleFileSelected(file);
   }
 
-  function loadSampleData() {
-    const sample = generateSampleCsv();
-    setBatchName(`DTR-Sample-Batch-${new Date().toISOString().slice(0, 10)}`);
-    processFileText(sample, "sample_daily_trip_report.csv");
-  }
-
   function downloadCsvTemplate() {
     const template = generateSampleCsv();
     const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
@@ -286,11 +296,27 @@ export function DeliveryExcelImportClient({
     value: StagedDeliveryRow[K],
   ) {
     setStagedRows((current) => {
+      const seenInBatch = new Set<string>();
+      const seenFingerprints = new Set<string>();
+      for (const r of current) {
+        if (r.id === id) continue;
+        if (r.waybillNumber.trim()) seenInBatch.add(r.waybillNumber.trim());
+        if (r.status !== "duplicate") {
+          const fp = buildDeliveryTripFingerprint(r);
+          if (fp) seenFingerprints.add(fp);
+        }
+      }
       const updated = current.map((row) => {
         if (row.id !== id) return row;
         const modified = { ...row, [field]: value };
-        const { status, issues } = validateStagedRow(modified, existingWaybills);
-        return { ...modified, status, issues };
+        const { status, issues, expectedCompletionStatus } = validateStagedRow(
+          modified,
+          existingWaybills,
+          seenInBatch,
+          existingTripFingerprints,
+          seenFingerprints,
+        );
+        return { ...modified, status, issues, expectedCompletionStatus };
       });
       return updated;
     });
@@ -301,13 +327,38 @@ export function DeliveryExcelImportClient({
   }
 
   function autoGenerateMissingWaybills() {
+    let generatedCount = 0;
+    let skippedDuplicateCount = 0;
+
     setStagedRows((current) => {
       const seen = new Set<string>();
+      const seenFingerprints = new Set<string>();
       for (const r of current) {
-        if (r.waybillNumber.trim()) seen.add(r.waybillNumber.trim().toUpperCase());
+        if (r.waybillNumber.trim()) {
+          seen.add(r.waybillNumber.trim().toUpperCase());
+        }
+        if (r.waybillNumber.trim() && r.status !== "duplicate") {
+          const fp = buildDeliveryTripFingerprint(r);
+          if (fp) seenFingerprints.add(fp);
+        }
       }
+
       return current.map((row) => {
         if (row.waybillNumber.trim()) return row;
+
+        const fp = buildDeliveryTripFingerprint(row);
+        if (fp && (existingTripFingerprints.has(fp) || seenFingerprints.has(fp))) {
+          skippedDuplicateCount++;
+          const { status, issues, expectedCompletionStatus } = validateStagedRow(
+            row,
+            existingWaybills,
+            seen,
+            existingTripFingerprints,
+            seenFingerprints,
+          );
+          return { ...row, status, issues, expectedCompletionStatus };
+        }
+
         const cleanPlate = (row.plateNumber || "TRIP").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
         const yymmdd = (row.deliveryDate || new Date().toISOString().slice(0, 10)).replace(/-/g, "").slice(2);
         const base = `WB-${yymmdd}-${cleanPlate || `ROW${row.rowNumber}`}`;
@@ -317,12 +368,32 @@ export function DeliveryExcelImportClient({
           candidate = `${base}-${counter++}`;
         }
         seen.add(candidate.toUpperCase());
+        if (fp) seenFingerprints.add(fp);
+        generatedCount++;
+
         const modified = { ...row, waybillNumber: candidate };
-        const { status, issues, expectedCompletionStatus } = validateStagedRow(modified, existingWaybills);
+        const { status, issues, expectedCompletionStatus } = validateStagedRow(
+          modified,
+          existingWaybills,
+          seen,
+          existingTripFingerprints,
+          seenFingerprints,
+        );
         return { ...modified, status, issues, expectedCompletionStatus };
       });
     });
-    toast.success("Generated waybills for trips missing waybills.");
+
+    if (skippedDuplicateCount > 0 && generatedCount === 0) {
+      toast.info(
+        `No waybills generated — ${skippedDuplicateCount} duplicate delivery record${skippedDuplicateCount === 1 ? "" : "s"} skipped.`,
+      );
+    } else if (skippedDuplicateCount > 0) {
+      toast.success(
+        `Generated ${generatedCount} waybill${generatedCount === 1 ? "" : "s"}; ${skippedDuplicateCount} duplicate delivery record${skippedDuplicateCount === 1 ? "" : "s"} skipped.`,
+      );
+    } else {
+      toast.success("Generated waybills for trips missing waybills.");
+    }
   }
 
   // Filtered rows for Step 2
@@ -371,7 +442,7 @@ export function DeliveryExcelImportClient({
     let missingWb = 0;
 
     for (const r of stagedRows) {
-      if (!r.waybillNumber.trim()) missingWb++;
+      if (!r.waybillNumber.trim() && r.status !== "duplicate") missingWb++;
       if (r.status === "ready") {
         ready.push(r);
         if (r.truckOwnership === "Owned") owned++;
@@ -678,7 +749,6 @@ export function DeliveryExcelImportClient({
           onFileInputChange={handleFileInputChange}
           onDownloadXlsxTemplate={downloadXlsxTemplate}
           onDownloadCsvTemplate={downloadCsvTemplate}
-          onLoadSampleData={loadSampleData}
         />
       ) : null}
 

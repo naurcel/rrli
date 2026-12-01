@@ -205,12 +205,41 @@ export function normalizeTemperature(raw: string): TruckTemperature {
 }
 
 /**
+ * Builds a normalized composite fingerprint for a delivery trip so rows with
+ * missing waybills can still be matched against already-recorded/imported trips.
+ */
+export function buildDeliveryTripFingerprint(input: {
+  deliveryDate?: string | null;
+  plateNumber?: string | null;
+  clientName?: string | null;
+  deliveryRate?: number | null;
+  dropoffs?: ReadonlyArray<{ storeName?: string | null }>;
+}): string | null {
+  const date = (input.deliveryDate ?? "").trim();
+  const plate = (input.plateNumber ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const client = (input.clientName ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!date || !plate || !client) return null;
+  const rate =
+    input.deliveryRate != null && Number.isFinite(Number(input.deliveryRate))
+      ? Number(input.deliveryRate).toFixed(2)
+      : "0.00";
+  const stores = (input.dropoffs ?? [])
+    .map((d) => (d.storeName ?? "").trim().toLowerCase().replace(/\s+/g, " "))
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  return `${date}|${plate}|${client}|${rate}|${stores}`;
+}
+
+/**
  * Validates a single staged delivery row.
  */
 export function validateStagedRow(
   row: StagedDeliveryRow,
   existingWaybills?: Set<string>,
   seenInBatch?: Set<string>,
+  existingTripFingerprints?: Map<string, string>,
+  seenTripFingerprintsInBatch?: Set<string>,
 ): {
   status: "ready" | "needs_attention" | "duplicate";
   issues: StagedValidationIssue[];
@@ -221,6 +250,35 @@ export function validateStagedRow(
   // 1. Waybill validation
   const wb = row.waybillNumber.trim();
   if (!wb) {
+    const tripFingerprint = buildDeliveryTripFingerprint(row);
+    if (tripFingerprint && existingTripFingerprints?.has(tripFingerprint)) {
+      const matchedWaybill = existingTripFingerprints.get(tripFingerprint);
+      return {
+        status: "duplicate",
+        issues: [
+          {
+            field: "waybillNumber",
+            message: matchedWaybill
+              ? `Missing waybill, but a matching delivery (${matchedWaybill}) already exists in the system (will be skipped).`
+              : "Missing waybill, but a matching delivery already exists in the system (will be skipped).",
+          },
+        ],
+        expectedCompletionStatus: "Completed",
+      };
+    }
+    if (tripFingerprint && seenTripFingerprintsInBatch?.has(tripFingerprint)) {
+      return {
+        status: "duplicate",
+        issues: [
+          {
+            field: "waybillNumber",
+            message:
+              "Missing waybill, and a matching delivery already appears earlier in this import batch (will be skipped).",
+          },
+        ],
+        expectedCompletionStatus: "Completed",
+      };
+    }
     issues.push({ field: "waybillNumber", message: "Waybill number is required." });
   } else if (wb.length < 3) {
     issues.push({ field: "waybillNumber", message: "Waybill number must be at least 3 characters." });
@@ -343,6 +401,7 @@ export function validateStagedRow(
 export function parseDeliveryImportFromTable(
   table: string[][],
   existingWaybills?: Set<string>,
+  existingTripFingerprints?: Map<string, string>,
 ): ImportParseResult {
   if (table.length < 2) {
     return {
@@ -601,13 +660,24 @@ export function parseDeliveryImportFromTable(
 
   // Run validation on all grouped deliveries
   const rows = Array.from(groupedMap.values());
+  const seenTripFingerprintsInBatch = new Set<string>();
   for (const row of rows) {
-    const { status, issues, expectedCompletionStatus } = validateStagedRow(row, existingWaybills, seenWaybillsInBatch);
+    const { status, issues, expectedCompletionStatus } = validateStagedRow(
+      row,
+      existingWaybills,
+      seenWaybillsInBatch,
+      existingTripFingerprints,
+      seenTripFingerprintsInBatch,
+    );
     row.status = status;
     row.issues = issues;
     row.expectedCompletionStatus = expectedCompletionStatus;
     if (row.waybillNumber.trim()) {
       seenWaybillsInBatch.add(row.waybillNumber.trim());
+    }
+    if (status !== "duplicate") {
+      const fp = buildDeliveryTripFingerprint(row);
+      if (fp) seenTripFingerprintsInBatch.add(fp);
     }
   }
 
@@ -648,6 +718,7 @@ export function parseDeliveryImportFromTable(
 export function parseDeliveryImport(
   text: string,
   existingWaybills?: Set<string>,
+  existingTripFingerprints?: Map<string, string>,
 ): ImportParseResult {
   const table = parseDelimitedText(text);
   if (table.length === 0) {
@@ -675,7 +746,7 @@ export function parseDeliveryImport(
     return dtrResult;
   }
 
-  return parseDeliveryImportFromTable(table, existingWaybills);
+  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints);
 }
 
 export function parseExcelSerialDate(serial: unknown): string {
@@ -727,6 +798,8 @@ export function parseDailyTripReportTable(
   existingWaybills?: Set<string>,
   seenWaybillsInBatch = new Set<string>(),
   baseRowOffset = 0,
+  existingTripFingerprints?: Map<string, string>,
+  seenTripFingerprintsInBatch = new Set<string>(),
 ): ImportParseResult | null {
   if (rawRows.length < 3) return null;
 
@@ -949,12 +1022,22 @@ export function parseDailyTripReportTable(
       issues: [],
     };
 
-    const validation = validateStagedRow(stagedRow, existingWaybills, seenWaybillsInBatch);
+    const validation = validateStagedRow(
+      stagedRow,
+      existingWaybills,
+      seenWaybillsInBatch,
+      existingTripFingerprints,
+      seenTripFingerprintsInBatch,
+    );
     stagedRow.status = validation.status;
     stagedRow.issues = validation.issues;
     stagedRow.expectedCompletionStatus = validation.expectedCompletionStatus;
 
     if (effectiveWb) seenWaybillsInBatch.add(effectiveWb);
+    if (validation.status !== "duplicate") {
+      const fp = buildDeliveryTripFingerprint(stagedRow);
+      if (fp) seenTripFingerprintsInBatch.add(fp);
+    }
     stagedRows.push(stagedRow);
   }
 
@@ -999,9 +1082,11 @@ export function parseDailyTripReportTable(
 export function parseDailyTripReportWorkbook(
   workbook: XLSX.WorkBook,
   existingWaybills?: Set<string>,
+  existingTripFingerprints?: Map<string, string>,
 ): ImportParseResult | null {
   const stagedRows: StagedDeliveryRow[] = [];
   const seenWaybillsInBatch = new Set<string>();
+  const seenTripFingerprintsInBatch = new Set<string>();
   let totalRawRows = 0;
   let isDtrLayout = false;
 
@@ -1022,6 +1107,8 @@ export function parseDailyTripReportWorkbook(
       existingWaybills,
       seenWaybillsInBatch,
       totalRawRows,
+      existingTripFingerprints,
+      seenTripFingerprintsInBatch,
     );
 
     if (sheetResult && sheetResult.rows.length > 0) {
@@ -1110,10 +1197,11 @@ export function parseXlsxToTable(data: ArrayBuffer | Uint8Array): string[][] {
 export function parseXlsxDeliveryImport(
   data: ArrayBuffer | Uint8Array,
   existingWaybills?: Set<string>,
+  existingTripFingerprints?: Map<string, string>,
 ): ImportParseResult {
   try {
     const workbook = XLSX.read(data, { type: "array", cellDates: true });
-    const dtrResult = parseDailyTripReportWorkbook(workbook, existingWaybills);
+    const dtrResult = parseDailyTripReportWorkbook(workbook, existingWaybills, existingTripFingerprints);
     if (dtrResult && dtrResult.rows.length > 0) {
       return dtrResult;
     }
@@ -1143,7 +1231,7 @@ export function parseXlsxDeliveryImport(
       ],
     };
   }
-  return parseDeliveryImportFromTable(table, existingWaybills);
+  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints);
 }
 
 /**
