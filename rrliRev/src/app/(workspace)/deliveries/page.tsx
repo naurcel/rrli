@@ -185,6 +185,7 @@ export default function DeliveriesPage() {
   const [returnToParam, setReturnToParam] = useState<string | null>(null);
   const [returnLabelParam, setReturnLabelParam] = useState<string | null>(null);
   const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [selectedTripIds, setSelectedTripIds] = useState<Set<string>>(new Set());
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
   const [bulkDeleteConfirmText, setBulkDeleteConfirmText] = useState("");
@@ -754,6 +755,22 @@ export default function DeliveriesPage() {
 
 
   const canWrite = canMutateDeliveryRecords(actor);
+
+  useEffect(() => {
+    if (!canWrite || backdatingModalOpen) return;
+    let cancelled = false;
+    fetch("/api/deliveries/backdating-tickets?status=pending")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ok && Array.isArray(data.tickets)) {
+          setPendingRequestsCount(data.tickets.length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canWrite, backdatingModalOpen]);
   const canImport = canImportAndReviewExcel(actor);
   const canDeleteDelivery = Boolean(
     actor.isSuperadmin || actor.role === "admin" || actor.roles?.includes("admin"),
@@ -798,8 +815,18 @@ export default function DeliveriesPage() {
                 className="secondary-button page-intro-action"
                 onClick={() => setBackdatingModalOpen(true)}
                 title="View or submit delivery backdating requests"
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
               >
-                Requests
+                <span>Requests</span>
+                {pendingRequestsCount > 0 ? (
+                  <span
+                    className="routex-badge tone-warning"
+                    style={{ fontSize: "11px", padding: "1px 6px", lineHeight: 1.3 }}
+                    aria-label={`${pendingRequestsCount} pending requests`}
+                  >
+                    {pendingRequestsCount}
+                  </span>
+                ) : null}
               </button>
             ) : null}
             {canImport ? (

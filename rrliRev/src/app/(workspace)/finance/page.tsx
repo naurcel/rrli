@@ -61,6 +61,26 @@ export default function FinancePage() {
   const financeDateWindow = useMemo(() => getFinanceDateWindow(), []);
   const { range, setRange } = useGlobalDateRange();
   const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+
+  const loadPendingRequestsCount = useCallback(async () => {
+    if (!canManage) return;
+    try {
+      const res = await fetch("/api/finance/backdating-tickets?status=pending");
+      const data = await res.json().catch(() => null);
+      if (data?.ok && Array.isArray(data.tickets)) {
+        setPendingRequestsCount(data.tickets.length);
+      }
+    } catch {
+      // Ignore network errors for indicator
+    }
+  }, [canManage]);
+
+  useEffect(() => {
+    if (!backdatingModalOpen) {
+      void loadPendingRequestsCount();
+    }
+  }, [backdatingModalOpen, loadPendingRequestsCount]);
 
   // Company expenses state
   const [expenses, setExpenses] = useState<CompanyExpense[]>(() => cachedFinanceExpenses ?? []);
@@ -476,6 +496,7 @@ export default function FinancePage() {
     const msg = `Backdating edit request ${resData.ticket?.id ?? ""} sent for Administrator approval.`;
     setFormSuccess(msg);
     toast.success("Backdating request sent", { description: msg });
+    void loadPendingRequestsCount();
   }
 
   // Handle edit save
@@ -597,9 +618,18 @@ export default function FinancePage() {
                   className="secondary-button page-intro-action"
                   onClick={() => setBackdatingModalOpen(true)}
                   title="View or submit finance backdating requests"
-                  style={{ borderRadius: "8px", margin: "0" }}
+                  style={{ borderRadius: "8px", margin: "0", display: "inline-flex", alignItems: "center", gap: "6px" }}
                 >
-                  Requests
+                  <span>Requests</span>
+                  {pendingRequestsCount > 0 ? (
+                    <span
+                      className="routex-badge tone-warning"
+                      style={{ fontSize: "11px", padding: "1px 6px", lineHeight: 1.3 }}
+                      aria-label={`${pendingRequestsCount} pending requests`}
+                    >
+                      {pendingRequestsCount}
+                    </span>
+                  ) : null}
                 </button>
                 <Link
                   className="secondary-button page-intro-action"
