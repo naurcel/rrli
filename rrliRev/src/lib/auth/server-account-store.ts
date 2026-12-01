@@ -777,6 +777,17 @@ export function authorizeServerAccountReset(
 /**
  * Inspects a user's password recovery state.
  */
+function matchesAccountIdentifier(
+  entry: ServerAccountEntry,
+  normalizedIdentifier: string,
+): boolean {
+  return (
+    entry.normalizedUsername === normalizedIdentifier ||
+    entry.email.toLowerCase() === normalizedIdentifier ||
+    Boolean(entry.legacyAliases?.some((a) => a.toLowerCase() === normalizedIdentifier))
+  );
+}
+
 export function getServerAccountRecoveryState(username: string): {
   status: "not_found" | "admin_authorized" | "security_question" | "backup_key" | "no_recovery_configured";
   question?: string;
@@ -786,10 +797,7 @@ export function getServerAccountRecoveryState(username: string): {
 } {
   const normalized = username.trim().toLowerCase();
   for (const entry of getStore().values()) {
-    if (
-      entry.normalizedUsername === normalized ||
-      Boolean(entry.legacyAliases?.map((a) => a.toLowerCase()).includes(normalized))
-    ) {
+    if (matchesAccountIdentifier(entry, normalized)) {
       if (!entry.isActive || entry.isPermanentlyDeleted) {
         return { status: "not_found" };
       }
@@ -910,10 +918,7 @@ export function verifyServerAccountBackupKey(
   const store = getStore();
 
   for (const entry of store.values()) {
-    if (
-      entry.normalizedUsername === normalized ||
-      Boolean(entry.legacyAliases?.map((a) => a.toLowerCase()).includes(normalized))
-    ) {
+    if (matchesAccountIdentifier(entry, normalized)) {
       if (!entry.isActive || entry.isPermanentlyDeleted) {
         return { ok: false, message: "Account is inactive or not found." };
       }
@@ -971,10 +976,7 @@ export function verifyServerAccountSecurityAnswer(
   const store = getStore();
 
   for (const entry of store.values()) {
-    if (
-      entry.normalizedUsername === normalized ||
-      Boolean(entry.legacyAliases?.map((a) => a.toLowerCase()).includes(normalized))
-    ) {
+    if (matchesAccountIdentifier(entry, normalized)) {
       if (!entry.isActive || entry.isPermanentlyDeleted) {
         return { ok: false, message: "Account not found." };
       }
@@ -1053,10 +1055,7 @@ export function resetServerAccountPasswordWithToken(
   const store = getStore();
 
   for (const entry of store.values()) {
-    if (
-      entry.normalizedUsername === normalized ||
-      Boolean(entry.legacyAliases?.map((a) => a.toLowerCase()).includes(normalized))
-    ) {
+    if (matchesAccountIdentifier(entry, normalized)) {
       if (!entry.isActive || entry.isPermanentlyDeleted) {
         return { ok: false, message: "Account is inactive or not found." };
       }

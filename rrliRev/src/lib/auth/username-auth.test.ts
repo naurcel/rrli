@@ -449,3 +449,28 @@ test("Contact info self-management and records preservation", async () => {
   // Restore admin contact info
   updateServerAccountContact(user.id, "adrianmangampat@gmail.com", "09171234567");
 });
+
+test("Password recovery works using registered email address (case-insensitive)", async () => {
+  const state = getServerAccountRecoveryState("ZeanKurt@gmail.com");
+  assert.equal(state.status, "security_question");
+  assert.ok(state.question);
+
+  const verified = verifyServerAccountSecurityAnswer("zeankurt@gmail.com", "Laguna");
+  assert.equal(verified.ok, true);
+  if (!verified.ok) return;
+
+  const resetRes = resetServerAccountPasswordWithToken(
+    "zeankurt@gmail.com",
+    verified.resetToken,
+    "RecoveredByEmail2026!",
+    "security_question",
+  );
+  assert.equal(resetRes.ok, true);
+
+  const loginRes = await verifyServerAccountCredentials("ze.ku", "RecoveredByEmail2026!");
+  assert.equal(loginRes.ok, true);
+
+  // Restore original password
+  const sec = findServerAccountByUsername("secretary");
+  if (sec) updateServerAccountPassword(sec.id, "secretary");
+});

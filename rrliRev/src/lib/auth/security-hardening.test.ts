@@ -83,3 +83,9 @@ test("refresh-databases/route.ts is disabled in production and restricted to Sup
   assert.ok(refreshSource.includes("REFRESH_DISABLED_IN_PRODUCTION"));
   assert.ok(refreshSource.includes("verifySuperadminOnly()"));
 });
+
+test("forgot-password/route.ts supports Supabase user_profiles recovery and Auth password updates", () => {
+  const forgotSource = readSrc("app/api/auth/forgot-password/route.ts");
+  assert.ok(forgotSource.includes("findSupabaseRecoveryProfile"));
+  assert.ok(forgotSource.includes("auth.admin.updateUserById"));
+});
