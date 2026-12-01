@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { SingleDatePicker } from "@/components/single-date-picker";
 import type { BackdatingApprovalTicket, BackdatingTicketStatus } from "@/features/deliveries/delivery-backdating-ticket-store";
+import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 
 export function BackdatingTicketsModal({
   isOpen,
@@ -32,6 +33,9 @@ export function BackdatingTicketsModal({
   const [viewTab, setViewTab] = useState<"queue" | "request">("queue");
 
   // New request form state
+  const [recordSearch, setRecordSearch] = useState("");
+  const [searchableDeliveries, setSearchableDeliveries] = useState<DeliveryLedgerItem[]>([]);
+  const [selectedDelivery, setSelectedDelivery] = useState<DeliveryLedgerItem | null>(null);
   const [waybillNumber, setWaybillNumber] = useState(initialWaybill || "");
   const [deliveryDate, setDeliveryDate] = useState(initialDeliveryDate || "");
   const [clientName, setClientName] = useState("");
@@ -51,6 +55,23 @@ export function BackdatingTicketsModal({
       setViewTab("queue");
     }
   }, [canSubmit, viewTab]);
+
+  useEffect(() => {
+    if (!isOpen || !canSubmit) return;
+    let cancelled = false;
+    fetch("/api/deliveries?page=1&pageSize=200")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = data?.items ?? data?.deliveries;
+        if (!cancelled && Array.isArray(list)) {
+          setSearchableDeliveries(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, canSubmit]);
 
   useEffect(() => {
     if (initialWaybill) setWaybillNumber(initialWaybill);
@@ -117,6 +138,20 @@ export function BackdatingTicketsModal({
       return;
     }
 
+    const proposedChanges: Array<{ field: string; label: string; from: string; to: string }> = [];
+    if (selectedDelivery) {
+      const origDate = selectedDelivery.deliveryDate?.slice(0, 10) || "";
+      if (origDate && deliveryDate !== origDate) {
+        proposedChanges.push({ field: "deliveryDate", label: "Delivery Date", from: origDate, to: deliveryDate });
+      }
+      if (clientName.trim() && clientName.trim() !== (selectedDelivery.clientName || "")) {
+        proposedChanges.push({ field: "clientName", label: "Client", from: selectedDelivery.clientName || "—", to: clientName.trim() });
+      }
+      if (plateNumber.trim() && plateNumber.trim().toUpperCase() !== (selectedDelivery.plateNumber || "").toUpperCase()) {
+        proposedChanges.push({ field: "plateNumber", label: "Truck Plate", from: selectedDelivery.plateNumber || "—", to: plateNumber.trim().toUpperCase() });
+      }
+    }
+
     startTransition(async () => {
       try {
         const res = await fetch("/api/deliveries/backdating-tickets", {
@@ -124,10 +159,12 @@ export function BackdatingTicketsModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "create",
+            deliveryId: selectedDelivery?.id,
             waybillNumber: waybillNumber.trim().toUpperCase(),
             deliveryDate,
             clientName: clientName.trim() || undefined,
             plateNumber: plateNumber.trim() || undefined,
+            proposedChanges: proposedChanges.length > 0 ? proposedChanges : undefined,
             reason: reason.trim(),
           }),
         });
@@ -139,6 +176,8 @@ export function BackdatingTicketsModal({
         }
 
         toast.success(`Request for Waybill #${waybillNumber.trim().toUpperCase()} submitted for Admin review.`);
+        setSelectedDelivery(null);
+        setRecordSearch("");
         setReason("");
         setViewTab("queue");
         fetchTickets();
@@ -426,6 +465,30 @@ export function BackdatingTicketsModal({
                         </div>
                       )}
 
+                      {t.proposedChanges && t.proposedChanges.length > 0 ? (
+                        <div
+                          style={{
+                            padding: "8px 12px",
+                            borderRadius: "6px",
+                            backgroundColor: "rgba(245, 158, 11, 0.08)",
+                            border: "1px solid rgba(245, 158, 11, 0.25)",
+                            fontSize: "12px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "4px",
+                          }}
+                        >
+                          <strong style={{ color: "#b45309" }}>Proposed Changes:</strong>
+                          {t.proposedChanges.map((chg, idx) => (
+                            <div key={`${chg.field}-${idx}`} style={{ color: "var(--color-text-secondary)" }}>
+                              <span style={{ fontWeight: 600 }}>{chg.label}:</span>{" "}
+                              <span style={{ textDecoration: "line-through", opacity: 0.7 }}>{chg.from}</span>{" "}
+                              → <strong>{chg.to}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+
                       {/* Reason callout */}
                       <div
                         style={{
@@ -567,31 +630,107 @@ export function BackdatingTicketsModal({
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                  Waybill Number <span className="required-asterisk" aria-hidden="true">*</span>
+              <div className="routex-dialog-field">
+                <label htmlFor="del-ticket-search">
+                  Search Existing Delivery <span className="field-required-tag">(Optional — auto-fills fields for edit request)</span>
+                </label>
+                <input
+                  id="del-ticket-search"
+                  type="search"
+                  placeholder="Search by waybill #, client, plate, or date…"
+                  value={recordSearch}
+                  onChange={(e) => setRecordSearch(e.target.value)}
+                />
+                {recordSearch.trim() && !selectedDelivery ? (
+                  <div
+                    style={{
+                      marginTop: "6px",
+                      maxHeight: "150px",
+                      overflowY: "auto",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: "8px",
+                      background: "var(--color-surface)",
+                    }}
+                  >
+                    {searchableDeliveries
+                      .filter((del) => {
+                        const q = recordSearch.trim().toLowerCase();
+                        return (
+                          (del.waybillNumber || "").toLowerCase().includes(q) ||
+                          (del.clientName || "").toLowerCase().includes(q) ||
+                          (del.plateNumber || "").toLowerCase().includes(q) ||
+                          (del.deliveryDate || "").includes(q)
+                        );
+                      })
+                      .slice(0, 8)
+                      .map((del) => (
+                        <button
+                          key={del.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDelivery(del);
+                            setWaybillNumber(del.waybillNumber || "");
+                            setDeliveryDate((del.deliveryDate || "").slice(0, 10));
+                            setClientName(del.clientName || "");
+                            setPlateNumber(del.plateNumber || "");
+                            setRecordSearch(`#${del.waybillNumber} · ${del.clientName}`);
+                          }}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            width: "100%",
+                            padding: "8px 12px",
+                            textAlign: "left",
+                            border: 0,
+                            borderBottom: "1px solid var(--color-border)",
+                            background: "transparent",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>
+                            <strong>#{del.waybillNumber}</strong> · {del.clientName}
+                          </span>
+                          <span>{del.plateNumber} · {(del.deliveryDate || "").slice(0, 10)}</span>
+                        </button>
+                      ))}
+                  </div>
+                ) : null}
+                {selectedDelivery ? (
+                  <div style={{ marginTop: "6px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", color: "#b45309" }}>
+                    <span>Selected Waybill <strong>#{selectedDelivery.waybillNumber}</strong></span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      style={{ minHeight: "26px", padding: "0 8px", fontSize: "11px" }}
+                      onClick={() => {
+                        setSelectedDelivery(null);
+                        setRecordSearch("");
+                      }}
+                    >
+                      Clear selection
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="routex-dialog-grid-2">
+                <div className="routex-dialog-field">
+                  <label htmlFor="backdating-waybill-input">
+                    Waybill Number <span className="required-asterisk" aria-hidden="true">*</span>
+                  </label>
                   <input
+                    id="backdating-waybill-input"
                     type="text"
                     required
                     value={waybillNumber}
                     onChange={(e) => setWaybillNumber(e.target.value.toUpperCase())}
                     placeholder="e.g. WB-2026-9041"
-                    style={{
-                      width: "100%",
-                      marginTop: "5px",
-                      padding: "8px 11px",
-                      fontSize: "13px",
-                      borderRadius: "6px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-surface)",
-                      color: "var(--color-text-primary)",
-                      outline: "none",
-                    }}
                   />
-                </label>
+                </div>
 
-                <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                  <label htmlFor="backdating-delivery-date" style={{ display: "block", marginBottom: "5px" }}>
+                <div className="routex-dialog-field">
+                  <label htmlFor="backdating-delivery-date">
                     Delivery Date <span className="required-asterisk" aria-hidden="true">*</span>
                   </label>
                   <SingleDatePicker
@@ -604,80 +743,54 @@ export function BackdatingTicketsModal({
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                  Client Name (Optional)
+              <div className="routex-dialog-grid-2">
+                <div className="routex-dialog-field">
+                  <label htmlFor="backdating-client-input">
+                    Client Name <span className="field-required-tag">(Optional)</span>
+                  </label>
                   <input
+                    id="backdating-client-input"
                     type="text"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                     placeholder="e.g. Jollibee Foods Corp."
-                    style={{
-                      width: "100%",
-                      marginTop: "5px",
-                      padding: "8px 11px",
-                      fontSize: "13px",
-                      borderRadius: "6px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-surface)",
-                      color: "var(--color-text-primary)",
-                      outline: "none",
-                    }}
                   />
-                </label>
+                </div>
 
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                  Truck Plate (Optional)
+                <div className="routex-dialog-field">
+                  <label htmlFor="backdating-plate-input">
+                    Truck Plate <span className="field-required-tag">(Optional)</span>
+                  </label>
                   <input
+                    id="backdating-plate-input"
                     type="text"
                     value={plateNumber}
                     onChange={(e) => setPlateNumber(e.target.value)}
                     placeholder="e.g. NBD-1234"
-                    style={{
-                      width: "100%",
-                      marginTop: "5px",
-                      padding: "8px 11px",
-                      fontSize: "13px",
-                      borderRadius: "6px",
-                      border: "1px solid var(--color-border)",
-                      backgroundColor: "var(--color-surface)",
-                      color: "var(--color-text-primary)",
-                      outline: "none",
-                    }}
                   />
-                </label>
+                </div>
               </div>
 
-              <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                Business Justification / Reason <span className="required-asterisk" aria-hidden="true">*</span> (min 5 characters)
+              <div className="routex-dialog-field">
+                <label htmlFor="backdating-reason-input">
+                  Business Justification / Reason <span className="required-asterisk" aria-hidden="true">*</span>
+                </label>
                 <textarea
+                  id="backdating-reason-input"
                   required
                   rows={3}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Explain why this delivery is being recorded beyond the rolling 3-working-day window (e.g. Delayed physical POD return from provincial route, power outage at regional hub)."
-                  style={{
-                    width: "100%",
-                    marginTop: "5px",
-                    padding: "8px 11px",
-                    fontSize: "13px",
-                    lineHeight: 1.45,
-                    borderRadius: "6px",
-                    border: "1px solid var(--color-border)",
-                    backgroundColor: "var(--color-surface)",
-                    color: "var(--color-text-primary)",
-                    fontFamily: "inherit",
-                    outline: "none",
-                  }}
+                  placeholder="Explain why this delivery is being recorded/edited beyond the rolling 3-working-day window..."
+                  style={{ resize: "vertical" }}
                 />
-              </label>
+              </div>
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
+              <footer className="routex-dialog-footer" style={{ padding: "12px 0 0", borderTop: "1px solid var(--color-border)" }}>
                 <button
                   type="button"
                   onClick={() => setViewTab("queue")}
                   className="secondary-button"
-                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                 >
                   Cancel
                 </button>
@@ -685,11 +798,10 @@ export function BackdatingTicketsModal({
                   type="submit"
                   disabled={isPending}
                   className="primary-action-button"
-                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                 >
-                  {isPending ? "Submitting…" : "Submit"}
+                  {isPending ? "Sending…" : "Send Request"}
                 </button>
-              </div>
+              </footer>
             </form>
           )}
         </div>

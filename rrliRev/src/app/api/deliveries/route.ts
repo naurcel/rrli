@@ -881,6 +881,44 @@ export async function PATCH(request: Request) {
 
   const actor = auth.actor;
 
+  if (mutation.action === "correct_financials") {
+    const effectiveWindowRole =
+      actor.isSuperadmin || actor.roles.includes("admin") ? "admin" : actor.role;
+    const originalDate =
+      typeof mutation.fallbackRecord?.deliveryDate === "string"
+        ? mutation.fallbackRecord.deliveryDate.slice(0, 10)
+        : "";
+    const nextDate =
+      typeof mutation.changes.deliveryDate === "string"
+        ? mutation.changes.deliveryDate.slice(0, 10)
+        : originalDate;
+    const waybillRef =
+      (typeof mutation.changes.waybillNumber === "string" && mutation.changes.waybillNumber.trim()) ||
+      (typeof mutation.fallbackRecord?.waybillNumber === "string"
+        ? mutation.fallbackRecord.waybillNumber.trim()
+        : "");
+    const dateToValidate = originalDate && nextDate && originalDate < nextDate ? originalDate : nextDate || originalDate;
+    if (dateToValidate) {
+      const editWindowPolicy = validateDeliveryDateWindow(
+        dateToValidate,
+        undefined,
+        effectiveWindowRole,
+        { waybillNumber: waybillRef || undefined },
+      );
+      if (!editWindowPolicy.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "DELIVERY_DATE_OUTSIDE_WINDOW",
+            requiresApprovalTicket: editWindowPolicy.requiresApprovalTicket,
+            message: editWindowPolicy.message,
+          },
+          { status: 400 },
+        );
+      }
+    }
+  }
+
   const runMockDeliveryMutation = () => {
     const mockResult = mutation.action === "finalize_financials"
       ? finalizeSmallMockDelivery({

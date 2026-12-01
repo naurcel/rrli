@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { expenseDate, description, referenceNumber, transactionType, amount, reason } =
+    const { expenseId, expenseDate, description, referenceNumber, transactionType, amount, proposedChanges, reason } =
       body ?? {};
     if (!expenseDate || !description || !reason) {
       return NextResponse.json(
@@ -76,7 +76,23 @@ export async function POST(request: Request) {
       );
     }
 
+    const sanitizedChanges = Array.isArray(proposedChanges)
+      ? proposedChanges
+          .filter(
+            (c: unknown): c is { field: string; label: string; from: string; to: string } =>
+              Boolean(
+                c &&
+                  typeof c === "object" &&
+                  typeof (c as { label?: unknown }).label === "string" &&
+                  typeof (c as { from?: unknown }).from === "string" &&
+                  typeof (c as { to?: unknown }).to === "string",
+              ),
+          )
+          .slice(0, 20)
+      : undefined;
+
     const result = createFinanceBackdatingTicket({
+      expenseId: typeof expenseId === "string" ? expenseId : undefined,
       expenseDate: String(expenseDate),
       description: String(description),
       referenceNumber: typeof referenceNumber === "string" ? referenceNumber : undefined,
@@ -85,6 +101,7 @@ export async function POST(request: Request) {
           ? transactionType
           : undefined,
       amount: typeof amount === "number" ? amount : Number(amount) || undefined,
+      proposedChanges: sanitizedChanges,
       reason: String(reason),
       requestedBy: {
         id: auth.actor.id,

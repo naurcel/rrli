@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import { SingleDatePicker } from "@/components/single-date-picker";
+import type { CompanyExpense } from "@/features/finance/company-expense-domain";
 import type {
   FinanceBackdatingApprovalTicket,
   FinanceBackdatingTicketStatus,
@@ -27,6 +28,9 @@ export function FinanceBackdatingTicketsModal({
   const [filterStatus, setFilterStatus] = useState<FinanceBackdatingTicketStatus | "all">("all");
   const [viewTab, setViewTab] = useState<"queue" | "request">("queue");
 
+  const [recordSearch, setRecordSearch] = useState("");
+  const [searchableExpenses, setSearchableExpenses] = useState<CompanyExpense[]>([]);
+  const [selectedExpense, setSelectedExpense] = useState<CompanyExpense | null>(null);
   const [expenseDate, setExpenseDate] = useState("");
   const [description, setDescription] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -43,6 +47,22 @@ export function FinanceBackdatingTicketsModal({
       setViewTab("queue");
     }
   }, [canSubmitRequest, viewTab]);
+
+  useEffect(() => {
+    if (!isOpen || !canSubmitRequest) return;
+    let cancelled = false;
+    fetch("/api/finance/expenses?pageSize=200")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ok && Array.isArray(data.items)) {
+          setSearchableExpenses(data.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, canSubmitRequest]);
 
   async function fetchTickets() {
     try {
@@ -94,6 +114,38 @@ export function FinanceBackdatingTicketsModal({
       return;
     }
 
+    const proposedChanges: Array<{ field: string; label: string; from: string; to: string }> = [];
+    if (selectedExpense) {
+      if (expenseDate !== selectedExpense.expenseDate) {
+        proposedChanges.push({ field: "expenseDate", label: "Date", from: selectedExpense.expenseDate, to: expenseDate });
+      }
+      const nextAmt = amount.trim() ? Number(amount) : selectedExpense.amount;
+      if (Number.isFinite(nextAmt) && nextAmt !== selectedExpense.amount) {
+        proposedChanges.push({
+          field: "amount",
+          label: "Amount",
+          from: formatPeso(selectedExpense.amount),
+          to: formatPeso(nextAmt),
+        });
+      }
+      if (description.trim() !== (selectedExpense.description || "")) {
+        proposedChanges.push({
+          field: "description",
+          label: "Description",
+          from: selectedExpense.description || "—",
+          to: description.trim(),
+        });
+      }
+      if (referenceNumber.trim() !== (selectedExpense.notes || "")) {
+        proposedChanges.push({
+          field: "notes",
+          label: "Notes / Ref",
+          from: selectedExpense.notes || "—",
+          to: referenceNumber.trim() || "—",
+        });
+      }
+    }
+
     try {
       setSubmitting(true);
       const res = await fetch("/api/finance/backdating-tickets", {
@@ -101,10 +153,12 @@ export function FinanceBackdatingTicketsModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
+          expenseId: selectedExpense?.id,
           expenseDate,
           description: description.trim(),
           referenceNumber: referenceNumber.trim() || undefined,
           amount: amount.trim() ? Number(amount) : undefined,
+          proposedChanges: proposedChanges.length > 0 ? proposedChanges : undefined,
           reason: reason.trim(),
         }),
       });
@@ -117,6 +171,8 @@ export function FinanceBackdatingTicketsModal({
       toast.success("Finance Backdating Request Submitted", {
         description: `Ticket ${data.ticket.id} queued for Administrator approval.`,
       });
+      setSelectedExpense(null);
+      setRecordSearch("");
       setExpenseDate("");
       setDescription("");
       setReferenceNumber("");
@@ -401,6 +457,30 @@ export function FinanceBackdatingTicketsModal({
                           </div>
                         </div>
 
+                        {t.proposedChanges && t.proposedChanges.length > 0 ? (
+                          <div
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: "8px",
+                              background: "rgba(245, 158, 11, 0.08)",
+                              border: "1px solid rgba(245, 158, 11, 0.25)",
+                              fontSize: "0.82rem",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "4px",
+                            }}
+                          >
+                            <strong style={{ color: "#b45309" }}>Proposed Changes:</strong>
+                            {t.proposedChanges.map((chg, idx) => (
+                              <div key={`${chg.field}-${idx}`} style={{ color: "var(--ink-secondary, #334155)" }}>
+                                <span style={{ fontWeight: 600 }}>{chg.label}:</span>{" "}
+                                <span style={{ textDecoration: "line-through", opacity: 0.7 }}>{chg.from}</span>{" "}
+                                → <strong>{chg.to}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+
                         <div
                           style={{
                             padding: "10px 12px",
@@ -501,23 +581,112 @@ export function FinanceBackdatingTicketsModal({
               style={{ display: "flex", flexDirection: "column", gap: "14px" }}
             >
               {formError && (
-                <div className="notice" role="alert">
-                  <strong>Validation Error:</strong> {formError}
+                <div className="delivery-form-alert" role="alert">
+                  {formError}
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div className="field-group">
-                  <label htmlFor="fin-ticket-date">Transaction Date *</label>
+              <div className="routex-dialog-field">
+                <label htmlFor="fin-ticket-search">
+                  Search Existing Transaction <span className="field-required-tag">(Optional — auto-fills fields for edit request)</span>
+                </label>
+                <input
+                  id="fin-ticket-search"
+                  type="search"
+                  placeholder="Search by description, date, amount, or notes…"
+                  value={recordSearch}
+                  onChange={(e) => setRecordSearch(e.target.value)}
+                />
+                {recordSearch.trim() && !selectedExpense ? (
+                  <div
+                    style={{
+                      marginTop: "6px",
+                      maxHeight: "150px",
+                      overflowY: "auto",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: "8px",
+                      background: "var(--color-surface)",
+                    }}
+                  >
+                    {searchableExpenses
+                      .filter((exp) => {
+                        const q = recordSearch.trim().toLowerCase();
+                        return (
+                          exp.description.toLowerCase().includes(q) ||
+                          exp.expenseDate.includes(q) ||
+                          String(exp.amount).includes(q) ||
+                          (exp.notes || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .slice(0, 8)
+                      .map((exp) => (
+                        <button
+                          key={exp.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedExpense(exp);
+                            setExpenseDate(exp.expenseDate);
+                            setDescription(exp.description);
+                            setAmount(String(exp.amount));
+                            setReferenceNumber(exp.notes || "");
+                            setRecordSearch(`${exp.description} (${exp.expenseDate})`);
+                          }}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            width: "100%",
+                            padding: "8px 12px",
+                            textAlign: "left",
+                            border: 0,
+                            borderBottom: "1px solid var(--color-border)",
+                            background: "transparent",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>
+                            <strong>{exp.description}</strong> · {exp.expenseDate}
+                          </span>
+                          <strong>{formatPeso(exp.amount)}</strong>
+                        </button>
+                      ))}
+                  </div>
+                ) : null}
+                {selectedExpense ? (
+                  <div style={{ marginTop: "6px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", color: "#b45309" }}>
+                    <span>Editing request for: <strong>{selectedExpense.description}</strong> ({selectedExpense.expenseDate})</span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      style={{ minHeight: "26px", padding: "0 8px", fontSize: "11px" }}
+                      onClick={() => {
+                        setSelectedExpense(null);
+                        setRecordSearch("");
+                      }}
+                    >
+                      Clear selection
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="routex-dialog-grid-2">
+                <div className="routex-dialog-field">
+                  <label htmlFor="fin-ticket-date">
+                    Transaction Date <span className="required-asterisk" aria-hidden="true">*</span>
+                  </label>
                   <SingleDatePicker
                     id="fin-ticket-date"
+                    min="2024-01-01"
                     value={expenseDate}
                     onChange={setExpenseDate}
                     placeholder="Select transaction date"
                   />
                 </div>
-                <div className="field-group">
-                  <label htmlFor="fin-ticket-desc">Description *</label>
+                <div className="routex-dialog-field">
+                  <label htmlFor="fin-ticket-desc">
+                    Description <span className="required-asterisk" aria-hidden="true">*</span>
+                  </label>
                   <input
                     id="fin-ticket-desc"
                     type="text"
@@ -529,9 +698,11 @@ export function FinanceBackdatingTicketsModal({
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div className="field-group">
-                  <label htmlFor="fin-ticket-amount">Amount (Optional)</label>
+              <div className="routex-dialog-grid-2">
+                <div className="routex-dialog-field">
+                  <label htmlFor="fin-ticket-amount">
+                    Amount <span className="field-required-tag">(Optional)</span>
+                  </label>
                   <input
                     id="fin-ticket-amount"
                     type="number"
@@ -542,8 +713,10 @@ export function FinanceBackdatingTicketsModal({
                     onChange={(e) => setAmount(e.target.value)}
                   />
                 </div>
-                <div className="field-group">
-                  <label htmlFor="fin-ticket-ref">Reference / Voucher No. (Optional)</label>
+                <div className="routex-dialog-field">
+                  <label htmlFor="fin-ticket-ref">
+                    Reference / Voucher No. <span className="field-required-tag">(Optional)</span>
+                  </label>
                   <input
                     id="fin-ticket-ref"
                     type="text"
@@ -554,8 +727,10 @@ export function FinanceBackdatingTicketsModal({
                 </div>
               </div>
 
-              <div className="field-group">
-                <label htmlFor="fin-ticket-reason">Documented Justification Reason *</label>
+              <div className="routex-dialog-field">
+                <label htmlFor="fin-ticket-reason">
+                  Documented Justification Reason <span className="required-asterisk" aria-hidden="true">*</span>
+                </label>
                 <textarea
                   id="fin-ticket-reason"
                   rows={3}
@@ -567,18 +742,10 @@ export function FinanceBackdatingTicketsModal({
                 />
               </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: "8px",
-                  marginTop: "6px",
-                }}
-              >
+              <footer className="routex-dialog-footer" style={{ padding: "12px 0 0", borderTop: "1px solid var(--color-border)" }}>
                 <button
                   type="button"
                   className="secondary-button"
-                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                   onClick={() => setViewTab("queue")}
                 >
                   Cancel
@@ -586,12 +753,11 @@ export function FinanceBackdatingTicketsModal({
                 <button
                   type="submit"
                   className="primary-action-button"
-                  style={{ minHeight: "32px", padding: "0 14px", fontSize: "12px" }}
                   disabled={submitting}
                 >
-                  {submitting ? "Submitting…" : "Submit"}
+                  {submitting ? "Sending…" : "Send Request"}
                 </button>
-              </div>
+              </footer>
             </form>
           )}
         </div>

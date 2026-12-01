@@ -27,12 +27,21 @@ export function setBackdatingTicketAuditRecorder(recorder: BackdatingAuditRecord
 
 export type BackdatingTicketStatus = "pending" | "approved" | "rejected";
 
+export type BackdatingProposedChange = {
+  field: string;
+  label: string;
+  from: string;
+  to: string;
+};
+
 export type BackdatingApprovalTicket = {
   id: string; // e.g. TKT-2026-1042
+  deliveryId?: string;
   waybillNumber: string;
   deliveryDate: string;
   clientName?: string;
   plateNumber?: string;
+  proposedChanges?: BackdatingProposedChange[];
   reason: string;
   requestedBy: {
     id: string;
@@ -145,10 +154,12 @@ export function clearBackdatingTicketsForTesting(): void {
  * Creates a new backdating approval request ticket.
  */
 export function createBackdatingTicket(input: {
+  deliveryId?: string;
   waybillNumber: string;
   deliveryDate: string;
   clientName?: string;
   plateNumber?: string;
+  proposedChanges?: BackdatingProposedChange[];
   reason: string;
   requestedBy: {
     id: string;
@@ -185,10 +196,12 @@ export function createBackdatingTicket(input: {
 
   const ticket: BackdatingApprovalTicket = {
     id,
+    deliveryId: input.deliveryId?.trim() || undefined,
     waybillNumber: waybill,
     deliveryDate: input.deliveryDate,
     clientName: input.clientName?.trim() || undefined,
     plateNumber: input.plateNumber?.trim() || undefined,
+    proposedChanges: Array.isArray(input.proposedChanges) && input.proposedChanges.length > 0 ? input.proposedChanges : undefined,
     reason,
     requestedBy: input.requestedBy,
     status: "pending",

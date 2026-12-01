@@ -46,6 +46,7 @@ import {
   validateCompanyExpenseInput,
 } from "@/features/finance/company-expense-domain";
 import { canManageCompanyExpenses } from "@/lib/auth/rbac";
+import { getFinanceDateWindow } from "@/features/finance/finance-date-policy";
 import { formatPercent, formatPeso } from "@/lib/format";
 import { CompactMoney } from "@/components/compact-money";
 
@@ -56,6 +57,7 @@ export default function FinancePage() {
   const actor = useAuthenticatedActor();
   const canManage = canManageCompanyExpenses(actor);
   const isAdminActor = Boolean(actor.isSuperadmin || actor.role === "admin" || actor.roles?.includes("admin"));
+  const financeDateWindow = useMemo(() => getFinanceDateWindow(), []);
   const { range, setRange } = useGlobalDateRange();
   const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
 
@@ -445,6 +447,34 @@ export default function FinancePage() {
     setFormSuccess(msg);
     toast.success(isIncome ? "Income recorded" : "Expense recorded", { description: msg });
     setSubmitting(false);
+  }
+
+  async function handleSendEditBackdatingRequest(payload: {
+    expenseId: string;
+    expenseDate: string;
+    description: string;
+    amount: number;
+    transactionType: FinanceTransactionType;
+    referenceNumber?: string;
+    proposedChanges: Array<{ field: string; label: string; from: string; to: string }>;
+    reason: string;
+  }) {
+    const res = await fetch("/api/finance/backdating-tickets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        ...payload,
+      }),
+    });
+    const resData = await res.json().catch(() => null);
+    if (!res.ok || !resData?.ok) {
+      throw new Error(resData?.message || "Failed to send backdating edit request.");
+    }
+    setEditingExpense(null);
+    const msg = `Backdating edit request ${resData.ticket?.id ?? ""} sent for Administrator approval.`;
+    setFormSuccess(msg);
+    toast.success("Backdating request sent", { description: msg });
   }
 
   // Handle edit save
@@ -1176,8 +1206,11 @@ export default function FinancePage() {
       <EditCompanyExpenseModal
         expense={editingExpense}
         pending={isSavingEdit}
+        isAdmin={isAdminActor}
+        financeWindowMin={financeDateWindow.min}
         onClose={() => setEditingExpense(null)}
         onSave={handleSaveEdit}
+        onSendBackdatingRequest={handleSendEditBackdatingRequest}
       />
 
       {/* Delete Confirmation Dialog */}

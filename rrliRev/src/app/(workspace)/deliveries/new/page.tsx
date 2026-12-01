@@ -268,7 +268,13 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
           }))
         );
       }
-      setEditReason((prev) => (prev.trim().length >= 5 ? prev : "Operational details update"));
+      setEditReason((prev) => {
+        const delDate = del.deliveryDate ? del.deliveryDate.substring(0, 10) : "";
+        if (!isAdmin && delDate && delDate < deliveryDateWindow.min) {
+          return prev.trim().length >= 5 ? prev : "";
+        }
+        return prev.trim().length >= 5 ? prev : "Operational details update";
+      });
     }
 
     const cleanId = (decodedEditId || "").replace(/^#/, "").trim().toLowerCase();
@@ -280,20 +286,26 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     const local = readBrowserPreviewDeliveries().find(matchDelivery);
     if (local) {
       applyDelivery(local);
-      return;
     }
 
+    let cancelled = false;
     fetch(`/api/deliveries?page=1&pageSize=100&q=${encodeURIComponent(cleanId)}`)
       .then((res) => res.json())
       .then((data) => {
+        if (cancelled) return;
         const list = (data.items ?? data.deliveries ?? []) as DeliveryLedgerItem[];
         const found = list.find(matchDelivery);
         if (found) {
-          applyDelivery(found);
-        } else {
+          if (local) {
+            setExistingDelivery((prev) => (prev ? { ...prev, version: found.version ?? prev.version } : found));
+          } else {
+            applyDelivery(found);
+          }
+        } else if (!local) {
           fetch("/api/deliveries?page=1&pageSize=100")
             .then((res) => res.json())
             .then((allData) => {
+              if (cancelled) return;
               const allList = (allData.items ?? allData.deliveries ?? []) as DeliveryLedgerItem[];
               const broadFound = allList.find(matchDelivery);
               if (broadFound) {
@@ -303,7 +315,13 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             .catch(() => {});
         }
       })
-      .catch((err) => console.error("Error loading delivery for edit:", err));
+      .catch((err) => {
+        if (!local) console.error("Error loading delivery for edit:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [resolvedEditId]);
 
   // Delivery crew state with support for up to 2 helpers
@@ -347,7 +365,12 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
 
   const [backdatingModalOpen, setBackdatingModalOpen] = useState(false);
   const [approvedTicket, setApprovedTicket] = useState<{ id: string; waybillNumber: string; deliveryDate: string } | null>(null);
-  const isOlderThanWindow = !isAdmin && !isEditMode && values.deliveryDate < deliveryDateWindow.min;
+  const originalDeliveryDate = existingDelivery?.deliveryDate ? existingDelivery.deliveryDate.slice(0, 10) : "";
+  const isOlderThanWindow =
+    !isAdmin &&
+    ((Boolean(values.deliveryDate) && values.deliveryDate < deliveryDateWindow.min) ||
+      (isEditMode && Boolean(originalDeliveryDate) && originalDeliveryDate < deliveryDateWindow.min));
+  const requiresBackdatingSendRequest = Boolean(isEditMode && isOlderThanWindow && !approvedTicket);
 
   useEffect(() => {
     if (!isOlderThanWindow || !values.waybillNumber.trim() || !values.deliveryDate) {
@@ -1199,10 +1222,14 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       }
     }
     if (isEditMode && !isAdmin && editReason.trim().length < 5) {
-      if (!editReason.trim()) {
+      if (!editReason.trim() && !requiresBackdatingSendRequest) {
         setEditReason("Operational details update");
       } else {
-        triggerSubmitError("Please provide a reason for editing this delivery (at least 5 characters).");
+        triggerSubmitError(
+          requiresBackdatingSendRequest
+            ? "Please provide a documented reason for this backdating edit request (at least 5 characters)."
+            : "Please provide a reason for editing this delivery (at least 5 characters).",
+        );
         return;
       }
     }
@@ -1222,6 +1249,86 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     const payload = buildPayload();
 
     const editId = existingDelivery?.id || resolvedEditId || propEditDeliveryId;
+    if (isEditMode && editId && requiresBackdatingSendRequest) {
+      const proposedChanges: Array<{ field: string; label: string; from: string; to: string }> = [];
+      const prevDate = existingDelivery?.deliveryDate?.slice(0, 10) || "";
+      if (prevDate && payload.deliveryDate !== prevDate) {
+        proposedChanges.push({ field: "deliveryDate", label: "Delivery Date", from: prevDate, to: payload.deliveryDate });
+      }
+      if (existingDelivery?.clientName && payload.clientName !== existingDelivery.clientName) {
+        proposedChanges.push({ field: "clientName", label: "Client", from: existingDelivery.clientName, to: payload.clientName || "—" });
+      }
+      if (existingDelivery?.plateNumber && payload.plateNumber !== existingDelivery.plateNumber) {
+        proposedChanges.push({ field: "plateNumber", label: "Truck Plate", from: existingDelivery.plateNumber, to: payload.plateNumber });
+      }
+      if (existingDelivery && payload.deliveryRate !== existingDelivery.deliveryRate) {
+        proposedChanges.push({
+          field: "deliveryRate",
+          label: "Delivery Rate",
+          from: existingDelivery.deliveryRate != null ? formatPeso(existingDelivery.deliveryRate) : "—",
+          to: payload.deliveryRate != null ? formatPeso(payload.deliveryRate) : "—",
+        });
+      }
+      const prevExp = existingDelivery?.totalExpenses;
+      const nextExp = financialReview.totalExpenses;
+      if (existingDelivery && nextExp !== prevExp) {
+        proposedChanges.push({
+          field: "totalExpenses",
+          label: "Total Expenses",
+          from: prevExp != null ? formatPeso(prevExp) : "Unknown",
+          to: nextExp != null ? formatPeso(nextExp) : "Unknown",
+        });
+      }
+      if (existingDelivery && (payload.origin || "") !== (existingDelivery.origin || "")) {
+        proposedChanges.push({ field: "origin", label: "Origin", from: existingDelivery.origin || "—", to: payload.origin || "—" });
+      }
+      if (existingDelivery && (payload.driverName || "") !== (existingDelivery.driverName || "")) {
+        proposedChanges.push({ field: "driverName", label: "Driver", from: existingDelivery.driverName || "—", to: payload.driverName || "—" });
+      }
+      if (existingDelivery && (payload.notes || "") !== (existingDelivery.notes || "")) {
+        proposedChanges.push({ field: "notes", label: "Notes", from: existingDelivery.notes || "—", to: payload.notes || "—" });
+      }
+      if (proposedChanges.length === 0) {
+        proposedChanges.push({
+          field: "edit",
+          label: "Delivery Edit",
+          from: `Waybill #${payload.waybillNumber}`,
+          to: "Updated trip details / drop-offs",
+        });
+      }
+
+      try {
+        const res = await fetch("/api/deliveries/backdating-tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "create",
+            deliveryId: editId,
+            waybillNumber: payload.waybillNumber,
+            deliveryDate: payload.deliveryDate,
+            clientName: payload.clientName || existingDelivery?.clientName,
+            plateNumber: payload.plateNumber || existingDelivery?.plateNumber,
+            proposedChanges,
+            reason: editReason.trim(),
+          }),
+        });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string; ticket?: { id: string } } | null;
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.message || "Failed to submit backdating edit request.");
+        }
+        toast.success("Backdating edit request sent", {
+          description: `Request ${data.ticket?.id ?? ""} queued for Administrator approval.`,
+        });
+        router.push(backTarget.href);
+        router.refresh();
+        return;
+      } catch (error) {
+        triggerSubmitError(error instanceof Error ? error.message : "Failed to submit backdating edit request.");
+        setSubmitting(false);
+        return;
+      }
+    }
+
     if (isEditMode && editId) {
       const combinedHelperName =
         hasSecondHelper && payload.helper2Name
@@ -1788,7 +1895,17 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                 onClick={() => void recordDelivery()}
                 disabled={submitting}
               >
-                {submitting ? (isEditMode ? "Saving…" : "Recording…") : isEditMode ? "Save Changes" : "Record delivery"}
+                {submitting
+                  ? requiresBackdatingSendRequest
+                    ? "Sending Request…"
+                    : isEditMode
+                    ? "Saving…"
+                    : "Recording…"
+                  : requiresBackdatingSendRequest
+                  ? "Send Request"
+                  : isEditMode
+                  ? "Save Changes"
+                  : "Record delivery"}
               </button>
             </div>
           </div>
@@ -1887,7 +2004,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                         <line x1="12" y1="9" x2="12" y2="13" />
                         <line x1="12" y1="17" x2="12.01" y2="17" />
                       </svg>
-                      <span><strong>Backdating Notice:</strong> This date precedes the rolling 3-working-day window (Min: {deliveryDateWindow.min}). An approved Admin Backdating Request is required to record this delivery.</span>
+                      <span><strong>Backdating Notice:</strong> This date precedes the rolling 3-working-day window (Min: {deliveryDateWindow.min}). {isEditMode ? "Saving will submit a Backdating Edit Request for Admin approval." : "An approved Admin Backdating Request is required to record this delivery."}</span>
                     </span>
                   )}
                 </div>
@@ -2983,7 +3100,11 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             Cancel
           </Link>
           <button className="primary-action-button" type="submit" disabled={submitting || referencesLoading || noReferences}>
-            {isEditMode ? "Review changes" : "Preview delivery"}
+            {requiresBackdatingSendRequest
+              ? "Review & Send Request"
+              : isEditMode
+              ? "Review changes"
+              : "Preview delivery"}
           </button>
         </div>
         {noReferences ? <p className="delivery-reference-warning">At least one client and truck required.</p> : null}

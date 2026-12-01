@@ -29,13 +29,22 @@ export function setFinanceBackdatingTicketAuditRecorder(
 
 export type FinanceBackdatingTicketStatus = "pending" | "approved" | "rejected";
 
+export type FinanceBackdatingProposedChange = {
+  field: string;
+  label: string;
+  from: string;
+  to: string;
+};
+
 export type FinanceBackdatingApprovalTicket = {
   id: string; // e.g. FIN-2026-1001
+  expenseId?: string;
   expenseDate: string;
   description: string;
   referenceNumber?: string;
   transactionType?: "Outgoing" | "Incoming";
   amount?: number;
+  proposedChanges?: FinanceBackdatingProposedChange[];
   reason: string;
   requestedBy: {
     id: string;
@@ -105,11 +114,13 @@ export function clearFinanceBackdatingTicketsForTesting(): void {
  * Creates a new finance backdating approval request ticket.
  */
 export function createFinanceBackdatingTicket(input: {
+  expenseId?: string;
   expenseDate: string;
   description: string;
   referenceNumber?: string;
   transactionType?: "Outgoing" | "Incoming";
   amount?: number;
+  proposedChanges?: FinanceBackdatingProposedChange[];
   reason: string;
   requestedBy: {
     id: string;
@@ -163,11 +174,13 @@ export function createFinanceBackdatingTicket(input: {
 
   const ticket: FinanceBackdatingApprovalTicket = {
     id,
+    expenseId: input.expenseId?.trim() || undefined,
     expenseDate: input.expenseDate,
     description,
     referenceNumber: input.referenceNumber?.trim() || undefined,
     transactionType: input.transactionType,
     amount: typeof input.amount === "number" && Number.isFinite(input.amount) ? input.amount : undefined,
+    proposedChanges: Array.isArray(input.proposedChanges) && input.proposedChanges.length > 0 ? input.proposedChanges : undefined,
     reason,
     requestedBy: input.requestedBy,
     status: "pending",

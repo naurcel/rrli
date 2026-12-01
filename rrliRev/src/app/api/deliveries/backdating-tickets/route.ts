@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { waybillNumber, deliveryDate, clientName, plateNumber, reason } = body ?? {};
+    const { deliveryId, waybillNumber, deliveryDate, clientName, plateNumber, proposedChanges, reason } = body ?? {};
     if (!waybillNumber || !deliveryDate || !reason) {
       return NextResponse.json(
         { ok: false, message: "Waybill number, delivery date, and documented reason are required." },
@@ -68,11 +68,28 @@ export async function POST(request: Request) {
       );
     }
 
+    const sanitizedChanges = Array.isArray(proposedChanges)
+      ? proposedChanges
+          .filter(
+            (c: unknown): c is { field: string; label: string; from: string; to: string } =>
+              Boolean(
+                c &&
+                  typeof c === "object" &&
+                  typeof (c as { label?: unknown }).label === "string" &&
+                  typeof (c as { from?: unknown }).from === "string" &&
+                  typeof (c as { to?: unknown }).to === "string",
+              ),
+          )
+          .slice(0, 25)
+      : undefined;
+
     const result = createBackdatingTicket({
+      deliveryId: typeof deliveryId === "string" ? deliveryId : undefined,
       waybillNumber,
       deliveryDate,
       clientName,
       plateNumber,
+      proposedChanges: sanitizedChanges,
       reason,
       requestedBy: {
         id: auth.actor.id,

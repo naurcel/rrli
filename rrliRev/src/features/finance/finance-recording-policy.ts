@@ -11,9 +11,13 @@ import {
   COMPANY_FOUNDATION_DATE,
   getDeliveryDateWindow,
 } from "../deliveries/delivery-date-policy.ts";
+import {
+  FINANCE_WORKING_DAYS_BACK,
+  getFinanceDateWindow,
+} from "./finance-date-policy.ts";
 import { findApprovedTicketForFinance } from "./finance-backdating-ticket-store.ts";
 
-export const FINANCE_WORKING_DAYS_BACK = 1;
+export { FINANCE_WORKING_DAYS_BACK, getFinanceDateWindow };
 
 export type FinanceDateValidationResult =
   | {
