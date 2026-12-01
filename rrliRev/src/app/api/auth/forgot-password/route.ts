@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth/auth-schemas";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
 import {
-  findServerAccountByUsername,
+  findServerAccountByUsernameOrEmail,
   getServerAccountRecoveryState,
   resetServerAccountPasswordWithToken,
   verifyServerAccountBackupKey,
@@ -242,7 +242,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const targetUser = findServerAccountByUsername(identifier);
+    const targetUser = findServerAccountByUsernameOrEmail(identifier);
 
     // If Supabase Admin is configured, update the actual password in Supabase Auth
     if (isSupabaseAdminConfigured() && targetUser?.id) {

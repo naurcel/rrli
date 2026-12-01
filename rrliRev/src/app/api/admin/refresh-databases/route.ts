@@ -1,18 +1,29 @@
 import { NextResponse } from "next/server";
 
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
-import { verifyServerPermission } from "@/lib/auth/server-session";
+import { verifySuperadminOnly } from "@/lib/auth/server-session";
 import { resetSmallMockDatabase } from "@/features/deliveries/small-mock-repository";
 import { resetCompanyExpensesStore } from "@/features/finance/server/company-expense-repository";
 import {
   SMALL_MOCK_COMPANY_EXPENSES,
   SMALL_MOCK_DATABASE,
 } from "@/features/deliveries/small-mock-database";
-import { isSupabaseAdminConfigured } from "@/lib/config/env";
+import { isProductionEnvironment, isSupabaseAdminConfigured } from "@/lib/config/env";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
-  const auth = await verifyServerPermission("settings:manage");
+  if (isProductionEnvironment()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "REFRESH_DISABLED_IN_PRODUCTION",
+        message: "Database mock refresh is disabled in production environments.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const auth = await verifySuperadminOnly();
   if (!auth.ok) {
     return NextResponse.json(
       { ok: false, code: auth.code, message: auth.message },

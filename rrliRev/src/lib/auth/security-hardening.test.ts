@@ -76,3 +76,10 @@ test("File upload routes enforce MIME type allowlists", () => {
   assert.ok(truckPhotoSource.includes("ALLOWED_TRUCK_IMAGE_MIME_TYPES"));
   assert.ok(supportingDocSource.includes("allowedSupportingMimeTypes"));
 });
+
+test("refresh-databases/route.ts is disabled in production and restricted to Superadmin only", () => {
+  const refreshSource = readSrc("app/api/admin/refresh-databases/route.ts");
+  assert.ok(refreshSource.includes("isProductionEnvironment()"));
+  assert.ok(refreshSource.includes("REFRESH_DISABLED_IN_PRODUCTION"));
+  assert.ok(refreshSource.includes("verifySuperadminOnly()"));
+});
