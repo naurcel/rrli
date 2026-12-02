@@ -150,7 +150,8 @@ export default function TruckProfilePage({
   const [editStorageCapability, setEditStorageCapability] = useState<TruckStorageCapability>("Freezer");
   const [editOwnershipType, setEditOwnershipType] = useState<FleetTruck["ownershipType"]>("Owned");
   const [editProvider, setEditProvider] = useState("");
-  const [editContactPerson, setEditContactPerson] = useState("");
+  const [editDriverName, setEditDriverName] = useState("");
+  const [editHelperName, setEditHelperName] = useState("");
   const [editTruckPhotoFile, setEditTruckPhotoFile] = useState<File | null>(null);
   const [editTruckPhotoPreview, setEditTruckPhotoPreview] = useState<string | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -373,7 +374,8 @@ export default function TruckProfilePage({
     setEditStorageCapability(resolvedCapability);
     setEditOwnershipType(resolvedOwnership);
     setEditProvider(registeredTruck?.provider ?? "");
-    setEditContactPerson(registeredTruck?.contactPerson ?? "");
+    setEditDriverName(registeredTruck?.driverName ?? "");
+    setEditHelperName(registeredTruck?.helperName ?? "");
     setEditTruckPhotoFile(null);
     setEditTruckPhotoPreview(getTruckPhotoFromStorage(activeTruck.plateNumber));
     void fetchTruckPhoto(activeTruck.plateNumber).then((remoteUrl) => {
@@ -412,7 +414,9 @@ export default function TruckProfilePage({
           storageCapability: editStorageCapability,
           ownershipType: editOwnershipType,
           provider: editOwnershipType === "Subcontracted" ? editProvider.trim() : null,
-          contactPerson: editOwnershipType === "Subcontracted" ? (editContactPerson.trim() || null) : null,
+          driverName: editOwnershipType === "Subcontracted" ? (editDriverName.trim() || null) : null,
+          helperName: editOwnershipType === "Subcontracted" ? (editHelperName.trim() || null) : null,
+          contactPerson: editOwnershipType === "Subcontracted" ? (editDriverName.trim() || null) : null,
           browserLocal,
         }),
       });
@@ -1246,7 +1250,7 @@ export default function TruckProfilePage({
                 </div>
 
                 {editOwnershipType === "Subcontracted" && (
-                  <div className="routex-dialog-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     <div className="routex-dialog-field">
                       <label htmlFor="edit-profile-truck-provider" style={{ fontWeight: 600, fontSize: "12px" }}>
                         Trucker *
@@ -1269,25 +1273,48 @@ export default function TruckProfilePage({
                       />
                     </div>
 
-                    <div className="routex-dialog-field">
-                      <label htmlFor="edit-profile-truck-contact" style={{ fontWeight: 600, fontSize: "12px" }}>
-                        Contact Person
-                      </label>
-                      <input
-                        id="edit-profile-truck-contact"
-                        type="text"
-                        placeholder="e.g. Adrian Cruz"
-                        value={editContactPerson}
-                        onChange={(e) => setEditContactPerson(e.target.value)}
-                        style={{
-                          minHeight: "38px",
-                          height: "38px",
-                          padding: "0 12px",
-                          borderRadius: "9px",
-                          border: "1px solid var(--color-border)",
-                          background: "var(--glass-surface-strong)",
-                        }}
-                      />
+                    <div className="routex-dialog-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <div className="routex-dialog-field">
+                        <label htmlFor="edit-profile-truck-driver" style={{ fontWeight: 600, fontSize: "12px" }}>
+                          Driver
+                        </label>
+                        <input
+                          id="edit-profile-truck-driver"
+                          type="text"
+                          placeholder="e.g. Adrian Cruz"
+                          value={editDriverName}
+                          onChange={(e) => setEditDriverName(e.target.value)}
+                          style={{
+                            minHeight: "38px",
+                            height: "38px",
+                            padding: "0 12px",
+                            borderRadius: "9px",
+                            border: "1px solid var(--color-border)",
+                            background: "var(--glass-surface-strong)",
+                          }}
+                        />
+                      </div>
+
+                      <div className="routex-dialog-field">
+                        <label htmlFor="edit-profile-truck-helpers" style={{ fontWeight: 600, fontSize: "12px" }}>
+                          Helper/s
+                        </label>
+                        <input
+                          id="edit-profile-truck-helpers"
+                          type="text"
+                          placeholder="e.g. Rogelio Ramos"
+                          value={editHelperName}
+                          onChange={(e) => setEditHelperName(e.target.value)}
+                          style={{
+                            minHeight: "38px",
+                            height: "38px",
+                            padding: "0 12px",
+                            borderRadius: "9px",
+                            border: "1px solid var(--color-border)",
+                            background: "var(--glass-surface-strong)",
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
