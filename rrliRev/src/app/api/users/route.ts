@@ -779,6 +779,23 @@ export async function PATCH(request: Request) {
       );
     }
 
+    if (customGrants.includes("users:manage")) {
+      return NextResponse.json(
+        { ok: false, code: "FORBIDDEN", message: "Role-management authority (users:manage) cannot be granted via custom grants." },
+        { status: 403 },
+      );
+    }
+
+    if (!auth.actor.isSuperadmin) {
+      const unauthorized = customGrants.filter((p: Permission) => !auth.actor.permissions.includes(p));
+      if (unauthorized.length > 0) {
+        return NextResponse.json(
+          { ok: false, code: "FORBIDDEN", message: `Cannot grant permissions beyond your own authority: ${unauthorized.join(", ")}` },
+          { status: 403 },
+        );
+      }
+    }
+
     if (isSupabaseAdminConfigured()) {
       try {
         const adminSupabase = createAdminSupabaseClient();
@@ -846,6 +863,23 @@ export async function PATCH(request: Request) {
         { ok: false, code: "SUPERADMIN_AUTHORITY_REQUIRED", message: "Only the Superadmin (President) can modify Admin permissions." },
         { status: 403 },
       );
+    }
+
+    if (sourceUser.customGrants.includes("users:manage")) {
+      return NextResponse.json(
+        { ok: false, code: "FORBIDDEN", message: "Role-management authority (users:manage) cannot be granted via custom grants." },
+        { status: 403 },
+      );
+    }
+
+    if (!auth.actor.isSuperadmin) {
+      const unauthorized = sourceUser.customGrants.filter((p) => !auth.actor.permissions.includes(p));
+      if (unauthorized.length > 0) {
+        return NextResponse.json(
+          { ok: false, code: "FORBIDDEN", message: `Cannot grant permissions beyond your own authority: ${unauthorized.join(", ")}` },
+          { status: 403 },
+        );
+      }
     }
 
     if (isSupabaseAdminConfigured()) {

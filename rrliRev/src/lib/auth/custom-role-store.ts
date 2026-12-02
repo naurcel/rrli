@@ -157,22 +157,12 @@ export function updateCustomRole(
 }
 
 /**
- * Deletes a custom role.
- * Enforces rule: Cannot delete if assigned to any active user.
+ * Deletes a custom role (allowed even if users were previously assigned).
  */
 export function deleteCustomRole(
   id: string,
-  assignedUserCount = 0,
+  _assignedUserCount = 0,
 ): { ok: true } | { ok: false; message: string } {
-  if (assignedUserCount > 0) {
-    return {
-      ok: false,
-      message: `Cannot delete role while it is assigned to ${assignedUserCount} staff ${
-        assignedUserCount === 1 ? "member" : "members"
-      }. Reassign or unassign them first.`,
-    };
-  }
-
   const store = getStore();
   if (!store.has(id)) {
     return { ok: false, message: "Custom role not found." };
