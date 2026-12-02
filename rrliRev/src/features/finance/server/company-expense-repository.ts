@@ -591,6 +591,62 @@ export async function deleteCompanyExpense(
   return true;
 }
 
+export async function deleteCompanyExpensesBatch(
+  ids: readonly string[],
+  actorEmail: string,
+  batchName?: string,
+): Promise<number> {
+  const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return 0;
+
+  let removedCount = 0;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await getSupabaseClient();
+      if (supabase) {
+        const { data: deletedRows, error } = await supabase
+          .from("company_expenses")
+          .delete()
+          .in("id", uniqueIds)
+          .select("id");
+        if (!error && Array.isArray(deletedRows)) {
+          removedCount = deletedRows.length;
+        }
+      }
+    } catch (err) {
+      console.warn("Supabase batch delete failed, falling back to in-memory:", err);
+    }
+  }
+
+  const idSet = new Set(uniqueIds);
+  const store = getMockExpensesStore();
+  let memoryRemoved = 0;
+  for (let i = store.length - 1; i >= 0; i--) {
+    if (idSet.has(store[i].id)) {
+      store.splice(i, 1);
+      memoryRemoved++;
+    }
+  }
+  const finalRemoved = Math.max(removedCount, memoryRemoved);
+
+  recordAuditEntry({
+    actorId: actorEmail,
+    actorEmail,
+    action: "finance.import_undone",
+    entityType: "finance",
+    entityId: batchName || "batch",
+    summary: `Undid finance import batch${batchName ? ` "${batchName}"` : ""}: removed ${finalRemoved} transactions.`,
+    changes: {
+      batchName: batchName || null,
+      removedCount: finalRemoved,
+      expenseIds: uniqueIds.slice(0, 50),
+    },
+  });
+
+  return finalRemoved;
+}
+
 /**
  * Returns raw aggregate summary of company expenses for date range.
  * Used for fast computations in Dashboard and Reports.

@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import type { TruckTemperature, TruckType } from "./delivery-domain.ts";
-import { getFleetTrucks } from "./truck-registry.ts";
+import { getFleetTrucks, type FleetTruck } from "./truck-registry.ts";
 import { getFleetCrew } from "./driver-registry.ts";
 
 export type StagedDropoff = {
@@ -402,6 +402,7 @@ export function parseDeliveryImportFromTable(
   table: string[][],
   existingWaybills?: Set<string>,
   existingTripFingerprints?: Map<string, string>,
+  registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult {
   if (table.length < 2) {
     return {
@@ -496,7 +497,7 @@ export function parseDeliveryImportFromTable(
   };
 
   const lines: RawParsedLine[] = [];
-  const fleetTrucks = getFleetTrucks();
+  const fleetTrucks = registeredTrucks && registeredTrucks.length > 0 ? registeredTrucks : getFleetTrucks();
 
   for (let i = 1; i < table.length; i++) {
     const cols = table[i];
@@ -539,7 +540,11 @@ export function parseDeliveryImportFromTable(
       ownership = registeredTruck.ownershipType;
     } else if (ownershipIdx >= 0 && cols[ownershipIdx]) {
       ownership = cols[ownershipIdx].toLowerCase().includes("sub") ? "Subcontracted" : "Owned";
-    } else if (totalExpVal != null && totalExpVal > 0 && diesel == null && drvRate == null && hlpRate == null) {
+    } else if (
+      plate.includes("SUBCON") ||
+      plate.startsWith("SUB-") ||
+      (((totalExpVal != null && totalExpVal > 0) || (other != null && other > 0)) && !diesel && !drvRate && !hlpRate)
+    ) {
       ownership = "Subcontracted";
     }
 
@@ -719,6 +724,7 @@ export function parseDeliveryImport(
   text: string,
   existingWaybills?: Set<string>,
   existingTripFingerprints?: Map<string, string>,
+  registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult {
   const table = parseDelimitedText(text);
   if (table.length === 0) {
@@ -746,7 +752,7 @@ export function parseDeliveryImport(
     return dtrResult;
   }
 
-  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints);
+  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints, registeredTrucks);
 }
 
 export function parseExcelSerialDate(serial: unknown): string {
@@ -800,6 +806,7 @@ export function parseDailyTripReportTable(
   baseRowOffset = 0,
   existingTripFingerprints?: Map<string, string>,
   seenTripFingerprintsInBatch = new Set<string>(),
+  registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult | null {
   if (rawRows.length < 3) return null;
 
@@ -839,6 +846,7 @@ export function parseDailyTripReportTable(
   let dieselCol = -1;
   let totalExpCol = -1;
   let truckTypeCol = -1;
+  let ownershipCol = -1;
   let rateCol = -1;
   let fuelRateCol = -1;
   let kmCol = -1;
@@ -861,6 +869,13 @@ export function parseDailyTripReportTable(
     dieselCol = header.findIndex((h) => h.includes("DIESEL"));
     totalExpCol = header.findIndex((h) => h.includes("TOTAL EXPENSE"));
     truckTypeCol = header.findIndex((h) => h.includes("TRUCK TYPE") || h === "TYPE");
+    ownershipCol = header.findIndex(
+      (h) =>
+        h.includes("OWNERSHIP") ||
+        h.includes("FLEET TYPE") ||
+        h === "SUBCON" ||
+        h.includes("TRUCKER"),
+    );
     rateCol = header.findIndex(
       (h) =>
         h === "RATE" ||
@@ -883,7 +898,7 @@ export function parseDailyTripReportTable(
     }
   }
 
-  const fleetTrucks = getFleetTrucks();
+  const fleetTrucks = registeredTrucks && registeredTrucks.length > 0 ? registeredTrucks : getFleetTrucks();
 
   for (let r = 0; r < rawRows.length; r++) {
     const row = rawRows[r];
@@ -977,11 +992,26 @@ export function parseDailyTripReportTable(
     const totalExpVal = totalExpCol >= 0 ? cleanNumeric(row[totalExpCol]) : null;
     const truckType = normalizeTruckType(truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "") : undefined);
 
+    const rawOwnership = ownershipCol >= 0 ? String(row[ownershipCol] ?? "").trim() : "";
+    const rawTruckType = truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "").trim() : "";
+
     let truckOwnership: "Owned" | "Subcontracted" = "Owned";
     const regTruck = fleetTrucks.find((t) => t.plateNumber.replace(/\s+/g, "").toUpperCase() === plate.replace(/\s+/g, "").toUpperCase());
     if (regTruck) {
       truckOwnership = regTruck.ownershipType;
-    } else if (totalExpVal != null && totalExpVal > 0 && diesel == null && drvRate == null && hlpRate == null) {
+    } else if (
+      rawOwnership.toLowerCase().includes("sub") ||
+      rawTruckType.toLowerCase().includes("sub") ||
+      plate.includes("SUBCON") ||
+      plate.startsWith("SUB-")
+    ) {
+      truckOwnership = "Subcontracted";
+    } else if (
+      ((totalExpVal != null && totalExpVal > 0) || (other != null && other > 0)) &&
+      !diesel &&
+      !drvRate &&
+      !hlpRate
+    ) {
       truckOwnership = "Subcontracted";
     }
 
@@ -1083,6 +1113,7 @@ export function parseDailyTripReportWorkbook(
   workbook: XLSX.WorkBook,
   existingWaybills?: Set<string>,
   existingTripFingerprints?: Map<string, string>,
+  registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult | null {
   const stagedRows: StagedDeliveryRow[] = [];
   const seenWaybillsInBatch = new Set<string>();
@@ -1109,6 +1140,7 @@ export function parseDailyTripReportWorkbook(
       totalRawRows,
       existingTripFingerprints,
       seenTripFingerprintsInBatch,
+      registeredTrucks,
     );
 
     if (sheetResult && sheetResult.rows.length > 0) {
@@ -1198,10 +1230,11 @@ export function parseXlsxDeliveryImport(
   data: ArrayBuffer | Uint8Array,
   existingWaybills?: Set<string>,
   existingTripFingerprints?: Map<string, string>,
+  registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult {
   try {
     const workbook = XLSX.read(data, { type: "array", cellDates: true });
-    const dtrResult = parseDailyTripReportWorkbook(workbook, existingWaybills, existingTripFingerprints);
+    const dtrResult = parseDailyTripReportWorkbook(workbook, existingWaybills, existingTripFingerprints, registeredTrucks);
     if (dtrResult && dtrResult.rows.length > 0) {
       return dtrResult;
     }
@@ -1231,7 +1264,7 @@ export function parseXlsxDeliveryImport(
       ],
     };
   }
-  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints);
+  return parseDeliveryImportFromTable(table, existingWaybills, existingTripFingerprints, registeredTrucks);
 }
 
 /**

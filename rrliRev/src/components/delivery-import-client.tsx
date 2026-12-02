@@ -150,7 +150,7 @@ export function DeliveryExcelImportClient({
     setFileName(name);
 
     try {
-      const result = parseDeliveryImport(content, existingWaybills, existingTripFingerprints);
+      const result = parseDeliveryImport(content, existingWaybills, existingTripFingerprints, liveTrucks);
       if (result.errors.length > 0 && result.rows.length === 0) {
         setErrorMessage(result.errors.join(". "));
         return;
@@ -178,7 +178,7 @@ export function DeliveryExcelImportClient({
     setFileName(name);
 
     try {
-      const result = parseXlsxDeliveryImport(buffer, existingWaybills, existingTripFingerprints);
+      const result = parseXlsxDeliveryImport(buffer, existingWaybills, existingTripFingerprints, liveTrucks);
       if (result.errors.length > 0 && result.rows.length === 0) {
         setErrorMessage(result.errors.join(". "));
         return;

@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { RoundedSelect } from "@/components/rounded-select";
 import {
   addDeliveryAttentionFlag,
   deleteDeliveryAttentionFlag,
   DELIVERY_FLAGS_CHANGED_EVENT,
   getDeliveryAttentionFlags,
-  PRESET_FLAG_SUGGESTIONS,
   toggleDeliveryAttentionFlag,
   type DeliveryAttentionFlag,
   type DeliveryFlagCategory,
@@ -322,7 +322,6 @@ export function DeliveryAttentionModal({
             type="button"
             className="routex-dialog-close"
             aria-label="Close dialog"
-            title="Close (Esc)"
             onClick={onClose}
             style={{
               background: "transparent",
@@ -349,126 +348,81 @@ export function DeliveryAttentionModal({
             gap: "16px",
           }}
         >
-          {/* Quick Flag Form */}
+          {/* Add Flag Form */}
           {canManage ? (
             <form
               onSubmit={handleAddFlag}
               style={{
                 display: "flex",
-                flexDirection: "column",
-                gap: "10px",
-                padding: "14px 16px",
-                borderRadius: "10px",
-                border: "1px dashed var(--color-border, #e2e8f0)",
-                background: "var(--color-surface-subtle, #f8fafc)",
+                gap: "8px",
+                alignItems: "center",
+                flexWrap: "wrap",
               }}
             >
-              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                <select
-                  aria-label="Flag category"
+              <div style={{ minWidth: "170px" }}>
+                <RoundedSelect
+                  ariaLabel="Flag category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as DeliveryFlagCategory)}
-                  style={{
-                    height: "38px",
-                    padding: "0 10px",
-                    borderRadius: "8px",
-                    border: "1.5px solid var(--color-border, #cbd5e1)",
-                    background: "var(--color-surface, #ffffff)",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    color: "var(--color-text-primary, #0f172a)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <option value="missing_document">Missing Document</option>
-                  <option value="attention_needed">Attention Needed</option>
-                  <option value="general_note">General Note</option>
-                </select>
-
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder="e.g. Awaiting client-signed receiving copy, Need gate pass..."
-                  aria-label="Attention item description"
-                  style={{
-                    flex: 1,
-                    minWidth: "200px",
-                    height: "38px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1.5px solid var(--color-border, #cbd5e1)",
-                    background: "var(--color-surface, #ffffff)",
-                    fontSize: "13px",
-                    color: "var(--color-text-primary, #0f172a)",
-                  }}
+                  options={[
+                    { value: "missing_document", label: "Missing Document" },
+                    { value: "attention_needed", label: "Attention Needed" },
+                    { value: "general_note", label: "General Note" },
+                  ]}
+                  onChange={(value) => setCategory(value as DeliveryFlagCategory)}
                 />
+              </div>
 
-                <button
-                  type="submit"
-                  className="primary-action-button"
-                  disabled={!inputText.trim()}
-                  style={{
-                    height: "38px",
-                    padding: "0 14px",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    whiteSpace: "nowrap",
-                  }}
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder="Describe missing document or follow-up…"
+                aria-label="Attention item description"
+                style={{
+                  flex: 1,
+                  minWidth: "200px",
+                  height: "38px",
+                  padding: "0 12px",
+                  borderRadius: "9px",
+                  border: "1px solid var(--color-border, #cbd5e1)",
+                  background: "var(--glass-surface-strong, #ffffff)",
+                  fontSize: "13px",
+                  color: "var(--color-text-primary, #0f172a)",
+                }}
+              />
+
+              <button
+                type="submit"
+                className="primary-action-button"
+                disabled={!inputText.trim()}
+                style={{
+                  height: "38px",
+                  padding: "0 14px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <svg
-                    width="11"
-                    height="11"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                    <line x1="4" y1="22" x2="4" y2="15" />
-                  </svg>
-                  <span>Flag</span>
-                </button>
-              </div>
-
-              {/* Quick Suggestions Pills */}
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted, #94a3b8)" }}>
-                  Quick flag:
-                </span>
-                {PRESET_FLAG_SUGGESTIONS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setInputText(preset.text);
-                      setCategory(preset.category);
-                      inputRef.current?.focus();
-                    }}
-                    style={{
-                      background: "var(--color-surface, #ffffff)",
-                      border: "1px solid var(--color-border, #cbd5e1)",
-                      borderRadius: "6px",
-                      padding: "3px 8px",
-                      fontSize: "11px",
-                      fontWeight: 500,
-                      color: "var(--color-text-secondary, #475569)",
-                      cursor: "pointer",
-                      transition: "all 0.15s ease",
-                    }}
-                    title={preset.text}
-                  >
-                    + {preset.label}
-                  </button>
-                ))}
-              </div>
+                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                  <line x1="4" y1="22" x2="4" y2="15" />
+                </svg>
+                <span>Flag</span>
+              </button>
             </form>
           ) : null}
 

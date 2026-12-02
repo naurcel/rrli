@@ -176,6 +176,19 @@ export function deleteBrowserPreviewExpense(id: string): boolean {
   return false;
 }
 
+export function deleteBrowserPreviewExpensesByIds(ids: readonly string[]): void {
+  const idSet = new Set(ids.filter(Boolean));
+  if (idSet.size === 0) return;
+  for (const id of idSet) {
+    recordDeletedCompanyExpenseId(id);
+  }
+  const current = readBrowserPreviewExpenses();
+  const filtered = current.filter((item) => !idSet.has(item.id));
+  if (filtered.length !== current.length) {
+    writeBrowserPreviewExpenses(filtered);
+  }
+}
+
 export function clearBrowserPreviewExpenses(): void {
   if (DEFAULT_SEED_ID) {
     recordDeletedCompanyExpenseId(DEFAULT_SEED_ID);

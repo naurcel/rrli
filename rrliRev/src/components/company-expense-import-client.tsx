@@ -22,6 +22,7 @@ import {
 } from "@/features/finance/company-expense-import-parser";
 import {
   batchUpsertBrowserPreviewExpenses,
+  deleteBrowserPreviewExpensesByIds,
   readBrowserPreviewExpenses,
 } from "@/features/finance/browser-preview-expenses";
 import type { CompanyExpense } from "@/features/finance/company-expense-domain";
@@ -73,6 +74,10 @@ export function CompanyExpenseImportClient({
     duplicateCount: number;
     errors: { description: string; reason: string }[];
   } | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const [showUndoConfirm, setShowUndoConfirm] = useState(false);
+  const [isUndone, setIsUndone] = useState(false);
+  const [undoneCount, setUndoneCount] = useState(0);
 
   const searchInputId = useId();
 
@@ -473,6 +478,45 @@ export function CompanyExpenseImportClient({
       toast.success(`Offline fallback: saved ${fallbackCreated.length} transactions locally.`);
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function handleUndoImport() {
+    if (!importResult || importResult.committedExpenses.length === 0) return;
+    const expenseIds = importResult.committedExpenses.map((e) => e.id).filter(Boolean);
+    if (expenseIds.length === 0) return;
+
+    setUndoing(true);
+    try {
+      const res = await fetch("/api/finance/import/undo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batchName: importResult.batchName,
+          expenseIds,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        removedCount?: number;
+        message?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message ?? "Failed to undo finance import batch.");
+      }
+
+      deleteBrowserPreviewExpensesByIds(expenseIds);
+      setIsUndone(true);
+      setUndoneCount(data.removedCount ?? expenseIds.length);
+      setShowUndoConfirm(false);
+      toast.success("Finance import batch undone", {
+        description: `Removed ${data.removedCount ?? expenseIds.length} imported transactions.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to undo finance import batch.";
+      toast.error(msg);
+    } finally {
+      setUndoing(false);
     }
   }
 
@@ -1173,11 +1217,34 @@ export function CompanyExpenseImportClient({
         <section className="records-card" aria-label="Import Batch Results">
           <div className="records-heading">
             <div>
-              <h2>Import Batch Completed</h2>
+              <h2>{isUndone ? "Import Batch Undone" : "Import Batch Completed"}</h2>
               <p>Batch Reference: {importResult.batchName}</p>
             </div>
-            <div style={{ display: "flex", gap: "10px" }}>
-              <button type="button" className="secondary-button" onClick={resetImportFlow}>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              {!isUndone && importResult.committedExpenses.length > 0 ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  style={{
+                    color: "var(--color-danger, #dc2626)",
+                    borderColor: "rgba(220, 38, 38, 0.35)",
+                  }}
+                  disabled={undoing}
+                  onClick={() => setShowUndoConfirm(true)}
+                >
+                  {undoing ? "Undoing…" : "Undo Import"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setIsUndone(false);
+                  setUndoneCount(0);
+                  setShowUndoConfirm(false);
+                  resetImportFlow();
+                }}
+              >
                 Import Another Batch
               </button>
               <Link
@@ -1188,6 +1255,23 @@ export function CompanyExpenseImportClient({
               </Link>
             </div>
           </div>
+
+          {isUndone ? (
+            <div
+              style={{
+                margin: "16px 22px 0",
+                padding: "12px 14px",
+                borderRadius: "10px",
+                background: "rgba(220, 38, 38, 0.08)",
+                border: "1px solid rgba(220, 38, 38, 0.25)",
+                color: "var(--color-danger, #b91c1c)",
+                fontSize: "13px",
+                fontWeight: 600,
+              }}
+            >
+              Undid this import batch: removed {undoneCount} transactions from the Finance Ledger.
+            </div>
+          ) : null}
 
           <div style={{ padding: "20px 22px", borderTop: "1px solid var(--line)" }}>
             <div className="import-metric-grid">
@@ -1246,6 +1330,37 @@ export function CompanyExpenseImportClient({
             </div>
           </div>
         </section>
+      ) : null}
+
+      {showUndoConfirm && importResult ? (
+        <div className="routex-dialog-layer" role="dialog" aria-modal="true" style={{ zIndex: 1100 }}>
+          <div className="routex-dialog-backdrop" onClick={() => !undoing && setShowUndoConfirm(false)} />
+          <div className="routex-dialog" style={{ maxWidth: "440px", width: "100%", borderRadius: "14px", padding: "20px 22px" }}>
+            <h3 style={{ margin: "0 0 8px", fontSize: "16px", fontWeight: 700 }}>Undo Finance Import?</h3>
+            <p style={{ margin: "0 0 18px", fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+              This will permanently remove all {importResult.committedExpenses.length} transactions committed in batch{" "}
+              <strong>{importResult.batchName}</strong> from the Finance Ledger.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={undoing}
+                onClick={() => setShowUndoConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-confirm-button"
+                disabled={undoing}
+                onClick={handleUndoImport}
+              >
+                {undoing ? "Undoing…" : `Undo ${importResult.committedExpenses.length} Transactions`}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </>
   );
