@@ -21,10 +21,10 @@ import {
 import { readBrowserPreviewTrucks } from "@/features/deliveries/browser-preview-trucks";
 import {
   BASE_HELPERS,
-  checkCrewDateAvailability,
   formatCrewMemberOptionLabel,
   getFleetCrew,
   isCrewMemberEligibleForNewDelivery,
+  validateDeliveryCrewAssignment,
   type FleetCrewMember,
 } from "@/features/deliveries/driver-registry";
 import { getFleetTrucks } from "@/features/deliveries/truck-registry";
@@ -1176,44 +1176,15 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       }
     }
 
-    // Crew Same-Date Double-Booking check (exempt current delivery being edited)
-    const allDeliveriesForCheck = readBrowserPreviewDeliveries();
-    const currentRef = existingDelivery?.id || resolvedEditId || propEditDeliveryId || values.waybillNumber;
-    if (driverName.trim()) {
-      const dConflict = checkCrewDateAvailability({
-        employeeName: driverName,
-        deliveryDate: values.deliveryDate,
-        currentWaybillOrId: currentRef,
-        deliveries: allDeliveriesForCheck,
-      });
-      if (!dConflict.ok) {
-        triggerSubmitError(dConflict.message);
-        return;
-      }
-    }
-    if (helper1Name.trim()) {
-      const h1Conflict = checkCrewDateAvailability({
-        employeeName: helper1Name,
-        deliveryDate: values.deliveryDate,
-        currentWaybillOrId: currentRef,
-        deliveries: allDeliveriesForCheck,
-      });
-      if (!h1Conflict.ok) {
-        triggerSubmitError(h1Conflict.message);
-        return;
-      }
-    }
-    if (hasSecondHelper && helper2Name.trim()) {
-      const h2Conflict = checkCrewDateAvailability({
-        employeeName: helper2Name,
-        deliveryDate: values.deliveryDate,
-        currentWaybillOrId: currentRef,
-        deliveries: allDeliveriesForCheck,
-      });
-      if (!h2Conflict.ok) {
-        triggerSubmitError(h2Conflict.message);
-        return;
-      }
+    const crewValidation = validateDeliveryCrewAssignment({
+      driverName,
+      helperName: helper1Name,
+      helper2Name,
+      hasSecondHelper,
+    });
+    if (!crewValidation.ok) {
+      triggerSubmitError(crewValidation.message);
+      return;
     }
     if (values.deliveryDate < "2024-01-01") {
       triggerSubmitError("Delivery date cannot be earlier than company foundation year (2024).");

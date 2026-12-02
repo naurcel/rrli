@@ -10,7 +10,10 @@ import {
   listBackdatingTickets,
 } from "./delivery-backdating-ticket-store.ts";
 import { parseDeliveryImport } from "./delivery-import-parser.ts";
-import { checkCrewDateAvailability } from "./driver-registry.ts";
+import {
+  checkCrewDateAvailability,
+  validateDeliveryCrewAssignment,
+} from "./driver-registry.ts";
 import {
   correctSmallMockDelivery,
   deleteSmallMockDelivery,
@@ -292,7 +295,27 @@ test("Case 5: UI surfaces 409 conflict and API errors cleanly to the user", () =
     "utf8",
   );
   assert.match(apiRouteSource, /code:\s*"DUPLICATE_WAYBILL"/);
-  assert.match(apiRouteSource, /code:\s*"CREW_DATE_CONFLICT"/);
+  assert.match(apiRouteSource, /validateDeliveryCrewAssignment/);
   assert.match(apiRouteSource, /"VERSION_CONFLICT"/);
   assert.match(apiRouteSource, /status:\s*409/);
+
+  const dupCrew = validateDeliveryCrewAssignment({
+    driverName: "Juan Dela Cruz",
+    helperName: "Juan Dela Cruz",
+  });
+  assert.equal(dupCrew.ok, false);
+
+  const missingHelper = validateDeliveryCrewAssignment({
+    driverName: "Juan Dela Cruz",
+    helperName: "",
+  });
+  assert.equal(missingHelper.ok, false);
+
+  const validCrew = validateDeliveryCrewAssignment({
+    driverName: "Juan Dela Cruz",
+    helperName: "Pedro Santos",
+    helper2Name: "Mario Reyes",
+    hasSecondHelper: true,
+  });
+  assert.equal(validCrew.ok, true);
 });

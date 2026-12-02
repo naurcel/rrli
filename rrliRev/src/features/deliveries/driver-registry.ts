@@ -269,3 +269,68 @@ export function checkCrewDateAvailability(input: {
   }
   return { ok: true };
 }
+
+/**
+ * Validates RRLI crew rules for a single delivery:
+ * - Exactly 1 driver is required.
+ * - 1 to 2 helpers are required.
+ * - The same person cannot be assigned twice within the same delivery.
+ * (Assigning the same person to multiple deliveries on the same day is permitted.)
+ */
+export function validateDeliveryCrewAssignment(input: {
+  driverName?: string | null;
+  helperName?: string | null;
+  helper2Name?: string | null;
+  hasSecondHelper?: boolean;
+}): { ok: true } | { ok: false; code: "CREW_REQUIRED" | "CREW_DUPLICATE"; message: string } {
+  const driver = (input.driverName ?? "").trim();
+  if (!driver) {
+    return {
+      ok: false,
+      code: "CREW_REQUIRED",
+      message: "Exactly 1 driver is required for each delivery.",
+    };
+  }
+
+  const helperParts = (input.helperName ?? "")
+    .split(/[,/&]/)
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const helper2 = input.hasSecondHelper ? (input.helper2Name ?? "").trim() : "";
+  const allHelpers = helper2 ? [...helperParts, helper2] : helperParts;
+
+  if (allHelpers.length === 0) {
+    return {
+      ok: false,
+      code: "CREW_REQUIRED",
+      message: "At least 1 helper (1 to 2 helpers) is required for each delivery.",
+    };
+  }
+  if (allHelpers.length > 2) {
+    return {
+      ok: false,
+      code: "CREW_REQUIRED",
+      message: "A delivery can have at most 2 helpers.",
+    };
+  }
+
+  const seen = new Map<string, string>();
+  const entries = [
+    { role: "Driver", name: driver },
+    ...allHelpers.map((name, idx) => ({ role: `Helper ${idx + 1}`, name })),
+  ];
+  for (const entry of entries) {
+    const key = entry.name.toLowerCase();
+    const prevRole = seen.get(key);
+    if (prevRole) {
+      return {
+        ok: false,
+        code: "CREW_DUPLICATE",
+        message: `"${entry.name}" cannot be assigned as both ${prevRole} and ${entry.role} on the same delivery.`,
+      };
+    }
+    seen.set(key, entry.role);
+  }
+
+  return { ok: true };
+}

@@ -27,9 +27,9 @@ import {
 export const dynamic = "force-dynamic";
 import { getFleetTrucks, registerFleetTruck } from "@/features/deliveries/truck-registry";
 import {
-  checkCrewDateAvailability,
   isCrewMemberEligibleForNewDelivery,
   registerFleetDriver,
+  validateDeliveryCrewAssignment,
 } from "@/features/deliveries/driver-registry";
 import { verifyServerPermission } from "@/lib/auth/server-session";
 import { isSupabaseConfigured, getServiceRoleKey } from "@/lib/config/env";
@@ -477,37 +477,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // Crew Same-Date Conflict Check (An employee cannot be assigned to multiple trips on the same date)
-    const allExistingDeliveries = [
-      ...SMALL_MOCK_DATABASE.deliveries.map((d) => ({
-        id: d.record.id,
-        waybillNumber: d.record.waybillNumber,
-        deliveryDate: d.record.deliveryDate,
-        driverName: (d as unknown as { driverName?: string | null }).driverName ?? SMALL_MOCK_DATABASE.drivers.find((dr) => dr.id === d.driverId)?.fullName ?? null,
-        helperName: (d as unknown as { helperName?: string | null }).helperName ?? SMALL_MOCK_DATABASE.helpers.find((hl) => hl.id === d.helperId)?.fullName ?? null,
-      })),
-      ...dynamicMockDeliveries.map((d) => ({
-        id: d.record.id,
-        waybillNumber: d.record.waybillNumber,
-        deliveryDate: d.record.deliveryDate,
-        driverName: (d as unknown as { driverName?: string | null }).driverName ?? null,
-        helperName: (d as unknown as { helperName?: string | null }).helperName ?? null,
-      })),
-    ];
+    const crewValidation = validateDeliveryCrewAssignment({
+      driverName: parsed.data.driverName,
+      helperName: parsed.data.helperName,
+      helper2Name: parsed.data.helper2Name,
+      hasSecondHelper: parsed.data.hasSecondHelper,
+    });
+    if (!crewValidation.ok) {
+      return NextResponse.json(
+        { ok: false, code: crewValidation.code, message: crewValidation.message },
+        { status: 400 },
+      );
+    }
 
     if (parsed.data.driverName.trim()) {
       const driverEligibility = isCrewMemberEligibleForNewDelivery(parsed.data.driverName);
       if (!driverEligibility.ok) {
         return NextResponse.json({ ok: false, code: "CREW_INACTIVE", message: driverEligibility.message }, { status: 400 });
-      }
-      const driverConflict = checkCrewDateAvailability({
-        employeeName: parsed.data.driverName,
-        deliveryDate: parsed.data.deliveryDate,
-        currentWaybillOrId: effectiveWaybill,
-        deliveries: allExistingDeliveries,
-      });
-      if (!driverConflict.ok) {
-        return NextResponse.json({ ok: false, code: "CREW_DATE_CONFLICT", message: driverConflict.message }, { status: 409 });
       }
     }
 
@@ -516,30 +502,12 @@ export async function POST(request: Request) {
       if (!helper1Eligibility.ok) {
         return NextResponse.json({ ok: false, code: "CREW_INACTIVE", message: helper1Eligibility.message }, { status: 400 });
       }
-      const helper1Conflict = checkCrewDateAvailability({
-        employeeName: parsed.data.helperName,
-        deliveryDate: parsed.data.deliveryDate,
-        currentWaybillOrId: effectiveWaybill,
-        deliveries: allExistingDeliveries,
-      });
-      if (!helper1Conflict.ok) {
-        return NextResponse.json({ ok: false, code: "CREW_DATE_CONFLICT", message: helper1Conflict.message }, { status: 409 });
-      }
     }
 
     if (parsed.data.hasSecondHelper && parsed.data.helper2Name && parsed.data.helper2Name.trim()) {
       const helper2Eligibility = isCrewMemberEligibleForNewDelivery(parsed.data.helper2Name);
       if (!helper2Eligibility.ok) {
         return NextResponse.json({ ok: false, code: "CREW_INACTIVE", message: helper2Eligibility.message }, { status: 400 });
-      }
-      const helper2Conflict = checkCrewDateAvailability({
-        employeeName: parsed.data.helper2Name,
-        deliveryDate: parsed.data.deliveryDate,
-        currentWaybillOrId: effectiveWaybill,
-        deliveries: allExistingDeliveries,
-      });
-      if (!helper2Conflict.ok) {
-        return NextResponse.json({ ok: false, code: "CREW_DATE_CONFLICT", message: helper2Conflict.message }, { status: 409 });
       }
     }
 
