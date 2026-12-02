@@ -133,7 +133,7 @@ export default function SettingsPage() {
   const [clearSubmitting, setClearSubmitting] = useState(false);
 
   // Design Preferences state & Dark mode sync
-  type SettingsTab = "account" | "appearance" | "security" | "export";
+  type SettingsTab = "account" | "appearance" | "security" | "export" | "about";
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
 
   const ALL_TIME_RANGE: DateRange = { startDate: null, endDate: null };
@@ -190,6 +190,7 @@ export default function SettingsPage() {
       if (hash === "appearance" || hash === "design" || hash === "preferences") setActiveTab("appearance");
       else if (hash === "security") setActiveTab("security");
       else if (hash === "export" || hash === "data-export") setActiveTab("export");
+      else if (hash === "about") setActiveTab("about");
       else if (hash === "account") setActiveTab("account");
     }
   }, []);
@@ -816,6 +817,17 @@ export default function SettingsPage() {
                   ) : null}
                 </button>
               )}
+              <button
+                type="button"
+                role="tab"
+                id="tab-about"
+                aria-selected={activeTab === "about"}
+                aria-controls="panel-about"
+                className={`settings-tab-btn${activeTab === "about" ? " active" : ""}`}
+                onClick={() => handleSelectTab("about")}
+              >
+                About
+              </button>
             </nav>
           </aside>
 
@@ -1714,6 +1726,60 @@ export default function SettingsPage() {
                   periodLabel={formatDateRange(range)}
                   dateRangePicker={<GlobalDateRangePicker />}
                 />
+              </div>
+            )}
+
+            {activeTab === "about" && (
+              <div id="panel-about" role="tabpanel" aria-labelledby="tab-about" className="settings-tab-panel">
+                <article className="settings-card" style={{ padding: "28px 26px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "18px" }}>
+                    <img
+                      src={isDark ? "/images/routex-logo-dark.png" : "/images/routex-logo-light.png"}
+                      alt="RouteX"
+                      style={{ height: "42px", width: "auto", objectFit: "contain" }}
+                    />
+
+                    <div>
+                      <h2 style={{ margin: "0 0 6px", fontSize: "17px", fontWeight: 700 }}>
+                        RouteX — Logistics Operations &amp; Finance
+                      </h2>
+                      <p style={{ margin: 0, fontSize: "13px", lineHeight: 1.6, color: "var(--color-text-secondary)" }}>
+                        Built for Redeemed Route Logistics Inc. (RRLI) to manage delivery trips, multi-store drop-offs,
+                        POD verification, fleet profitability, and company finance.
+                      </p>
+                    </div>
+
+                    <div
+                      style={{
+                        width: "100%",
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                        gap: "12px",
+                        paddingTop: "16px",
+                        borderTop: "1px solid var(--line)",
+                      }}
+                    >
+                      <div>
+                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          Organization
+                        </span>
+                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>Redeemed Route Logistics Inc.</strong>
+                      </div>
+                      <div>
+                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          Version
+                        </span>
+                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>RouteX v2.0</strong>
+                      </div>
+                      <div>
+                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          Workspace Theme
+                        </span>
+                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>{isDark ? "Dark Mode" : "Light Mode"}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </article>
               </div>
             )}
           </div>
