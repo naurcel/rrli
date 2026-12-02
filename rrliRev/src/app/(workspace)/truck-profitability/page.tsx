@@ -669,20 +669,28 @@ export default function TruckProfitabilityPage() {
   }, []);
 
   const allFleetTrucks = useMemo(() => {
+    const tripPlates = new Set<string>();
+    for (const trip of dateFilteredTrips) {
+      const cleanPlate = trip.plateNumber?.trim().toUpperCase();
+      if (cleanPlate) tripPlates.add(cleanPlate);
+    }
+
     const byPlate = new Map<string, FleetTruck>();
     for (const truck of apiTrucks) {
       const key = truck.plateNumber.trim().toUpperCase();
-      byPlate.set(key, truck);
+      if (!deletedPlates.has(key) || tripPlates.has(key)) {
+        byPlate.set(key, truck);
+      }
     }
     for (const truck of localTrucks) {
       const key = truck.plateNumber.trim().toUpperCase();
-      if (!deletedPlates.has(key)) {
+      if (!deletedPlates.has(key) || tripPlates.has(key)) {
         byPlate.set(key, truck);
       }
     }
     for (const trip of dateFilteredTrips) {
       const cleanPlate = trip.plateNumber?.trim().toUpperCase();
-      if (!cleanPlate || byPlate.has(cleanPlate) || deletedPlates.has(cleanPlate)) continue;
+      if (!cleanPlate || byPlate.has(cleanPlate)) continue;
       const derivedCap = classifyStorageCapabilityFromTemperature(trip.truckTemperature);
       const capability = getTruckStorageCapability(
         cleanPlate,
@@ -1469,7 +1477,11 @@ export default function TruckProfitabilityPage() {
       }
 
       deleteBrowserPreviewTruck(truckToDelete.plateNumber);
-      setDeletedPlates((prev) => new Set([...prev, truckToDelete.plateNumber.toUpperCase()]));
+      const deletedKey = truckToDelete.plateNumber.trim().toUpperCase();
+      setApiTrucks((prev) =>
+        prev.filter((t) => t.plateNumber.trim().toUpperCase() !== deletedKey),
+      );
+      setDeletedPlates((prev) => new Set([...prev, deletedKey]));
       setFeedback({
         tone: "success",
         text: `Truck ${truckToDelete.plateNumber} was deleted successfully.`,

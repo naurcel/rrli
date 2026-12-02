@@ -388,8 +388,8 @@ export async function DELETE(request: Request) {
     );
     const updateQuery = supabase.from("trucks").update({ is_active: false });
     const filteredQuery = isUuid
-      ? updateQuery.or(`id.eq.${identifier},plate_number.eq.${identifier.toUpperCase()}`)
-      : updateQuery.eq("plate_number", identifier.toUpperCase());
+      ? updateQuery.or(`id.eq.${identifier},plate_number.ilike.${identifier.trim()}`)
+      : updateQuery.ilike("plate_number", identifier.trim());
     const { data: deactivatedTruck, error } = await filteredQuery
       .select("id")
       .maybeSingle();
