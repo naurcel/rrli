@@ -157,7 +157,12 @@ export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null
 
       const now = Date.now();
       const cached = serverActorCache.get(user.id);
-      if (cached && cached.expiresAt > now) {
+      // An account still in initial setup is always re-read: the cache is per server
+      // instance, so a stale entry would send the user back to /initial-setup after finishing.
+      const cachedSetupPending = Boolean(
+        cached?.actor && (cached.actor.mustChangePassword || !cached.actor.hasSecurityQuestion),
+      );
+      if (cached && cached.expiresAt > now && !cachedSetupPending) {
         return cached.actor;
       }
 

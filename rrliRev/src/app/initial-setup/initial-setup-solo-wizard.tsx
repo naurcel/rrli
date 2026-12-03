@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   PREDEFINED_SECURITY_QUESTIONS,
@@ -37,7 +36,6 @@ type SetupPhase =
   | "outro-complete";
 
 export function InitialSetupSoloWizard({ actor }: { actor: ActorInfo }) {
-  const router = useRouter();
 
   // Orchestrated phase state & smooth blur-fade transition state
   const [phase, setPhase] = useState<SetupPhase>("intro");
@@ -370,8 +368,9 @@ export function InitialSetupSoloWizard({ actor }: { actor: ActorInfo }) {
         }, 2200);
 
         scheduleTimer(() => {
-          router.push("/dashboard");
-          router.refresh();
+          // Full page load, replacing this entry: the client router could otherwise reuse a
+          // prefetched "go to setup" redirect, and Back would return to the finished wizard.
+          window.location.replace("/dashboard");
         }, 3050);
       }, 450);
     } catch (err) {

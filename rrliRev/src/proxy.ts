@@ -78,7 +78,10 @@ export async function proxy(request: NextRequest) {
         const now = Date.now();
         const cached = proxyProfileCache.get(user.id);
         let profileRow: ProxyProfileRow | null = null;
-        if (cached && cached.expiresAt > now) {
+        // An account still in initial setup is never served from cache: the cache is per
+        // server instance, so a stale "setup pending" entry would send the user back to
+        // /initial-setup right after they finish it.
+        if (cached && cached.expiresAt > now && cached.row?.must_change_password !== true) {
           profileRow = cached.row;
         } else {
           const { data } = await supabase

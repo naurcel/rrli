@@ -609,6 +609,11 @@ export async function POST(request: Request) {
           // Ignore if not present in memory store
         }
 
+        // Clear again now that the profile is saved: a request that arrived during the save
+        // could have cached the old "setup pending" state.
+        invalidateServerActorCache(actor.id);
+        invalidateProxyProfileCache(actor.id);
+
         recordAuditEntry({
           actorId: actor.id,
           actorEmail: actor.email,
