@@ -61,7 +61,7 @@ export const FRIENDLY_PERMISSIONS: readonly FriendlyPermissionDefinition[] = [
   {
     key: "deliveries:edit",
     title: "Edit Delivery Records (Edit)",
-    description: "Modify active delivery records, trip dates, crew assignments, and operational notes.",
+    description: "Modify active delivery records, trip dates, drop-off locations and counts, crew assignments, and operational notes.",
     category: "deliveries",
     categoryLabel: "Deliveries & Dispatch",
   },
@@ -69,13 +69,6 @@ export const FRIENDLY_PERMISSIONS: readonly FriendlyPermissionDefinition[] = [
     key: "deliveries:delete",
     title: "Delete Delivery Records (Delete)",
     description: "Permanently delete delivery trip entries with documented reason in compliance audit history.",
-    category: "deliveries",
-    categoryLabel: "Deliveries & Dispatch",
-  },
-  {
-    key: "dropoffs:manage",
-    title: "Manage Drop-offs",
-    description: "Add, modify, and sequence multi-stop drop-off locations and delivery quantities per trip.",
     category: "deliveries",
     categoryLabel: "Deliveries & Dispatch",
   },
@@ -202,3 +195,41 @@ export function getFriendlyPermission(key: Permission): FriendlyPermissionDefini
     categoryLabel: "User Management & Audit",
   };
 }
+
+/**
+ * Authority that only the Superadmin has. These are not grantable permissions: they are
+ * hard-coded Superadmin checks in the API routes. Shown read-only on the Superadmin's
+ * permissions view so the difference from Admin is visible.
+ */
+export const SUPERADMIN_EXCLUSIVE_AUTHORITIES: readonly { key: string; title: string; description: string }[] = [
+  {
+    key: "protected-account",
+    title: "Protected Account",
+    description: "Cannot be edited, restricted, deactivated, or deleted by anyone else.",
+  },
+  {
+    key: "manage-admins",
+    title: "Manage Administrators",
+    description: "Grant or revoke the Admin role, and change an Admin's permissions or departments.",
+  },
+  {
+    key: "manage-departments",
+    title: "Create & Archive Departments",
+    description: "Create new departments, archive departments, and edit the Admin department.",
+  },
+  {
+    key: "permanent-deletion",
+    title: "Permanently Delete Accounts",
+    description: "Permanently delete user accounts and view the Historical / Deleted users list.",
+  },
+  {
+    key: "purge-audit",
+    title: "Purge Audit Logs",
+    description: "Clear the audit trail from User Management.",
+  },
+  {
+    key: "clear-data",
+    title: "Clear Workspace Data",
+    description: "Permanently clear deliveries, finance records, or all data (Settings → Superadmin Data Management).",
+  },
+];

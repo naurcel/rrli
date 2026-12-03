@@ -28,6 +28,7 @@ import {
   resolveStaffAvatarUrl,
 } from "./components/DiscordRosterSidebar";
 import { DiscordCategorySection } from "./components/DiscordCategorySection";
+import { SuperadminAuthoritySection } from "./components/SuperadminAuthoritySection";
 import { DiscordCreateRoleModal } from "./components/DiscordCreateRoleModal";
 
 export type BuiltInRoleKey = "superadmin" | UserRole;
@@ -1141,6 +1142,8 @@ export function DiscordPermissionsManager({
 
               {/* PERMISSION CATEGORIES (MODULE-BASED) */}
               <div className="discord-categories-container">
+                {((selectedEntity.kind === "role" && selectedEntity.roleKey === "superadmin") ||
+                  (selectedEntity.kind === "user" && selectedUser?.isSuperadmin)) && <SuperadminAuthoritySection />}
                 {PERMISSION_CATEGORIES.map((cat) => {
                   const perms = permissionsByCategory.get(cat.id) || [];
                   return (
