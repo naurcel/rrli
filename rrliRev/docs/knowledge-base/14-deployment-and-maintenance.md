@@ -44,6 +44,28 @@ npm run dev                    # http://localhost:3000/login
 > [!CAUTION]
 > `npm run db:refresh` deletes all deliveries, drop-offs, delivery documents, and company finance rows in whatever Supabase project `.env.local` / `.env` points to. Use it only against local or disposable databases.
 
+### Backup and recovery (SRS Appendix B, TBD-005 and TBD-006)
+
+RouteX has **no automatic backups**: the Supabase project has no scheduled backups and no point-in-time recovery. The Superadmin keeps backups by hand. Recovery targets: at most one month of data lost (RPO), restored within 3 business days (RTO).
+
+**Making a backup** (at least monthly, and after any large import or correction):
+
+- **In the app:** Settings → Database Backup → Download Backup (Superadmin only; `GET /api/admin/backup`, audited as `database.backup_downloaded`). The JSON file holds every public table, every login account, and a list of stored files, but not the files themselves.
+- **With the script:** `npm run db:backup [-- <folder>]` reads the project in `.env.local` and writes `backups/routex-backup-<time>/backup.json` plus `files/`, which holds every file in the `delivery-documents` bucket (PODs, supporting documents, truck photos). It only reads from the database. `backups/` is git-ignored.
+
+Both include password hashes once migration `20261207000000_backup_auth_users` is applied, so restored users keep their passwords. Treat every backup as confidential: it holds personal data (RA 10173) and password hashes. Store it offline.
+
+**Restoring** (into a new, empty project only):
+
+1. Create a new Supabase project. Apply the migrations to it: `npx supabase link --project-ref <ref>`, then `npx supabase db push`.
+2. Write its `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to a separate file, for example `.env.restore`. Do not use `.env.local`.
+3. `npm run db:restore -- <backup folder or .json> --env-file .env.restore --check`. This reports schema differences and whether the target is empty, and changes nothing.
+4. `npm run db:restore -- <backup> --env-file .env.restore --confirm <ref>`. This recreates the accounts with their original ids and loads the tables, parents first. It then puts back the delivery finalization timestamps and uploads the files when the backup folder has them. It refuses a target that already has data, and a target that lacks a column holding backed-up data (`--allow-missing-columns` overrides the second check). Accounts backed up without a hash need `--temp-password <pw>` and must change that password at their next sign-in.
+5. Point the deployment's environment variables at the new project. Re-enter anything recorded after the backup from the Daily Trip Reports, and compare the dashboard totals with the last report.
+
+> [!NOTE]
+> Production differs from the migrations in places: for example, `delivery_activity.id` and `excel_import_rows.id` are bigint identity columns in production but uuids in the migrations. The restore lets the target generate those ids, since no other table references them, and `--check` lists every other difference before anything is written.
+
 ## 4. Deployment (Vercel)
 
 The repository contains no `vercel.json`. The expected project settings, which are not verifiable from the repository, are:

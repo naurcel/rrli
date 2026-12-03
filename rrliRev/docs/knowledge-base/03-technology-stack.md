@@ -43,6 +43,8 @@ rrliRev/
 │   └── samples/             # Sample import CSV and sample archive JSON
 ├── scripts/
 │   ├── seed-small-mock-database.ts   # npm run seed:small-mock
+│   ├── backup-database.ts            # npm run db:backup
+│   ├── restore-database.ts           # npm run db:restore
 │   └── refresh-databases.ts          # npm run db:refresh
 ├── src/
 │   ├── app/
@@ -83,6 +85,8 @@ npm run typecheck    # tsc --noEmit
 npm run build        # production build
 npm run seed:small-mock   # seed the small fixture into a local/disposable Supabase DB
 npm run db:refresh        # DESTRUCTIVE, see warning below
+npm run db:backup         # full backup of the .env.local project (read-only); see 14 — Backup and recovery
+npm run db:restore        # restore a backup into a new, empty project; see 14
 ```
 
 > [!CAUTION]

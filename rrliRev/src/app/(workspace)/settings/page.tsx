@@ -140,6 +140,34 @@ export default function SettingsPage() {
   const [backupKeyPassword, setBackupKeyPassword] = useState("");
   const [backupKeyFeedback, setBackupKeyFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [backupKeySubmitting, setBackupKeySubmitting] = useState(false);
+  const [databaseBackupDownloading, setDatabaseBackupDownloading] = useState(false);
+
+  async function handleDownloadDatabaseBackup() {
+    setDatabaseBackupDownloading(true);
+    try {
+      const res = await fetch("/api/admin/backup", { cache: "no-store" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.message || "The backup could not be created.");
+        return;
+      }
+      const blob = await res.blob();
+      const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = match?.[1] ?? "routex-backup.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Backup downloaded. Store it offline in a safe place.");
+    } catch {
+      toast.error("The backup could not be downloaded.");
+    } finally {
+      setDatabaseBackupDownloading(false);
+    }
+  }
   const [generatedBackupKey, setGeneratedBackupKey] = useState<string | null>(null);
   const [hasExistingBackupKey, setHasExistingBackupKey] = useState(false);
   const [backupKeyStatus, setBackupKeyStatus] = useState<BackupKeyStatus | null>(null);
@@ -1670,6 +1698,44 @@ export default function SettingsPage() {
               </div>
             </form>
           </section>
+
+          {actor.isSuperadmin && (
+            <section className="records-card settings-card-section" aria-label="Database Backup">
+              <div className="settings-section-header">
+                <div className="settings-section-header-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <ellipse cx="12" cy="5" rx="9" ry="3" />
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                    <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+                  </svg>
+                </div>
+                <div>
+                  <h2>Database Backup</h2>
+                  <p>RouteX has no automatic backups. Download a full backup at least once a month and after any large import or correction, and keep it offline.</p>
+                </div>
+              </div>
+
+              <div className="settings-form-body" style={{ display: "grid", gap: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", padding: "12px 14px", borderRadius: "10px", border: "1px solid var(--line)" }}>
+                  <div>
+                    <strong style={{ display: "block", fontSize: "13.5px" }}>Download Full Backup</strong>
+                    <span style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>
+                      Every record, user account, and role, including password hashes. Keep the file private. Uploaded files are copied separately by the backup script.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ minHeight: "36px", padding: "0 14px" }}
+                    disabled={databaseBackupDownloading}
+                    onClick={() => void handleDownloadDatabaseBackup()}
+                  >
+                    {databaseBackupDownloading ? "Preparing…" : "Download Backup"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
 
           {actor.isSuperadmin && (
             <section
