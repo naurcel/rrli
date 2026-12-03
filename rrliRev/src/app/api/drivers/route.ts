@@ -512,6 +512,15 @@ export async function PATCH(request: Request) {
   }
 }
 
+function crewInUseResponseBody(tripCount: number | null) {
+  const trips = tripCount === null ? "deliveries" : tripCount === 1 ? "1 delivery" : `${tripCount} deliveries`;
+  return {
+    ok: false,
+    code: "CREW_ASSIGNED_TO_DELIVERIES",
+    message: `This crew member is assigned to ${trips} and cannot be deleted. Deactivate them instead to keep the trip history.`,
+  };
+}
+
 export async function DELETE(request: Request) {
   const auth = await verifyServerPermission("profitability:manage");
   if (!auth.ok) {
@@ -546,8 +555,25 @@ export async function DELETE(request: Request) {
 
   try {
     const supabase = createAdminSupabaseClient();
+
+    // A crew member assigned to any delivery cannot be deleted, so trip history keeps its crew.
+    // Only database ids (UUIDs) can be assigned to deliveries; the check also keeps the filter safe.
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      const { count: assignedTrips, error: usageError } = await supabase
+        .from("deliveries")
+        .select("id", { count: "exact", head: true })
+        .or(`driver_id.eq.${id},helper_id.eq.${id},helper2_id.eq.${id}`);
+      if (!usageError && (assignedTrips ?? 0) > 0) {
+        return NextResponse.json(crewInUseResponseBody(assignedTrips ?? 0), { status: 409 });
+      }
+    }
+
     const { error } = await supabase.from("employees").delete().eq("id", id);
     if (error) {
+      // Foreign key violation: the database also refuses while deliveries reference this person.
+      if (error.code === "23503") {
+        return NextResponse.json(crewInUseResponseBody(null), { status: 409 });
+      }
       if (
         error.message.includes("schema cache") ||
         error.message.includes("does not exist") ||

@@ -236,3 +236,16 @@ test("deleteFleetCrewMember removes crew member from active registry", () => {
 
   resetDynamicFleetCrew();
 });
+
+test("a crew member assigned to deliveries cannot be deleted; the API says to deactivate instead", async () => {
+  const { readFileSync } = await import("node:fs");
+  const route = readFileSync(new URL("../../app/api/drivers/route.ts", import.meta.url), "utf8");
+  const del = route.slice(route.indexOf("export async function DELETE"));
+  assert.match(del, /driver_id\.eq\.\$\{id\},helper_id\.eq\.\$\{id\},helper2_id\.eq\.\$\{id\}/);
+  assert.match(del, /crewInUseResponseBody\(assignedTrips \?\? 0\), \{ status: 409 \}/);
+  // the foreign key error must be handled before the missing-table fallback, which would report success
+  assert.ok(del.indexOf('error.code === "23503"') > 0);
+  assert.ok(del.indexOf('error.code === "23503"') < del.indexOf('error.message.includes("schema cache")'));
+  assert.match(route, /CREW_ASSIGNED_TO_DELIVERIES/);
+  assert.match(route, /Deactivate them instead/);
+});
