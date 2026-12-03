@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isValidPlateNumber, normalizePlateNumber, PLATE_NUMBER_FORMAT_MESSAGE } from "@/features/deliveries/plate-number";
 import * as z from "zod";
 
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
@@ -44,6 +45,42 @@ async function getMutationSupabaseClient() {
 }
 
 const moneySchema = z.number().finite().min(0);
+
+type MutationSupabaseClient = Awaited<ReturnType<typeof getMutationSupabaseClient>>;
+
+/** "First, Second" (the app's two-helper format) into separate names. */
+function splitHelperNames(value: string | null | undefined): string[] {
+  return (value ?? "")
+    .split(/[,/&]/)
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+}
+
+/** Finds an active helper by name, or registers one. Returns null when the name is blank. */
+async function findOrCreateHelperId(supabase: MutationSupabaseClient, name: string): Promise<string | null> {
+  const fullName = name.trim();
+  if (!fullName) return null;
+  const { data: existing } = await supabase
+    .from("employees")
+    .select("id")
+    .eq("assignment_type", "Helper")
+    .ilike("full_name", fullName)
+    .limit(1)
+    .maybeSingle();
+  if (existing) return existing.id as string;
+  const { data: created } = await supabase
+    .from("employees")
+    .insert({
+      employee_code: `HLP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      full_name: fullName,
+      assignment_type: "Helper",
+      is_active: true,
+    })
+    .select("id")
+    .maybeSingle();
+  return (created?.id as string | undefined) ?? null;
+}
 const optionalMoneySchema = moneySchema.nullable();
 const expenseStatusSchema = z.enum(["confirmed", "not_applicable", "unknown"]);
 
@@ -61,6 +98,8 @@ const createDeliverySchema = z.object({
   distanceKm: moneySchema.optional().default(0),
   fuelRate: moneySchema.optional().default(0),
   deliveryRate: z.number().finite().min(0, "Delivery revenue cannot be negative.").optional().default(0),
+  // Part of deliveryRate (total revenue) that is additional charges.
+  additionalCharges: z.number().finite().min(0, "Additional charges cannot be negative.").nullable().optional().default(null),
   idempotencyKey: z.string().uuid().optional().default(() => crypto.randomUUID()),
   dieselExpenses: optionalMoneySchema.optional().default(null),
   dieselExpensesStatus: expenseStatusSchema.optional().default("confirmed"),
@@ -119,6 +158,9 @@ const createDeliverySchema = z.object({
     .default([]),
   notes: z.string().trim().nullable().optional().default(null),
 }).superRefine((data, context) => {
+  if ((data.additionalCharges ?? 0) > (data.deliveryRate ?? 0)) {
+    context.addIssue({ code: "custom", path: ["additionalCharges"], message: "Additional charges cannot exceed the delivery revenue." });
+  }
   const pairs = [
     ["dieselExpenses", data.dieselExpenses, data.dieselExpensesStatus],
     ["tollGateExpenses", data.tollGateExpenses, data.tollGateExpensesStatus],
@@ -316,6 +358,8 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  // "abc1234" and "ABC-1234" are the same plate as "ABC 1234".
+  parsed.data.plateNumber = normalizePlateNumber(parsed.data.plateNumber);
 
   const effectiveWindowRole =
     auth.actor.isSuperadmin || auth.actor.roles.includes("admin")
@@ -424,9 +468,13 @@ export async function POST(request: Request) {
       );
 
     if (!truck) {
+      // A truck registered from this delivery must have a valid plate.
+      if (!isValidPlateNumber(rawPlate)) {
+        return NextResponse.json({ ok: false, code: "INVALID_PLATE_NUMBER", message: PLATE_NUMBER_FORMAT_MESSAGE }, { status: 400 });
+      }
       const registered = registerFleetTruck({
         id: `truck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        plateNumber: rawPlate,
+        plateNumber: normalizePlateNumber(rawPlate),
         truckType: "6-Wheeler",
         ownershipType: "Owned",
         rateBasis: "Redeemed Rate",
@@ -560,6 +608,7 @@ export async function POST(request: Request) {
       supportingDocuments: parsed.data.supportingDocuments,
       notes: parsed.data.notes?.trim() || null,
     });
+    record.additionalCharges = parsed.data.additionalCharges ?? 0;
     recordAuditEntry({ actorId: auth.actor.id, actorEmail: auth.actor.email, action: "delivery.created", entityType: "delivery", entityId: record.id, summary: `Recorded delivery ${record.waybillNumber}.`, changes: { clientName: record.clientName, plateNumber: record.plateNumber, deliveryRate: record.deliveryRate } });
     if (parsed.data.driverName.trim()) {
       registerFleetDriver({ fullName: parsed.data.driverName.trim(), assignmentType: "Driver" });
@@ -687,8 +736,12 @@ export async function POST(request: Request) {
   }
 
   if (!existingTruck) {
+    // A truck registered from this delivery must have a valid plate.
+    if (!isValidPlateNumber(rawPlate)) {
+      return NextResponse.json({ ok: false, code: "INVALID_PLATE_NUMBER", message: PLATE_NUMBER_FORMAT_MESSAGE }, { status: 400 });
+    }
     const { error: truckInsertError } = await supabase.from("trucks").insert({
-      plate_number: rawPlate,
+      plate_number: normalizePlateNumber(rawPlate),
       truck_type: "6-Wheeler",
       ownership_type: isSubconTruck ? "Subcontracted" : "Owned",
       rate_basis: isSubconTruck ? "Trucker Rate" : "Redeemed Rate",
@@ -858,12 +911,29 @@ export async function POST(request: Request) {
     );
   }
 
+  // The create RPC predates these columns, so they are written right after it.
+  const helper2Id =
+    parsed.data.hasSecondHelper && parsed.data.helper2Name?.trim()
+      ? await findOrCreateHelperId(supabase, parsed.data.helper2Name)
+      : null;
+  const extraColumns: Record<string, unknown> = {};
+  if ((parsed.data.additionalCharges ?? 0) > 0) extraColumns.additional_charges = parsed.data.additionalCharges;
+  if (helper2Id && helper2Id !== helperId) extraColumns.helper2_id = helper2Id;
+  let saveWarning: string | null = null;
+  if (Object.keys(extraColumns).length > 0) {
+    const { error: extraError } = await supabase.from("deliveries").update(extraColumns).eq("id", deliveryId);
+    if (extraError) {
+      saveWarning = "The delivery was saved, but its additional charges or second helper could not be stored. Edit the delivery to add them again.";
+    }
+  }
+
   recordAuditEntry({ actorId: auth.actor.id, actorEmail: auth.actor.email, action: "delivery.created", entityType: "delivery", entityId: String(deliveryId), summary: `Recorded delivery ${effectiveWaybill}.`, changes: { clientName: parsed.data.clientName, plateNumber: parsed.data.plateNumber, deliveryRate: parsed.data.deliveryRate } });
 
   return NextResponse.json(
     {
       ok: true,
       deliveryId,
+      ...(saveWarning ? { warning: saveWarning } : {}),
       recordedBy: { id: auth.actor.id, email: auth.actor.email, role: auth.actor.role },
     },
     { status: 201 },
@@ -1098,6 +1168,9 @@ export async function PATCH(request: Request) {
       if (typeof chg.distanceKm === "number") directUpdates.distance_km = chg.distanceKm;
       if (typeof chg.fuelRate === "number") directUpdates.fuel_rate = chg.fuelRate;
       if (typeof chg.deliveryRate === "number") directUpdates.delivery_rate = chg.deliveryRate;
+      if (typeof chg.additionalCharges === "number" || chg.additionalCharges === null) {
+        directUpdates.additional_charges = Math.max(0, Number(chg.additionalCharges ?? 0));
+      }
       if (typeof chg.financialState === "string") directUpdates.financial_state = chg.financialState;
 
       if (typeof chg.clientName === "string" && chg.clientName.trim()) {
@@ -1233,29 +1306,16 @@ export async function PATCH(request: Request) {
   }
 
   if (mutation.action === "correct_financials" && typeof mutation.changes.helperName === "string") {
-    const helperName = mutation.changes.helperName.trim();
-    if (helperName) {
-      let { data: emp } = await supabase
-        .from("employees")
-        .select("id")
-        .eq("assignment_type", "Helper")
-        .ilike("full_name", helperName)
-        .maybeSingle();
-      if (!emp) {
-        const { data: newEmp } = await supabase
-          .from("employees")
-          .insert({
-            employee_code: `HLP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-            full_name: helperName,
-            assignment_type: "Helper",
-            is_active: true,
-          })
-          .select("id")
-          .single();
-        emp = newEmp;
-      }
-      if (emp) {
-        await supabase.from("deliveries").update({ helper_id: emp.id }).eq("id", mutation.deliveryId);
+    // "First, Second" names two helpers; each is its own employee record.
+    const [firstHelper, secondHelper] = splitHelperNames(mutation.changes.helperName);
+    if (firstHelper) {
+      const helperId = await findOrCreateHelperId(supabase, firstHelper);
+      const helper2Id = secondHelper ? await findOrCreateHelperId(supabase, secondHelper) : null;
+      if (helperId) {
+        await supabase
+          .from("deliveries")
+          .update({ helper_id: helperId, helper2_id: helper2Id && helper2Id !== helperId ? helper2Id : null })
+          .eq("id", mutation.deliveryId);
       }
     }
   }

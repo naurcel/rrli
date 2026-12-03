@@ -235,3 +235,22 @@ test("inline POD attachment and supporting documents in edit overlay", async (t)
     deletedDeliveryIds.clear();
   });
 });
+
+test("POD upload writes a document status the delivery_documents table accepts", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const route = readFileSync(new URL("../../app/api/deliveries/documents/route.ts", import.meta.url), "utf8");
+  const written = route.match(/const newStatus = "([A-Za-z]+)"/)?.[1];
+  assert.ok(written, "the upload route declares the status it writes");
+
+  const migrationsDir = new URL("../../../supabase/migrations/", import.meta.url);
+  const schema = readdirSync(migrationsDir)
+    .filter((name) => name.endsWith(".sql"))
+    .map((name) => readFileSync(new URL(name, migrationsDir), "utf8"))
+    .join("\n");
+  // The last definition of the status rule in the migrations is the one in force.
+  const allowed = [
+    ...schema.matchAll(/add constraint delivery_documents_status_check\s*check \(status in \(([^)]*)\)\)/g),
+  ].pop()?.[1];
+  assert.ok(allowed, "the delivery_documents status check is defined in the migrations");
+  assert.ok(allowed.includes(`'${written}'`), `status "${written}" must be one of ${allowed}`);
+});

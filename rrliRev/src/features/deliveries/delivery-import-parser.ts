@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import type { TruckTemperature, TruckType } from "./delivery-domain.ts";
 import { getFleetTrucks, type FleetTruck } from "./truck-registry.ts";
 import { getFleetCrew } from "./driver-registry.ts";
+import { isValidPlateNumber, normalizePlateNumber, PLATE_NUMBER_FORMAT_MESSAGE } from "./plate-number.ts";
 import {
   classifyTruckTemperature,
   detectExcelCellHighlight,
@@ -44,6 +45,8 @@ export type StagedDeliveryRow = {
   helperDailyRate: number | null;
   helperAllowance: number | null;
   helperName: string | null;
+  /** Second helper, when the trip had two. Helper pay is the total for both. */
+  helper2Name?: string | null;
   otherExpenses: number | null;
   entryFees?: number | null;
   notes?: string | null;
@@ -366,6 +369,9 @@ export function validateStagedRow(
   // 4. Truck Plate & Classification Warnings
   if (!row.plateNumber.trim()) {
     issues.push({ field: "plateNumber", message: "Truck plate number is required." });
+  } else if (row.isNewTruck && !isValidPlateNumber(row.plateNumber)) {
+    // A new truck gets registered from the import, so its plate must follow the format.
+    issues.push({ field: "plateNumber", message: PLATE_NUMBER_FORMAT_MESSAGE });
   }
   if (row.ownershipUncertain) {
     issues.push({
@@ -564,6 +570,7 @@ export function parseDeliveryImportFromTable(
     helperDailyRate: number | null;
     helperAllowance: number | null;
     helperName: string | null;
+    helper2Name: string | null;
     otherExpenses: number | null;
     storeName: string;
     destinationArea: string;
@@ -582,7 +589,7 @@ export function parseDeliveryImportFromTable(
     const waybill = wbIdx >= 0 ? cols[wbIdx]?.trim() || "" : "";
     const date = dateIdx >= 0 ? normalizeDate(cols[dateIdx] || "") : "";
     const client = clientIdx >= 0 ? cols[clientIdx]?.trim() || "" : "";
-    const plate = plateIdx >= 0 ? cols[plateIdx]?.trim().toUpperCase() || "" : "";
+    const plate = plateIdx >= 0 ? normalizePlateNumber(cols[plateIdx]) : "";
     const cleanPlate = plate.replace(/\s+/g, "");
     const registeredTruck = fleetTrucks.find(
       (t) => t.plateNumber.toUpperCase().replace(/\s+/g, "") === cleanPlate,
@@ -600,7 +607,9 @@ export function parseDeliveryImportFromTable(
     const drvName = driverNameIdx >= 0 ? cols[driverNameIdx]?.trim() || null : null;
     const hlpRate = helperRateIdx >= 0 ? cleanAmount(cols[helperRateIdx]) : null;
     const hlpAllow = helperAllowIdx >= 0 ? cleanAmount(cols[helperAllowIdx]) : null;
-    const hlpName = helperNameIdx >= 0 ? cols[helperNameIdx]?.trim() || null : null;
+    // A helper cell may name two people ("A / B" or one per line).
+    const hlpNames = helperNameIdx >= 0 ? splitCrewNames(cols[helperNameIdx]) : [];
+    const hlpName = hlpNames[0] || null;
     const other = otherIdx >= 0 ? cleanAmount(cols[otherIdx], { noteMeansZero: true }) : null;
     const totalExpVal = totalExpIdx >= 0 ? cleanNumeric(cols[totalExpIdx]) : null;
     const store = storeIdx >= 0 ? cols[storeIdx]?.trim() || "" : "";
@@ -657,6 +666,7 @@ export function parseDeliveryImportFromTable(
       helperDailyRate: ownership === "Subcontracted" ? null : hlpRate,
       helperAllowance: ownership === "Subcontracted" ? null : hlpAllow,
       helperName: hlpName || registeredTruck?.helperName || null,
+      helper2Name: hlpNames[1] ?? null,
       otherExpenses: ownership === "Subcontracted" ? totalExpenses : other,
       storeName: store,
       destinationArea: area,
@@ -743,6 +753,7 @@ export function parseDeliveryImportFromTable(
         helperDailyRate: line.helperDailyRate,
         helperAllowance: line.helperAllowance,
         helperName: hName,
+        helper2Name: line.helper2Name,
         otherExpenses: line.otherExpenses,
         notes: line.notes,
         dropoffs: [stop],
@@ -1054,7 +1065,7 @@ export function parseDailyTripReportTable(
     }
 
     const rawWb = wbCol >= 0 ? String(row[wbCol] ?? "").trim() : "";
-    const plate = plateCol >= 0 ? String(row[plateCol] ?? "").trim().toUpperCase() : "";
+    const plate = plateCol >= 0 ? normalizePlateNumber(String(row[plateCol] ?? "")) : "";
 
     // Data rows must have at least a plate or a waybill
     if (!plate && !rawWb) continue;
@@ -1151,7 +1162,7 @@ export function parseDailyTripReportTable(
     let ownershipSource: StagedDeliveryRow["ownershipSource"] = "uncertain";
     let ownershipUncertain = false;
 
-    const regTruck = fleetTrucks.find((t) => t.plateNumber.replace(/\s+/g, "").toUpperCase() === plate.replace(/\s+/g, "").toUpperCase());
+    const regTruck = fleetTrucks.find((t) => normalizePlateNumber(t.plateNumber) === plate);
     if (regTruck) {
       truckOwnership = regTruck.ownershipType;
       ownershipSource = "registered";
@@ -1226,16 +1237,10 @@ export function parseDailyTripReportTable(
       ownershipSource,
       ownershipUncertain,
       temperatureUncertain,
+      isNewTruck: !regTruck,
       isSecondTrip,
       tripNumber: isSecondTrip ? 2 : 1,
-      notes:
-        [
-          isSecondTrip ? "2nd Trip" : "",
-          // Imports carry one helper; a second one listed on the sheet is kept in the notes.
-          sheetHelperNames.length > 1 ? `Also on the sheet as helper: ${sheetHelperNames.slice(1).join(", ")}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || null,
+      notes: isSecondTrip ? "2nd Trip" : null,
       origin,
       distanceKm: distance,
       fuelRate,
@@ -1250,6 +1255,7 @@ export function parseDailyTripReportTable(
       helperDailyRate: truckOwnership === "Subcontracted" ? null : hlpRate,
       helperAllowance: truckOwnership === "Subcontracted" ? null : hlpAllow,
       helperName: sheetHelperNames[0] || regTruck?.helperName || "Unknown Helper",
+      helper2Name: sheetHelperNames[1] ?? null,
       otherExpenses: other,
       entryFees: overallEntryFee,
       dropoffs,

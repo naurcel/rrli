@@ -116,7 +116,10 @@ export type DeliveryTripRecord = {
   origin: string;
   distanceKm: number;
   fuelRate: number;
+  /** Total delivery revenue: the base rate plus any additional charges. */
   deliveryRate: number | null;
+  /** The part of deliveryRate that is additional charges (0 when none). */
+  additionalCharges?: number | null;
   expenses: TripExpenseBreakdown;
   expenseStates: TripExpenseStates;
   totalExpenses: number | null;

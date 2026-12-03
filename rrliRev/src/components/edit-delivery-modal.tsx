@@ -205,7 +205,12 @@ export function EditDeliveryModal({
     if (!delivery) return;
 
     setReason("");
-    setRate(delivery.deliveryRate != null ? String(delivery.deliveryRate) : "");
+    // Stored revenue includes additional charges; this field edits the base rate only.
+    setRate(
+      delivery.deliveryRate != null
+        ? String(Math.round((delivery.deliveryRate - (delivery.additionalCharges ?? 0)) * 100) / 100)
+        : "",
+    );
     setDriverName(delivery.driverName ?? "");
     const rawHelpers = (delivery.helperName ?? "")
       .split(/[,/&]/)
@@ -391,7 +396,8 @@ export function EditDeliveryModal({
     return formatPeso(total);
   })();
 
-  const liveRevenue = numberValue(rate) ?? 0;
+  const additionalCharges = delivery?.additionalCharges ?? 0;
+  const liveRevenue = (numberValue(rate) ?? 0) + additionalCharges;
   const liveDropoffEntryFees = dropoffs.reduce((sum, d) => {
     if (d.entryFeeStatus === "confirmed" && d.entryFee) {
       return sum + (numberValue(d.entryFee) ?? 0);
@@ -455,7 +461,8 @@ export function EditDeliveryModal({
       return;
     }
 
-    const numRate = Number(rate) || 0;
+    // Revenue saved = base rate + the delivery's additional charges.
+    const numRate = Math.round(((Number(rate) || 0) + additionalCharges) * 100) / 100;
     if (numRate < 0) {
       setError("Delivery rate cannot be negative.");
       return;
@@ -867,6 +874,11 @@ export function EditDeliveryModal({
                     onChange={(e) => setRate(sanitizePositiveDecimalInput(e.target.value, 2))}
                   />
                 </div>
+                {additionalCharges > 0 ? (
+                  <span className="field-hint">
+                    + {formatPeso(additionalCharges)} additional charges (change them on the full delivery form)
+                  </span>
+                ) : null}
               </div>
             </div>
 

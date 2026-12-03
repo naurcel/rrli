@@ -9,7 +9,7 @@
 Run from `rrliRev/`:
 
 ```powershell
-npm test             # 420 tests in 35 suites; all must pass
+npm test             # 422 tests in 35 suites; all must pass
 npm run typecheck    # tsc --noEmit; must exit 0
 npm run build        # Next.js production build (Turbopack)
 npm run dev          # http://localhost:3000

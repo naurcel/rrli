@@ -35,10 +35,6 @@ function missingCostLabels(row: StagedDeliveryRow): string[] {
   return missing;
 }
 
-function formatPayAmount(value: number | null | undefined): string {
-  return value == null ? "?" : value.toLocaleString("en-PH", { maximumFractionDigits: 2 });
-}
-
 type FilterTab = "all" | "ready" | "attention" | "duplicate";
 
 interface ImportStep2ReviewProps {
@@ -157,7 +153,7 @@ export function ImportStep2Review({
       if (driverClean && !driverClean.toLowerCase().includes("unknown") && !knownCrew.has(driverClean.toLowerCase())) {
         newDrivers.add(driverClean);
       }
-      const helperClean = (r.helperName ?? "").trim();
+      const helperClean = [r.helperName, r.helper2Name].filter(Boolean).join(", ").trim();
       if (helperClean && !helperClean.toLowerCase().includes("unknown")) {
         for (const part of helperClean.split(/[,/&]/).map((p) => p.trim()).filter(Boolean)) {
           if (!knownCrew.has(part.toLowerCase())) {
@@ -417,7 +413,7 @@ export function ImportStep2Review({
               <th style={{ width: "110px" }}>Revenue</th>
               <th style={{ width: "100px" }}>Diesel</th>
               <th style={{ width: "100px" }}>Tolls</th>
-              <th style={{ width: "160px" }}>Crew (Driver / Helper)</th>
+              <th style={{ width: "200px" }}>Crew &amp; pay</th>
               <th style={{ width: "130px" }}>Stops</th>
               <th style={{ width: "50px" }} aria-label="Row Actions" />
             </tr>
@@ -716,14 +712,59 @@ export function ImportStep2Review({
                         searchPlaceholder="Search or type helper..."
                         className="import-table-select"
                       />
-                      {row.truckOwnership !== "Subcontracted" ? (
-                        <span
-                          className="import-crew-pay"
-                          title="Driver (D) and helper (H) allowance + daily rate read from the sheet. ? means the cell was blank."
+                      <RoundedSelect
+                        value={row.helper2Name ?? ""}
+                        options={helperSelectOptions}
+                        onChange={(val) =>
+                          updateRowField(row.id, "helper2Name", val.trim() ? val : null)
+                        }
+                        ariaLabel="Second helper"
+                        placeholder="2nd helper (optional)"
+                        emptyMessage="No registered helpers"
+                        searchable
+                        allowCustomValue
+                        searchPlaceholder="Search or type helper..."
+                        className="import-table-select"
+                      />
+                      {row.helper2Name ? (
+                        <button
+                          type="button"
+                          className="import-crew-clear"
+                          onClick={() => updateRowField(row.id, "helper2Name", null)}
                         >
-                          D {formatPayAmount(row.driverAllowance)} + {formatPayAmount(row.driverDailyRate)} · H{" "}
-                          {formatPayAmount(row.helperAllowance)} + {formatPayAmount(row.helperDailyRate)}
-                        </span>
+                          Remove 2nd helper
+                        </button>
+                      ) : null}
+                      {row.truckOwnership !== "Subcontracted" ? (
+                        <div className="import-crew-pay-grid">
+                          {(
+                            [
+                              ["driverAllowance", "Driver allow."],
+                              ["driverDailyRate", "Driver rate"],
+                              ["helperAllowance", row.helper2Name ? "Helpers allow." : "Helper allow."],
+                              ["helperDailyRate", row.helper2Name ? "Helpers rate" : "Helper rate"],
+                            ] as const
+                          ).map(([field, label]) => (
+                            <label key={field} className="import-crew-pay-field">
+                              <span>{label}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                className={`import-table-input${row[field] == null ? " is-missing" : ""}`}
+                                value={row[field] ?? ""}
+                                placeholder="?"
+                                title={
+                                  row.helper2Name && field.startsWith("helper")
+                                    ? "Total for both helpers. Leave blank if unknown."
+                                    : "Leave blank if unknown."
+                                }
+                                onChange={(e) =>
+                                  updateRowField(row.id, field, e.target.value !== "" ? Number(e.target.value) : null)
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
                       ) : null}
                     </div>
                   </td>

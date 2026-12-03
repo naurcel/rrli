@@ -558,6 +558,9 @@ export function correctSmallMockDelivery(input: {
   if (typeof input.changes.deliveryRate === "number") {
     rec.deliveryRate = input.changes.deliveryRate;
   }
+  if (typeof input.changes.additionalCharges === "number" || input.changes.additionalCharges === null) {
+    rec.additionalCharges = Math.max(0, Number(input.changes.additionalCharges ?? 0));
+  }
   if (typeof input.changes.driverName === "string") {
     const trimmed = input.changes.driverName.trim();
     delivery.driverName = trimmed || null;

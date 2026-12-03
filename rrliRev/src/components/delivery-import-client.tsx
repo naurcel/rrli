@@ -594,6 +594,7 @@ export function DeliveryExcelImportClient({
             helperAllowance: isSubcon ? null : r.helperAllowance,
             helperAllowanceStatus: isSubcon ? "not_applicable" : (r.helperAllowance != null ? "confirmed" : "unknown"),
             helperName: r.helperName?.trim() || "Unknown Helper",
+            helper2Name: r.helper2Name?.trim() || null,
             // A blank subcontractor total is unknown, never zero (the delivery stays incomplete).
             otherExpenses: isSubcon ? (r.totalExpenses ?? r.otherExpenses ?? null) : r.otherExpenses,
             otherExpensesStatus: isSubcon
@@ -674,7 +675,7 @@ export function DeliveryExcelImportClient({
           clientName: row.clientName,
           plateNumber: row.plateNumber,
           driverName: row.driverName?.trim() || "Unknown Driver",
-          helperName: row.helperName?.trim() || "Unknown Helper",
+          helperName: [row.helperName?.trim() || "Unknown Helper", row.helper2Name?.trim()].filter(Boolean).join(", "),
           truckType: (row.truckType as any) || "6-Wheeler",
           truckOwnership: (row.truckOwnership as any) || "Owned",
           truckTemperature: row.truckTemperature,

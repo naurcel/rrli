@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isValidPlateNumber, normalizePlateNumber, PLATE_NUMBER_FORMAT_MESSAGE } from "@/features/deliveries/plate-number";
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
@@ -176,7 +177,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const normalizedPlate = parsed.data.plateNumber.trim().toUpperCase();
+  const normalizedPlate = normalizePlateNumber(parsed.data.plateNumber);
+  if (!isValidPlateNumber(normalizedPlate)) {
+    return NextResponse.json(
+      { ok: false, code: "INVALID_PLATE_NUMBER", message: PLATE_NUMBER_FORMAT_MESSAGE },
+      { status: 400 },
+    );
+  }
   const rateBasis =
     parsed.data.rateBasis ??
     (parsed.data.ownershipType === "Owned" ? "Redeemed Rate" : "Trucker Rate");
@@ -497,7 +504,14 @@ export async function PATCH(request: Request) {
   }
 
   const normalizedOriginal = parsed.data.originalPlateNumber.trim().toUpperCase();
-  const normalizedPlate = parsed.data.plateNumber.trim().toUpperCase();
+  const normalizedPlate = normalizePlateNumber(parsed.data.plateNumber);
+  // Plates registered before the format rule may keep their old form; a changed plate must follow it.
+  if (normalizedPlate !== normalizePlateNumber(normalizedOriginal) && !isValidPlateNumber(normalizedPlate)) {
+    return NextResponse.json(
+      { ok: false, code: "INVALID_PLATE_NUMBER", message: PLATE_NUMBER_FORMAT_MESSAGE },
+      { status: 400 },
+    );
+  }
   const rateBasis =
     parsed.data.rateBasis ??
     (parsed.data.ownershipType === "Owned" ? "Redeemed Rate" : "Trucker Rate");

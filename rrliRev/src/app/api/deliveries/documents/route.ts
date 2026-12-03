@@ -86,7 +86,7 @@ export async function GET(request: Request) {
       "proof-of-delivery.pdf";
 
     const isAttached = Boolean(
-      dropoff ? dropoff.podSubmitted : (doc?.status === "Attached" || extraDoc?.status === "Attached"),
+      dropoff ? dropoff.podSubmitted : (doc?.status === "Submitted" || extraDoc?.status === "Submitted"),
     );
 
     // Generate real preview URL when attached
@@ -246,7 +246,10 @@ export async function POST(request: Request) {
     }
   }
 
-  const newStatus = "Attached";
+  // Must be one of the statuses delivery_documents allows (Missing, Submitted, Verified,
+  // Rejected). "Attached" was rejected by the database, so no POD upload could be saved.
+  // Upload alone satisfies the POD rule (SRS v2.1 Clarification 5); there is no review step.
+  const newStatus = "Submitted";
   const originalFilename = file && file.name ? file.name : `POD-${deliveryId.slice(0, 8)}.pdf`;
 
   const runMockPostDocument = async () => {

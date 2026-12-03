@@ -70,6 +70,8 @@ const importRowSchema = z.object({
   helperDailyRate: z.number().nullable().default(null),
   helperDailyRateStatus: z.enum(["confirmed", "not_applicable", "unknown"]).default("confirmed"),
   helperName: z.string().trim().nullable().optional(),
+  // Second helper on the trip, if any. Helper pay above is the total for both helpers.
+  helper2Name: z.string().trim().nullable().optional(),
   otherExpenses: z.number().nullable().default(null),
   otherExpensesStatus: z.enum(["confirmed", "not_applicable", "unknown"]).default("confirmed"),
   entryFees: z.number().nullable().optional().default(null),
@@ -257,9 +259,16 @@ export async function POST(request: Request) {
       const helperId = isUnknownHelper
         ? "hlp-unknown"
         : (matchedHelper?.id ?? `hlp-${row.helperName!.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`);
+      const secondHelper = row.helper2Name?.trim() && !row.helper2Name.toLowerCase().includes("unknown")
+        ? row.helper2Name.trim()
+        : "";
+      if (secondHelper && !fleetCrew.some((c) => c.assignmentType === "Helper" && c.fullName.toLowerCase() === secondHelper.toLowerCase())) {
+        registerFleetCrewMember({ fullName: secondHelper, assignmentType: "Helper" });
+      }
+      // Two helpers are shown as "First, Second", the same as deliveries entered by hand.
       const helperName = isUnknownHelper
         ? "Unknown Helper"
-        : (row.helperName || matchedHelper?.fullName || "Unknown Helper");
+        : [row.helperName || matchedHelper?.fullName || "Unknown Helper", secondHelper].filter(Boolean).join(", ");
 
       const isSubcon = truck.ownershipType === "Subcontracted" || row.truckOwnership === "Subcontracted";
 
@@ -702,6 +711,7 @@ export async function POST(request: Request) {
       }
       if (row.driverName?.trim()) uniqueDrivers.add(row.driverName.trim());
       if (row.helperName?.trim()) uniqueHelpers.add(row.helperName.trim());
+      if (row.helper2Name?.trim()) uniqueHelpers.add(row.helper2Name.trim());
     }
 
     await Promise.all([
@@ -731,6 +741,7 @@ export async function POST(request: Request) {
             );
             const driverId = await resolveDriverId(row.driverName);
             const helperId = await resolveHelperId(row.helperName);
+            const helper2Id = row.helper2Name?.trim() ? await resolveHelperId(row.helper2Name) : null;
 
             const rpcPayload = {
               ...row,
@@ -739,10 +750,23 @@ export async function POST(request: Request) {
               idempotencyKey: crypto.randomUUID(),
             };
 
-            const { error } = await supabase.rpc("create_delivery_record", {
+            const { data: createdId, error } = await supabase.rpc("create_delivery_record", {
               p_record: rpcPayload,
               p_dropoffs: row.dropoffs,
             });
+            // The create function predates the second-helper column, so it is set afterwards.
+            if (!error && createdId && helper2Id && helper2Id !== helperId) {
+              const { error: helper2Error } = await supabase
+                .from("deliveries")
+                .update({ helper2_id: helper2Id })
+                .eq("id", createdId);
+              if (helper2Error) {
+                errors.push({
+                  waybill: row.waybillNumber,
+                  reason: `Saved, but the second helper (${row.helper2Name}) could not be linked. Add them by editing the delivery.`,
+                });
+              }
+            }
 
             if (error) {
               if (

@@ -564,7 +564,7 @@ test("DTR Excel Import: reads crew pay under DRIVER/HELPER group headers, crew n
   assert.equal(noWaybill.dieselExpenses, 3722);
   assert.equal(noWaybill.driverName, "MARIO GUERRERO");
   assert.equal(noWaybill.helperName, "REYMUND SALAS");
-  assert.match(noWaybill.notes ?? "", /EUGENE GORDO/);
+  assert.equal(noWaybill.helper2Name, "EUGENE GORDO");
   assert.equal(noWaybill.expectedCompletionStatus, "Completed");
 });
 
@@ -581,4 +581,28 @@ test("DTR Excel Import: a truly blank owned-truck cost stays unknown, unlike '-'
   assert.equal(row.tollGateExpenses, null);
   assert.equal(row.otherExpenses, 0);
   assert.equal(row.expectedCompletionStatus, "Incomplete");
+});
+
+test("Plate numbers: Philippine format ABC 1234, normalized from common spellings", async () => {
+  const { normalizePlateNumber, isValidPlateNumber } = await import("./plate-number.ts");
+  assert.equal(normalizePlateNumber("abc1234"), "ABC 1234");
+  assert.equal(normalizePlateNumber("CCR-5878"), "CCR 5878");
+  assert.equal(normalizePlateNumber(" nkt  2019 "), "NKT 2019");
+  assert.equal(isValidPlateNumber("NKT 2019"), true);
+  assert.equal(isValidPlateNumber("RMF 867"), false);
+  assert.equal(isValidPlateNumber("ANU-B40"), false);
+  assert.equal(isValidPlateNumber("AB 12345"), false);
+
+  // An unregistered plate in the wrong format is flagged before it can be registered.
+  const csv = [
+    "Delivery Date,Waybill Number,Client Name,Truck Plate,Ownership,Delivery Rate,Total Expenses,Store Name",
+    "2026-12-02,WB-PLATE-1,Landers,XY 12,Subcontracted,9000,5000,Store A",
+    "2026-12-02,WB-PLATE-2,Landers,qwe-4321,Subcontracted,9000,5000,Store B",
+  ].join("\n");
+  const result = parseDeliveryImport(csv);
+  const bad = result.rows.find((r) => r.waybillNumber === "WB-PLATE-1");
+  const good = result.rows.find((r) => r.waybillNumber === "WB-PLATE-2");
+  assert.ok(bad?.issues.some((i) => i.field === "plateNumber"));
+  assert.equal(good?.plateNumber, "QWE 4321");
+  assert.ok(!good?.issues.some((i) => i.field === "plateNumber"));
 });

@@ -22,7 +22,7 @@ RouteX is the internal delivery operations, POD document, truck profitability, a
 
 Before considering a change done, all three must pass:
 
-1. `npm test`: Node's built-in runner (`node --test --experimental-strip-types`). 420 tests in 35 suites currently pass, none skipped. New `*.test.ts` files must be added to the explicit list in `package.json`.
+1. `npm test`: Node's built-in runner (`node --test --experimental-strip-types`). 422 tests in 35 suites currently pass, none skipped. New `*.test.ts` files must be added to the explicit list in `package.json`.
 2. `npm run typecheck`: `tsc --noEmit` exits 0.
 3. `npm run build`: the Next.js (Turbopack) production build succeeds (47 routes).
 

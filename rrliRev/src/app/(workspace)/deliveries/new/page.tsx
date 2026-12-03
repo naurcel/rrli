@@ -209,8 +209,12 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
         origin: del.origin ?? "",
         distanceKm: del.distanceKm != null ? String(del.distanceKm) : "",
         fuelRate: del.fuelRate != null ? String(del.fuelRate) : "",
-        deliveryRate: del.deliveryRate != null ? String(del.deliveryRate) : "",
-        additionalCharges: (del as unknown as Record<string, unknown>).additionalCharges != null ? String((del as unknown as Record<string, unknown>).additionalCharges) : "",
+        // Stored revenue includes additional charges; show the base rate and the charges apart.
+        deliveryRate:
+          del.deliveryRate != null
+            ? String(Math.round((del.deliveryRate - (del.additionalCharges ?? 0)) * 100) / 100)
+            : "",
+        additionalCharges: del.additionalCharges ? String(del.additionalCharges) : "",
         dieselExpenses: del.expenses.dieselExpenses != null ? String(del.expenses.dieselExpenses) : "",
         tollGateExpenses: del.expenses.tollGateExpenses != null ? String(del.expenses.tollGateExpenses) : "",
         tollGateBreakdown: del.expenses.tollGateBreakdown ?? "",
@@ -675,7 +679,9 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       return sum + (num != null ? num : 0);
     }, entryFees);
 
-    const revenue = numberValue(values.deliveryRate);
+    // Revenue is the delivery rate plus any additional charges.
+    const baseRate = numberValue(values.deliveryRate);
+    const revenue = baseRate == null ? null : baseRate + (numberValue(values.additionalCharges) ?? 0);
     const netIncome = revenue == null ? null : revenue - totalExpenses;
     const marginPercent =
       revenue != null && revenue > 0 && netIncome != null
@@ -916,8 +922,12 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       recordingDelayed: values.deliveryDate < deliveryDateWindow.max,
       distanceKm: numberValue(values.distanceKm) ?? 0,
       fuelRate: numberValue(values.fuelRate) ?? 0,
-      deliveryRate: numberValue(values.deliveryRate) ?? (existingDelivery?.deliveryRate ?? 0),
-      additionalCharges: numberValue(values.additionalCharges),
+      // Saved revenue = delivery rate + additional charges.
+      deliveryRate:
+        numberValue(values.deliveryRate) != null
+          ? Math.round(((numberValue(values.deliveryRate) ?? 0) + (numberValue(values.additionalCharges) ?? 0)) * 100) / 100
+          : (existingDelivery?.deliveryRate ?? 0),
+      additionalCharges: numberValue(values.additionalCharges) ?? 0,
       dieselExpenses: isSubcontracted ? null : numberValue(values.dieselExpenses),
       tollGateExpenses: isSubcontracted ? null : numberValue(values.tollGateExpenses),
       driverAllowance: isSubcontracted ? null : dAllowance,
@@ -1294,6 +1304,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
               fuelRate: payload.fuelRate,
               truckTemperature: Number(truckTemperature) || 0,
               deliveryRate: payload.deliveryRate,
+              additionalCharges: payload.additionalCharges,
               driverName: payload.driverName || null,
               helperName: combinedHelperName || null,
               supportingDocuments: payload.supportingDocuments,
@@ -1356,6 +1367,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             distanceKm: payload.distanceKm ?? 0,
             fuelRate: payload.fuelRate ?? 0,
             deliveryRate: payload.deliveryRate,
+            additionalCharges: payload.additionalCharges,
             clientName: payload.clientName || existingDelivery?.clientName || "Pending Client",
             plateNumber: payload.plateNumber,
             driverName: payload.driverName,
@@ -1623,6 +1635,10 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                     <div className="detail-meta-item">
                       <span className="meta-label">Additional charges</span>
                       <strong className="meta-value">{formatPeso(numberValue(values.additionalCharges) ?? 0)}</strong>
+                    </div>
+                    <div className="detail-meta-item">
+                      <span className="meta-label">Revenue</span>
+                      <strong className="meta-value">{formatPeso(financialReview.revenue ?? 0)}</strong>
                     </div>
                   </div>
                 </div>

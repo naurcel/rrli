@@ -204,7 +204,9 @@ function mapLedgerRow(
     podStatus: asString(row.pod_status) as PodVerificationStatus,
     deliveryStatus: asString(row.delivery_status) || "Completed",
     driverName: asString(row.driver_name) || null,
-    helperName: asString(row.helper_name) || null,
+    // Two helpers are shown as "First, Second", the same as everywhere else in the app.
+    helperName: [asString(row.helper_name), asString(row.helper2_name)].filter(Boolean).join(", ") || null,
+    additionalCharges: asNumber(row.additional_charges),
     notes: asString(row.notes) || null,
     supportingDocuments: Array.isArray(row.supporting_documents)
       ? (row.supporting_documents as SupportingDocumentItem[])

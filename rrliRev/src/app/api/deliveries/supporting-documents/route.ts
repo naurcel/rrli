@@ -108,7 +108,13 @@ export async function POST(request: Request) {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.ms-excel",
   ]);
-  if (file.type && !allowedSupportingMimeTypes.has(file.type.toLowerCase())) {
+  // Some browsers send no type for CSV/Excel files; then the file extension decides.
+  // A file with neither an allowed type nor an allowed extension is rejected.
+  const allowedSupportingExtensions = /.(pdf|jpe?g|png|webp|csv|xlsx?)$/i;
+  const typeAllowed = file.type
+    ? allowedSupportingMimeTypes.has(file.type.toLowerCase())
+    : allowedSupportingExtensions.test(file.name ?? "");
+  if (!typeAllowed) {
     return NextResponse.json(
       { ok: false, code: "INVALID_FILE_TYPE", message: "Unsupported supporting document file type. Allowed: PDF, JPG, PNG, WEBP, CSV, XLS, XLSX." },
       { status: 400 },
