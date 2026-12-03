@@ -138,3 +138,13 @@ test("withReturnContext and appendQueryParam preserve nested navigation chains",
   assert.equal(backFromTruck.href, dashboardUrl);
   assert.equal(backFromTruck.label, "Back to Dashboard");
 });
+
+test("withReturnContext and appendQueryParam keep the #hash after the query string", () => {
+  assert.equal(
+    withReturnContext("/user-management#permissions", "/dashboard", "Dashboard"),
+    "/user-management?returnTo=%2Fdashboard&returnLabel=Dashboard#permissions",
+  );
+  assert.equal(appendQueryParam("/reports?tab=daily#top", "date", "2026-11-01"), "/reports?tab=daily&date=2026-11-01#top");
+  // A query mistakenly written after the hash is moved in front of it
+  assert.equal(appendQueryParam("/x#tab?a=1", "b", "2"), "/x?a=1&b=2#tab");
+});

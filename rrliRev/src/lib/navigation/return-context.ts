@@ -104,6 +104,29 @@ export function resolveReturnTarget(options: {
   };
 }
 
+/**
+ * Splits "path?query#hash" (query and hash optional, in either order as written by older
+ * callers) so query parameters can be edited and the hash kept at the end, where browsers
+ * expect it. Example: "/user-management#permissions" stays on the permissions tab.
+ */
+function splitUrl(url: string): { basePath: string; query: string; hash: string } {
+  const hashIndex = url.indexOf("#");
+  const beforeHash = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
+  let hash = hashIndex >= 0 ? url.slice(hashIndex) : "";
+  // Tolerate a query string that was placed after the hash ("#tab?x=1").
+  const queryInHash = hash.indexOf("?");
+  let extraQuery = "";
+  if (queryInHash >= 0) {
+    extraQuery = hash.slice(queryInHash + 1);
+    hash = hash.slice(0, queryInHash);
+  }
+  const queryIndex = beforeHash.indexOf("?");
+  const basePath = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
+  let query = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : "";
+  if (extraQuery) query = query ? `${query}&${extraQuery}` : extraQuery;
+  return { basePath, query, hash };
+}
+
 export function withReturnContext(
   targetPath: string,
   returnTo?: string | null,
@@ -112,14 +135,14 @@ export function withReturnContext(
   if (!isValidInternalReturnPath(returnTo)) {
     return targetPath;
   }
-  const [basePath, existingQuery = ""] = targetPath.split("?");
-  const params = new URLSearchParams(existingQuery);
+  const { basePath, query, hash } = splitUrl(targetPath);
+  const params = new URLSearchParams(query);
   params.set("returnTo", returnTo);
   if (returnLabel && returnLabel.trim()) {
     params.set("returnLabel", returnLabel.trim());
   }
   const qs = params.toString();
-  return qs ? `${basePath}?${qs}` : basePath;
+  return `${basePath}${qs ? `?${qs}` : ""}${hash}`;
 }
 
 export function appendQueryParam(
@@ -127,9 +150,9 @@ export function appendQueryParam(
   key: string,
   value: string,
 ): string {
-  const [basePath, existingQuery = ""] = url.split("?");
-  const params = new URLSearchParams(existingQuery);
+  const { basePath, query, hash } = splitUrl(url);
+  const params = new URLSearchParams(query);
   params.set(key, value);
   const qs = params.toString();
-  return qs ? `${basePath}?${qs}` : basePath;
+  return `${basePath}${qs ? `?${qs}` : ""}${hash}`;
 }
