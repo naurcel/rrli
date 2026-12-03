@@ -1239,7 +1239,7 @@ function DeliveryDetailsPageContent({
                           minHeight: "54px",
                           boxSizing: "border-box",
                         }}
-                        placeholder="Enter operational notes, special handling, or dispatch instructions for this delivery..."
+                        placeholder="Enter operational notes or special handling for this delivery..."
                         value={noteDraft}
                         onChange={(e) => setNoteDraft(e.target.value)}
                         onKeyDown={(e) => {
@@ -1316,7 +1316,7 @@ function DeliveryDetailsPageContent({
                             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                           </svg>
-                          <span>Click to add operational notes, special handling, or dispatch instructions…</span>
+                          <span>Click to add operational notes or special handling…</span>
                         </>
                       ) : (
                         <span>No operational notes recorded for this delivery trip.</span>

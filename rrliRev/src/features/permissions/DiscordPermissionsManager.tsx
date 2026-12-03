@@ -59,7 +59,7 @@ const BUILT_IN_ROLE_CONFIG: Record<
   },
   operations: {
     label: "Operations",
-    description: "Daily logistics dispatch coordinator managing deliveries, drop-offs, imports, POD files, and fleet trucks.",
+    description: "Records and manages completed deliveries, drop-offs, imports, POD files, and fleet trucks.",
     defaultPermissions: ROLE_PERMISSIONS.operations,
   },
   finance: {

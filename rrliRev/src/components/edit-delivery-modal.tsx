@@ -1505,7 +1505,7 @@ export function EditDeliveryModal({
                 id="corr-notes"
                 rows={2}
                 className="correction-reason-textarea"
-                placeholder="Optional operational remarks, instructions, or dispatch notes..."
+                placeholder="Optional operational remarks or instructions..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />

@@ -2816,7 +2816,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
           <FormHeading
             number="05"
             title="Trip notes"
-            description="Operational remarks, special instructions, delays, or dispatch notes for this trip."
+            description="Operational remarks, special instructions, or delays for this trip."
           />
           <div className="delivery-field-grid">
             <label style={{ gridColumn: "1 / -1" }}>

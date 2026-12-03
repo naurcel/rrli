@@ -76,7 +76,7 @@ export function DiscordCreateRoleModal({
               <input
                 id="create-role-name"
                 type="text"
-                placeholder="e.g. Logistics Dispatcher"
+                placeholder="e.g. Logistics Coordinator"
                 value={newRoleName}
                 onChange={(e) => onRoleNameChange(e.target.value)}
                 disabled={isCreatingRole}
@@ -92,7 +92,7 @@ export function DiscordCreateRoleModal({
               <input
                 id="create-role-desc"
                 type="text"
-                placeholder="e.g. Oversees truck maintenance and driver dispatch"
+                placeholder="e.g. Oversees truck maintenance and delivery records"
                 value={newRoleDesc}
                 onChange={(e) => onRoleDescChange(e.target.value)}
                 disabled={isCreatingRole}
