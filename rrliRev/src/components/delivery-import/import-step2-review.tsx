@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { StagedDeliveryRow } from "@/features/deliveries/delivery-import-parser";
 import type { FleetTruck } from "@/features/deliveries/truck-registry";
 import type { FleetCrewMember } from "@/features/deliveries/driver-registry";
+import { RoundedSelect, type SelectOption } from "@/components/rounded-select";
 import { TablePagination } from "@/components/table-pagination";
 
 type FilterTab = "all" | "ready" | "attention" | "duplicate";
@@ -60,6 +61,30 @@ export function ImportStep2Review({
   const [pageSize, setPageSize] = useState(25);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+
+  const clientSelectOptions = useMemo<readonly SelectOption[]>(() => {
+    return liveClients.map((client) => ({ value: client, label: client }));
+  }, [liveClients]);
+
+  const truckSelectOptions = useMemo<readonly SelectOption[]>(() => {
+    return liveTrucks.map((t) => ({
+      value: t.plateNumber,
+      label: t.plateNumber,
+      group: t.ownershipType,
+    }));
+  }, [liveTrucks]);
+
+  const driverSelectOptions = useMemo<readonly SelectOption[]>(() => {
+    return liveCrew
+      .filter((c) => c.assignmentType === "Driver")
+      .map((c) => ({ value: c.fullName, label: c.fullName }));
+  }, [liveCrew]);
+
+  const helperSelectOptions = useMemo<readonly SelectOption[]>(() => {
+    return liveCrew
+      .filter((c) => c.assignmentType === "Helper")
+      .map((c) => ({ value: c.fullName, label: c.fullName }));
+  }, [liveCrew]);
 
   const detectedEntities = useMemo(() => {
     const newTrucks = new Map<
@@ -456,24 +481,26 @@ export function ImportStep2Review({
                     />
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
-                    <input
-                      type="text"
-                      list="registered-clients-datalist"
-                      className={`import-table-input${!row.clientName.trim() ? " has-error" : ""}`}
+                    <RoundedSelect
                       value={row.clientName}
-                      onChange={(e) => updateRowField(row.id, "clientName", e.target.value)}
-                      style={{ width: "100%" }}
+                      options={clientSelectOptions}
+                      onChange={(val) => updateRowField(row.id, "clientName", val)}
+                      ariaLabel="Client name"
+                      placeholder="Select client"
+                      emptyMessage="No registered clients"
+                      searchable
+                      allowCustomValue
+                      searchPlaceholder="Search or type client..."
+                      className={`import-table-select${!row.clientName.trim() ? " has-error" : ""}`}
                     />
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                      <input
-                        type="text"
-                        list="registered-trucks-datalist"
-                        className={`import-table-input${!row.plateNumber.trim() ? " has-error" : ""}`}
+                      <RoundedSelect
                         value={row.plateNumber}
-                        onChange={(e) => {
-                          const newPlate = e.target.value.toUpperCase();
+                        options={truckSelectOptions}
+                        onChange={(val) => {
+                          const newPlate = val.toUpperCase();
                           const matched = liveTrucks.find(
                             (t) =>
                               t.plateNumber.replace(/\s+/g, "").toUpperCase() ===
@@ -493,7 +520,14 @@ export function ImportStep2Review({
                             updateRowField(row.id, "plateNumber", newPlate);
                           }
                         }}
-                        style={{ width: "100%", textTransform: "uppercase", fontWeight: 600 }}
+                        ariaLabel="Truck plate number"
+                        placeholder="Select truck"
+                        emptyMessage="No registered trucks"
+                        searchable
+                        allowCustomValue
+                        searchPlaceholder="Search or type plate..."
+                        inputFilter={(raw) => raw.toUpperCase()}
+                        className={`import-table-select is-plate-select${!row.plateNumber.trim() ? " has-error" : ""}`}
                       />
                       <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
                         <button
@@ -626,35 +660,33 @@ export function ImportStep2Review({
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                      <input
-                        type="text"
-                        list="registered-drivers-datalist"
-                        className="import-table-input"
+                      <RoundedSelect
                         value={row.driverName ?? ""}
+                        options={driverSelectOptions}
+                        onChange={(val) =>
+                          updateRowField(row.id, "driverName", val.trim() ? val : null)
+                        }
+                        ariaLabel="Driver"
                         placeholder="Driver"
-                        onChange={(e) =>
-                          updateRowField(
-                            row.id,
-                            "driverName",
-                            e.target.value.trim() ? e.target.value : null,
-                          )
-                        }
-                        style={{ width: "100%", fontSize: "11px", padding: "3px 6px" }}
+                        emptyMessage="No registered drivers"
+                        searchable
+                        allowCustomValue
+                        searchPlaceholder="Search or type driver..."
+                        className="import-table-select"
                       />
-                      <input
-                        type="text"
-                        list="registered-helpers-datalist"
-                        className="import-table-input"
+                      <RoundedSelect
                         value={row.helperName ?? ""}
-                        placeholder="Helper"
-                        onChange={(e) =>
-                          updateRowField(
-                            row.id,
-                            "helperName",
-                            e.target.value.trim() ? e.target.value : null,
-                          )
+                        options={helperSelectOptions}
+                        onChange={(val) =>
+                          updateRowField(row.id, "helperName", val.trim() ? val : null)
                         }
-                        style={{ width: "100%", fontSize: "11px", padding: "3px 6px" }}
+                        ariaLabel="Helper"
+                        placeholder="Helper"
+                        emptyMessage="No registered helpers"
+                        searchable
+                        allowCustomValue
+                        searchPlaceholder="Search or type helper..."
+                        className="import-table-select"
                       />
                     </div>
                   </td>
@@ -718,33 +750,6 @@ export function ImportStep2Review({
             )}
           </tbody>
         </table>
-
-        <datalist id="registered-clients-datalist">
-          {liveClients.map((client) => (
-            <option key={client} value={client} />
-          ))}
-        </datalist>
-        <datalist id="registered-trucks-datalist">
-          {liveTrucks.map((t) => (
-            <option key={t.id} value={t.plateNumber}>
-              {t.plateNumber} ({t.ownershipType} - {t.truckType})
-            </option>
-          ))}
-        </datalist>
-        <datalist id="registered-drivers-datalist">
-          {liveCrew
-            .filter((c) => c.assignmentType === "Driver")
-            .map((c) => (
-              <option key={c.id} value={c.fullName} />
-            ))}
-        </datalist>
-        <datalist id="registered-helpers-datalist">
-          {liveCrew
-            .filter((c) => c.assignmentType === "Helper")
-            .map((c) => (
-              <option key={c.id} value={c.fullName} />
-            ))}
-        </datalist>
       </div>
 
       {visibleRows.length > 0 ? (

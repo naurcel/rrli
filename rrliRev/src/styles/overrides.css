@@ -3384,6 +3384,30 @@ html[data-theme="dark"] .breakdown-donut-svg {
   }
 }
 
+/* Compact searchable RoundedSelect inside Delivery Import review table cells */
+.rounded-select.import-table-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.rounded-select.import-table-select .rounded-select-trigger {
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  gap: 6px;
+  box-shadow: none;
+}
+
+.rounded-select.import-table-select.is-plate-select .rounded-select-trigger {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.rounded-select.import-table-select.has-error .rounded-select-trigger {
+  border-color: #dc2626;
+}
+
 
 
 
