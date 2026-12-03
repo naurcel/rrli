@@ -103,7 +103,7 @@ Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/f
 ## 9. Company Finance
 
 1. Entries are recorded one at a time on `/finance`: amount (> 0), date, description, optional notes, and type.
-2. Type is **Incoming** (category "Company Income") or **Outgoing** (category "Company Expenses"). There is no pending state.
+2. Type is **Incoming** (category "Company Revenue") or **Outgoing** (category "Company Expenses"). There is no pending state.
 3. There is no finance spreadsheet import (removed December 2026). The `source_sheet`, `source_row`, and `source_ref` columns remain for previously imported data.
 
 ## 10. Documents

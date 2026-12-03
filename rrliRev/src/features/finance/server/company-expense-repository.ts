@@ -114,7 +114,7 @@ export async function listCompanyExpenses(query: CompanyExpenseQuery = {}): Prom
         const items: CompanyExpense[] = data.map((row) => {
           const txType: "Incoming" | "Outgoing" =
             (row.transaction_type as "Incoming" | "Outgoing") ??
-            (row.category === "Company Income" || row.category === "Billing Revenue" || row.category === "Revenue"
+            (row.category === "Company Revenue" || row.category === "Company Income" || row.category === "Billing Revenue" || row.category === "Revenue"
               ? "Incoming"
               : "Outgoing");
           return {
@@ -122,7 +122,7 @@ export async function listCompanyExpenses(query: CompanyExpenseQuery = {}): Prom
             description: row.description,
             amount: Number(row.amount),
             expenseDate: row.expense_date,
-            category: txType === "Incoming" ? "Company Income" : "Company Expenses",
+            category: txType === "Incoming" ? "Company Revenue" : "Company Expenses",
             notes: row.notes,
             transactionType: txType,
             sourceSheet: row.source_sheet ?? null,
@@ -288,7 +288,7 @@ export async function createCompanyExpense(
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const txType = validated.transactionType ?? "Outgoing";
-  const resolvedCategory = txType === "Incoming" ? "Company Income" : "Company Expenses";
+  const resolvedCategory = txType === "Incoming" ? "Company Revenue" : "Company Expenses";
 
   const newExpense: CompanyExpense = {
     id,
@@ -385,7 +385,7 @@ export async function batchCreateCompanyExpenses(
   const now = new Date().toISOString();
   const createdList: CompanyExpense[] = expenses.map((validated) => {
     const txType = validated.transactionType ?? "Outgoing";
-    const resolvedCategory = txType === "Incoming" ? "Company Income" : "Company Expenses";
+    const resolvedCategory = txType === "Incoming" ? "Company Revenue" : "Company Expenses";
     return {
       id: crypto.randomUUID(),
       description: validated.description,

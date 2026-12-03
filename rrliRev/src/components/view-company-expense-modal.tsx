@@ -106,10 +106,10 @@ export function ViewCompanyExpenseModal({
                 marginBottom: "4px",
               }}
             >
-              <span>{isIncome ? "Company Operating Income" : "Company Operating Expense"}</span>
+              <span>{isIncome ? "Company Revenue" : "Company Operating Expense"}</span>
             </div>
             <h2 id="view-expense-dialog-title" style={{ margin: 0, fontSize: "18px", fontWeight: 750 }}>
-              {expense.description || (isIncome ? "Total Company Income" : "Total Company Expenses")}
+              {expense.description || (isIncome ? "Total Company Revenue" : "Total Company Expenses")}
             </h2>
           </div>
           <button
@@ -150,7 +150,7 @@ export function ViewCompanyExpenseModal({
                   marginBottom: "4px",
                 }}
               >
-                {isIncome ? "Recorded Income Amount" : "Recorded Expense Amount"}
+                {isIncome ? "Recorded Revenue Amount" : "Recorded Expense Amount"}
               </span>
               <strong
                 style={{
@@ -270,7 +270,7 @@ export function ViewCompanyExpenseModal({
                 }}
                 onClick={() => onDelete(expense)}
               >
-                {isIncome ? "Delete Income" : "Delete Expense"}
+                {isIncome ? "Delete Revenue" : "Delete Expense"}
               </button>
             ) : null}
           </div>
@@ -289,7 +289,7 @@ export function ViewCompanyExpenseModal({
                 className="primary-action-button"
                 onClick={() => onEdit(expense)}
               >
-                {isIncome ? "Edit Income" : "Edit Expense"}
+                {isIncome ? "Edit Revenue" : "Edit Expense"}
               </button>
             ) : null}
           </div>

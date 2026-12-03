@@ -14,14 +14,12 @@ export function DeliveryTruckInfoSection({
   truckType,
   truckTemperature,
   truckOwnership,
-  rateBasis: _rateBasis,
   truckHref,
 }: {
   plateNumber: string;
   truckType: TruckType;
   truckTemperature: string;
   truckOwnership: TruckOwnership;
-  rateBasis?: string | null;
   truckHref?: string;
 }) {
   const truckMeta = useFleetTruckMeta(plateNumber);

@@ -1100,7 +1100,6 @@ function DeliveryDetailsPageContent({
                 truckType={delivery.truckType}
                 truckTemperature={delivery.truckTemperature}
                 truckOwnership={delivery.truckOwnership}
-                rateBasis={delivery.rateBasis}
                 truckHref={withReturnContext(
                   `/truck-profitability/${encodeURIComponent(delivery.plateNumber)}`,
                   `/deliveries/${encodeURIComponent(delivery.id)}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`,

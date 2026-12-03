@@ -123,7 +123,7 @@ const INITIAL_AUDIT_ENTRIES: readonly AuditEntry[] = [
     entityType: "truck",
     entityId: "XCY 6612",
     summary: "Registered owned fleet asset XCY 6612 (4-Wheeler).",
-    changes: { plateNumber: "XCY 6612", truckType: "4-Wheeler", ownershipType: "Owned", rateBasis: "Redeemed Rate" },
+    changes: { plateNumber: "XCY 6612", truckType: "4-Wheeler", ownershipType: "Owned" },
   },
   {
     id: "aud-0002",
@@ -134,7 +134,7 @@ const INITIAL_AUDIT_ENTRIES: readonly AuditEntry[] = [
     entityType: "truck",
     entityId: "NGS 4281",
     summary: "Registered owned fleet asset NGS 4281 (6-Wheeler).",
-    changes: { plateNumber: "NGS 4281", truckType: "6-Wheeler", ownershipType: "Owned", rateBasis: "Redeemed Rate" },
+    changes: { plateNumber: "NGS 4281", truckType: "6-Wheeler", ownershipType: "Owned" },
   },
   {
     id: "aud-0001",

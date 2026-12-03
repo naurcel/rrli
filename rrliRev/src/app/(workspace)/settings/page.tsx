@@ -1718,7 +1718,7 @@ export default function SettingsPage() {
                   <div>
                     <strong style={{ display: "block", fontSize: "13.5px" }}>Clear All Transactions</strong>
                     <span style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>
-                      Removes all Company Finance income and operating expense records.
+                      Removes all Company Finance revenue and operating expense records.
                     </span>
                   </div>
                   <button
@@ -1850,7 +1850,7 @@ export default function SettingsPage() {
                       ? "all delivery records and all finance transactions"
                       : clearScopeModal === "deliveries"
                         ? "all delivery records, drop-offs, and PODs"
-                        : "all finance income and expense transactions"}
+                        : "all finance revenue and expense transactions"}
                   </strong>
                   . This action cannot be undone—export a backup first if you need to view this data later in the Archive Machine.
                 </div>

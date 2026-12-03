@@ -164,7 +164,7 @@ export default function ReportsPage() {
     );
   }, [companyExpenses, effectiveRange]);
 
-  // Aggregate company general ledger: incoming income and outgoing operating expenses
+  // Aggregate company general ledger: company revenue and outgoing operating expenses
   const companyFinanceSummary = useMemo(() => {
     let incoming = 0;
     let incomingCount = 0;

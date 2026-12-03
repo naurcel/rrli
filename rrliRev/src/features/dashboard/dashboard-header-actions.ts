@@ -59,7 +59,7 @@ export function getRoleDashboardActions(
         label: "Record transaction",
         href: withReturnContext("/finance?record=1", currentDashboardUrl, "Dashboard"),
         variant: "primary",
-        ariaLabel: "Record a company expense or income transaction",
+        ariaLabel: "Record a company expense or revenue transaction",
       },
     };
   }

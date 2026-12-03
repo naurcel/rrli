@@ -68,7 +68,7 @@ export function readBrowserPreviewExpenses(): CompanyExpense[] {
       .map((item: any) => {
         const txType =
           item.transactionType === "Incoming" ||
-          item.category === "Company Income" ||
+          item.category === "Company Revenue" || item.category === "Company Income" ||
           item.category === "Billing Revenue" ||
           item.category === "Revenue"
             ? "Incoming"
@@ -77,7 +77,7 @@ export function readBrowserPreviewExpenses(): CompanyExpense[] {
           ...item,
           transactionType: txType,
           createdBy: formatExpenseActorUsername(item.createdBy),
-          category: txType === "Incoming" ? "Company Income" : "Company Expenses",
+          category: txType === "Incoming" ? "Company Revenue" : "Company Expenses",
         };
       }) as CompanyExpense[];
   } catch {

@@ -719,7 +719,7 @@ export function ImportStep2Review({
                           updateRowField(row.id, "helper2Name", val.trim() ? val : null)
                         }
                         ariaLabel="Second helper"
-                        placeholder="2nd helper (optional)"
+                        placeholder="2nd helper"
                         emptyMessage="No registered helpers"
                         searchable
                         allowCustomValue

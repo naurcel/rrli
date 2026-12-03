@@ -214,7 +214,7 @@ export type CompanyProfitabilityInputs = {
   deliveryExpenses: number;
   /** Total company expenses (Company Finance Outgoing) */
   companyExpenses: number;
-  /** Total company income (Company Finance Incoming); added to revenue. Defaults to 0. */
+  /** Total company revenue (Company Finance Incoming); added to revenue. Defaults to 0. */
   companyIncome?: number;
 };
 

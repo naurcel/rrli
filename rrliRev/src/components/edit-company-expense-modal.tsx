@@ -53,7 +53,7 @@ export function EditCompanyExpenseModal({
 
   useEffect(() => {
     if (expense) {
-      setDescription(expense.description || (expense.transactionType === "Incoming" ? "Total Company Income" : "Total Company Expenses"));
+      setDescription(expense.description || (expense.transactionType === "Incoming" ? "Total Company Revenue" : "Total Company Expenses"));
       setAmount(expense.amount.toString());
       setExpenseDate(expense.expenseDate);
       setNotes(expense.notes || "");
@@ -103,7 +103,7 @@ export function EditCompanyExpenseModal({
       description,
       amount,
       expenseDate,
-      category: transactionType === "Incoming" ? "Company Income" : "Company Expenses",
+      category: transactionType === "Incoming" ? "Company Revenue" : "Company Expenses",
       notes,
       transactionType,
     });
@@ -215,7 +215,7 @@ export function EditCompanyExpenseModal({
         <header className="routex-dialog-header">
           <div>
             <h2 id="edit-expense-modal-title">
-              {transactionType === "Incoming" ? "Edit Company Income" : "Edit Company Expense"}
+              {transactionType === "Incoming" ? "Edit Company Revenue" : "Edit Company Expense"}
             </h2>
           </div>
           <button
@@ -246,7 +246,7 @@ export function EditCompanyExpenseModal({
                 onClick={() => setTransactionType("Incoming")}
                 disabled={pending}
               >
-                + Company Income
+                + Company Revenue
               </button>
               <button
                 type="button"

@@ -306,7 +306,7 @@ erDiagram
 
 ### Finance & Imports
 
-- **`company_expenses`**: Non-trip operating income & expenses (`description`, `amount > 0`, `expense_date`, `category`, `transaction_type` `'Incoming' | 'Outgoing'`, `source_sheet`, `source_row`, `source_ref`, `notes`, `created_by`).
+- **`company_expenses`**: Non-trip company revenue & expenses (`description`, `amount > 0`, `expense_date`, `category`, `transaction_type` `'Incoming' | 'Outgoing'`, `source_sheet`, `source_row`, `source_ref`, `notes`, `created_by`).
 - **`excel_import_batches`** & **`excel_import_rows`**: Staged import batch tables (`raw_values`, `normalized_values`, `validation_errors`, `review_status`). Not used by the current import flow (see §1).
 - **`backdating_tickets`**: Delivery and finance backdating requests (`id`, `domain` `delivery|finance`, `status` `pending|approved|rejected`, `requested_by_username`, `payload` JSONB, timestamps). RLS allows only `service_role`; the API reads and writes it with the service-role client (`src/lib/backdating/supabase-ticket-sync.ts`).
 - **`data_export_requests`**: Settings → Export Data requests (`id`, `status` `pending|approved|rejected`, `package_type`, `requested_by_user_id`, `requested_by_username`, `payload` JSONB, timestamps). RLS allows only `service_role`; `anon` and `authenticated` have no grants. Used by `/api/reports/export-requests`.

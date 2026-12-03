@@ -3406,6 +3406,28 @@ html[data-theme="dark"] .breakdown-donut-svg {
   box-shadow: none;
 }
 
+/* Long labels (e.g. "Unknown Helper") are cut short with an ellipsis so the arrow
+   always stays inside the box instead of being pushed past its right edge. */
+.rounded-select.import-table-select .rounded-select-trigger {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.rounded-select.import-table-select .rounded-select-trigger > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rounded-select.import-table-select .rounded-select-trigger > span:last-child {
+  flex: 0 0 auto;
+}
+
 .rounded-select.import-table-select.is-plate-select .rounded-select-trigger {
   font-weight: 600;
   text-transform: uppercase;

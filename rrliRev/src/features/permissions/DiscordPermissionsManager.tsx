@@ -64,7 +64,7 @@ const BUILT_IN_ROLE_CONFIG: Record<
   },
   finance: {
     label: "Finance",
-    description: "Manages company income, operating expenses, and financial summaries; view-only in operational modules.",
+    description: "Manages company revenue, operating expenses, and financial summaries; view-only in operational modules.",
     defaultPermissions: ROLE_PERMISSIONS.finance,
   },
   hr: {

@@ -13,7 +13,7 @@
 - Proof of Delivery (POD) and supporting documents.
 - Truck and crew (driver/helper) registries.
 - Delivery-level, truck-level, and company-level profitability.
-- Company finance entries (company income and company expenses).
+- Company finance entries (company revenue and company expenses).
 - Reports, data exports, user accounts, roles, and audit logs.
 
 ```mermaid
@@ -39,7 +39,7 @@ flowchart LR
 | :--- | :--- |
 | Delivery ledger, details, recording, editing, Excel import | `/deliveries`, `/deliveries/[id]`, `/deliveries/[id]/edit`, `/deliveries/new`, `/deliveries/import` |
 | Trucks, crew roster, truck profitability | `/truck-profitability`, `/truck-profitability/[plate]` (`/drivers` redirects here) |
-| Company finance (income and expenses) | `/finance` |
+| Company finance (revenue and expenses) | `/finance` |
 | POD documents | `/pod-documents` |
 | Reports (built-in templates, Daily Trip Report) | `/reports` |
 | Data export packages, appearance, security, About | `/settings` |

@@ -580,7 +580,7 @@ export function generateDatabaseSqlDump(payload: ScopedExportPayload): string {
   lines.push("-- 1. Trucks Table");
   for (const t of payload.trucks) {
     lines.push(
-      `INSERT INTO public.trucks (id, plate_number, truck_type, ownership_type, rate_basis, is_active) VALUES (${sqlLiteral(t.id)}, ${sqlLiteral(t.plateNumber)}, ${sqlLiteral(t.truckType)}, ${sqlLiteral(t.ownershipType)}, ${sqlLiteral(t.rateBasis)}, TRUE) ON CONFLICT (id) DO NOTHING;`,
+      `INSERT INTO public.trucks (id, plate_number, truck_type, ownership_type, is_active) VALUES (${sqlLiteral(t.id)}, ${sqlLiteral(t.plateNumber)}, ${sqlLiteral(t.truckType)}, ${sqlLiteral(t.ownershipType)}, TRUE) ON CONFLICT (id) DO NOTHING;`,
     );
   }
   lines.push("");
@@ -1107,7 +1107,7 @@ export function generateDatasetsXlsxWorkbook(payload: ScopedExportPayload): Uint
     "Helper Allowance (PHP)",
     "Other Expenses (PHP)",
     "Total Expenses (PHP)",
-    "Net Income (PHP)",
+    "Net Profit (PHP)",
     "Profit Margin",
     "Financial State",
     "POD Status",
@@ -1191,7 +1191,6 @@ export function generateDatasetsXlsxWorkbook(payload: ScopedExportPayload): Uint
     "Plate Number",
     "Truck Type",
     "Ownership",
-    "Rate Basis",
     "Trucker",
     "Trips",
     "Total Distance (KM)",
@@ -1209,7 +1208,6 @@ export function generateDatasetsXlsxWorkbook(payload: ScopedExportPayload): Uint
       t.plateNumber,
       t.truckType,
       regTruck?.ownershipType || "Owned",
-      regTruck?.rateBasis || "Redeemed Rate",
       regTruck?.provider || "Internal Fleet",
       t.completedTrips,
       t.totalDistanceKm,

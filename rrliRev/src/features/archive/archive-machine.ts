@@ -693,7 +693,7 @@ export function parseArchiveMachineWorkbook(
               expenseDate: dt,
               description: desc,
               amount: amt,
-              category: isInc ? "Company Income" : "Company Expenses",
+              category: isInc ? "Company Revenue" : "Company Expenses",
               transactionType: isInc ? "Incoming" : "Outgoing",
               notes: String(r["Notes"] ?? "") || null,
               createdBy: String(r["Created By"] ?? "archive"),

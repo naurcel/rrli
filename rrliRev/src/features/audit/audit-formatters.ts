@@ -39,7 +39,6 @@ const FIELD_LABEL_MAP: Record<string, string> = {
   financialstate: "Financial State",
   origin: "Origin Hub",
   filename: "Attached Document",
-  ratebasis: "Rate Basis",
   role: "Assigned Role",
   email: "Email Address",
   phonenumber: "Phone Number",
@@ -123,6 +122,15 @@ export function formatAuditValue(field: string, value: unknown): string {
  * Extracts clean old/new state transitions and itemized attributes
  * from an audit entry's raw changes payload.
  */
+/**
+ * Fields RRLI does not track. Older audit entries may still carry them; they are not shown.
+ */
+const HIDDEN_AUDIT_FIELDS = new Set(["ratebasis"]);
+
+function isHiddenAuditField(key: string): boolean {
+  return HIDDEN_AUDIT_FIELDS.has(key.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(old|new|previous|current)/, ""));
+}
+
 export function extractStateChanges(changes?: Record<string, unknown> | null): ParsedAuditChanges {
   if (!changes || typeof changes !== "object" || Object.keys(changes).length === 0) {
     return { transitions: [], attributes: [], hasChanges: false };
@@ -140,6 +148,7 @@ export function extractStateChanges(changes?: Record<string, unknown> | null): P
     handledKeys.add("before").add("after").add("old").add("new").add("previous").add("current");
     const allKeys = new Set([...Object.keys(beforeObj), ...Object.keys(afterObj)]);
     for (const key of allKeys) {
+      if (isHiddenAuditField(key)) continue;
       const oldVal = beforeObj[key];
       const newVal = afterObj[key];
       if (oldVal !== newVal) {
@@ -154,7 +163,7 @@ export function extractStateChanges(changes?: Record<string, unknown> | null): P
   }
 
   // Look for paired keys like oldUsername / newUsername, previousToll / tollGateExpenses
-  const keys = Object.keys(changes).filter((k) => !handledKeys.has(k));
+  const keys = Object.keys(changes).filter((k) => !handledKeys.has(k) && !isHiddenAuditField(k));
 
   for (const key of keys) {
     if (handledKeys.has(key)) continue;

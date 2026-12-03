@@ -711,7 +711,7 @@ export function generateReportCsv(
     summaryValues.push(String(processed.totals.totalStoreDropoffs));
   }
   if ((processed.totals.companyIncoming ?? 0) > 0 || (processed.totals.totalCompanyExpenses ?? 0) > 0) {
-    summaryHeaders.push("Company Income (PHP)");
+    summaryHeaders.push("Company Revenue (PHP)");
     summaryValues.push((processed.totals.companyIncoming ?? 0).toFixed(2));
     summaryHeaders.push("Company Expenses (PHP)");
     summaryValues.push((processed.totals.totalCompanyExpenses ?? 0).toFixed(2));
@@ -871,7 +871,7 @@ export function generateReportXlsx(
     summaryValues.push(processed.totals.totalStoreDropoffs);
   }
   if ((processed.totals.companyIncoming ?? 0) > 0 || (processed.totals.totalCompanyExpenses ?? 0) > 0) {
-    summaryHeaders.push("Company Income (PHP)");
+    summaryHeaders.push("Company Revenue (PHP)");
     summaryValues.push(processed.totals.companyIncoming ?? 0);
     summaryHeaders.push("Company Expenses (PHP)");
     summaryValues.push(processed.totals.totalCompanyExpenses ?? 0);

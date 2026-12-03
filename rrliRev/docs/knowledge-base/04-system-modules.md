@@ -90,7 +90,7 @@ A 4-step wizard: upload, review, confirm, results.
 
 ## 7. Company Finance (`/finance`)
 
-- Entries are either **Incoming** (category "Company Income") or **Outgoing** (category "Company Expenses"): one amount, date, description, and optional notes. There is no pending state.
+- Entries are either **Incoming** (category "Company Revenue") or **Outgoing** (category "Company Expenses"): one amount, date, description, and optional notes. There is no pending state.
 - Summary cards for incoming, outgoing, and net activity; type filter; 10 per page.
 - Recording/editing needs `finance:manage` (Admin, Finance). Deleting needs `finance:delete` (Admin by default).
 - **Requests** button (users with `finance:manage`) opens the finance backdating requests modal. Non-admin users are limited to a rolling 2-working-day window.

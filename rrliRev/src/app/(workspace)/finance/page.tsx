@@ -377,7 +377,7 @@ export default function FinancePage() {
     }
   }, []);
 
-  // Handle new transaction submission (Income or Expense)
+  // Handle new transaction submission (Company Revenue or Expense)
   async function handleCreateExpense(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
@@ -385,18 +385,18 @@ export default function FinancePage() {
     setSubmitting(true);
 
     const isIncome = recordType === "Incoming";
-    const defaultTitle = isIncome ? "Total Company Income" : "Total Company Expenses";
+    const defaultTitle = isIncome ? "Total Company Revenue" : "Total Company Expenses";
     const resolvedDescription =
       newDescription.trim() ||
       (newNotes.trim()
-        ? `${isIncome ? "Company Income" : "Company Expenses"} - ${newNotes.trim()}`
+        ? `${isIncome ? "Company Revenue" : "Company Expenses"} - ${newNotes.trim()}`
         : defaultTitle);
 
     const validation = validateCompanyExpenseInput({
       description: resolvedDescription,
       amount: newAmount,
       expenseDate: newDate,
-      category: isIncome ? "Company Income" : "Company Expenses",
+      category: isIncome ? "Company Revenue" : "Company Expenses",
       notes: newNotes,
       transactionType: recordType,
     });
@@ -435,9 +435,9 @@ export default function FinancePage() {
       setNewAmount("");
       setNewNotes("");
       setIsRecordModalOpen(false);
-      const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "income" : "expense"}.`;
+      const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "revenue" : "expense"}.`;
       setFormSuccess(msg);
-      toast.success(isIncome ? "Income recorded" : "Expense recorded", { description: msg });
+      toast.success(isIncome ? "Company revenue recorded" : "Expense recorded", { description: msg });
       setSubmitting(false);
       return;
     } catch {
@@ -450,7 +450,7 @@ export default function FinancePage() {
       description: validation.data.description,
       amount: validation.data.amount,
       expenseDate: validation.data.expenseDate,
-      category: isIncome ? "Company Income" : "Company Expenses",
+      category: isIncome ? "Company Revenue" : "Company Expenses",
       notes: validation.data.notes,
       transactionType: recordType,
       createdBy: actor.username,
@@ -464,9 +464,9 @@ export default function FinancePage() {
     setNewAmount("");
     setNewNotes("");
     setIsRecordModalOpen(false);
-    const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "income" : "expense"}.`;
+    const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "revenue" : "expense"}.`;
     setFormSuccess(msg);
-    toast.success(isIncome ? "Income recorded" : "Expense recorded", { description: msg });
+    toast.success(isIncome ? "Company revenue recorded" : "Expense recorded", { description: msg });
     setSubmitting(false);
   }
 
@@ -608,7 +608,7 @@ export default function FinancePage() {
         <header className="page-intro">
           <div>
             <h1>Company Finance</h1>
-            <p className="subtitle">Company income and operating expenses.</p>
+            <p className="subtitle">Company revenue and operating expenses.</p>
           </div>
           <div className="page-intro-actions fleet-intro-actions" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             {canManage ? (
@@ -687,7 +687,7 @@ export default function FinancePage() {
               setPage(1);
             }}
             aria-pressed={typeFilter === "Incoming"}
-            aria-label="Filter company ledger to incoming income"
+            aria-label="Filter company ledger to company revenue"
           >
             <div className="stat-card-header">
               <span className="stat-label">INCOME</span>
@@ -699,7 +699,7 @@ export default function FinancePage() {
               {formatPeso(financeActivity.totalIncoming)}
             </strong>
             <span className={`stat-meta ${financeActivity.totalIncoming > 0 ? "positive" : ""}`}>
-              {financeActivity.incomingCount} income {financeActivity.incomingCount === 1 ? "record" : "records"}
+              {financeActivity.incomingCount} revenue {financeActivity.incomingCount === 1 ? "record" : "records"}
             </span>
           </button>
 
@@ -1038,7 +1038,7 @@ export default function FinancePage() {
         </section>
       </div>
 
-      {/* Record Modal (Income or Expense) */}
+      {/* Record Modal (Company Revenue or Expense) */}
       {isRecordModalOpen && typeof document !== "undefined"
         ? createPortal(
             <div
@@ -1059,7 +1059,7 @@ export default function FinancePage() {
                 <header className="routex-dialog-header">
                   <div>
                     <h2 id="record-expense-modal-title">
-                      {recordType === "Incoming" ? "Record Company Income" : "Record Company Expense"}
+                      {recordType === "Incoming" ? "Record Company Revenue" : "Record Company Expense"}
                     </h2>
                   </div>
                   <button
@@ -1090,7 +1090,7 @@ export default function FinancePage() {
                         onClick={() => setRecordType("Incoming")}
                         disabled={submitting}
                       >
-                        + Company Income
+                        + Company Revenue
                       </button>
                       <button
                         type="button"
@@ -1219,7 +1219,7 @@ export default function FinancePage() {
                       {submitting
                         ? "Saving…"
                         : recordType === "Incoming"
-                        ? "Record Income"
+                        ? "Record Company Revenue"
                         : "Record Expense"}
                     </button>
                   </footer>
