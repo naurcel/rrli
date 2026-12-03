@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import React from "react";
 import { CompactMoney } from "@/components/compact-money";
 import { StatCard } from "@/components/ui/card";
@@ -118,7 +117,6 @@ export function DashboardSummaryCards({
         value={<CompactMoney value={totalRevenue} />}
         meta={revenueMeta}
         metaTone={totalRevenue > 0 ? "positive" : "neutral"}
-        href="/deliveries"
       />
 
       {/* 2. Expenses */}
@@ -127,7 +125,6 @@ export function DashboardSummaryCards({
         className="stat-card-expenses"
         value={<CompactMoney value={totals.deliveryExpenses + totals.companyExpenses} />}
         meta={expensesMeta}
-        href="/finance"
       />
 
       {/* 3. Profit */}
@@ -138,18 +135,10 @@ export function DashboardSummaryCards({
         valueTone={totals.companyNetProfit >= 0 ? "default" : "warning"}
         meta={profitMeta}
         metaTone={totals.companyNetProfit >= 0 ? "positive" : "warning"}
-        href="/finance"
       />
 
       {/* 4. Top Client */}
-      <Link
-        className="stat-card stat-card-link stat-card-top-client"
-        href={
-          topClientData.name && topClientData.name.trim() !== "None"
-            ? `/deliveries?client=${encodeURIComponent(topClientData.name.trim())}`
-            : "/deliveries"
-        }
-      >
+      <div className="stat-card stat-card-top-client">
         <span className="stat-label">TOP CLIENT</span>
         <div className="stat-client-body">
           <strong className={`stat-client-name ${clientSizeClass}`}>
@@ -159,7 +148,7 @@ export function DashboardSummaryCards({
         <span className={`stat-meta ${topClientData.revenue > 0 ? "positive" : ""}`}>
           {topClientMeta}
         </span>
-      </Link>
+      </div>
     </section>
   );
 }

@@ -22,12 +22,14 @@ describe("Dashboard Role-Tailored Actions", () => {
     assert.ok(actions.secondary);
     assert.strictEqual(actions.secondary.label, "Manage permissions");
     assert.strictEqual(actions.secondary.variant, "secondary");
-    assert.ok(actions.secondary.href.includes("/user-management#permissions"));
+    assert.ok(actions.secondary.href.startsWith("/user-management?"));
+    assert.ok(actions.secondary.href.endsWith("#permissions"), "hash must stay last so the Permissions tab opens");
 
     assert.ok(actions.primary);
     assert.strictEqual(actions.primary.label, "Add user");
     assert.strictEqual(actions.primary.variant, "primary");
-    assert.ok(actions.primary.href.includes("/user-management#add-user"));
+    assert.ok(actions.primary.href.startsWith("/user-management?"));
+    assert.ok(actions.primary.href.endsWith("#add-user"));
   });
 
   it("provides President / Superadmin with 'Manage permissions' as secondary (white) and 'Add user' as primary (amber)", () => {
@@ -36,12 +38,14 @@ describe("Dashboard Role-Tailored Actions", () => {
     assert.ok(actions.secondary);
     assert.strictEqual(actions.secondary.label, "Manage permissions");
     assert.strictEqual(actions.secondary.variant, "secondary");
-    assert.ok(actions.secondary.href.includes("/user-management#permissions"));
+    assert.ok(actions.secondary.href.startsWith("/user-management?"));
+    assert.ok(actions.secondary.href.endsWith("#permissions"), "hash must stay last so the Permissions tab opens");
 
     assert.ok(actions.primary);
     assert.strictEqual(actions.primary.label, "Add user");
     assert.strictEqual(actions.primary.variant, "primary");
-    assert.ok(actions.primary.href.includes("/user-management#add-user"));
+    assert.ok(actions.primary.href.startsWith("/user-management?"));
+    assert.ok(actions.primary.href.endsWith("#add-user"));
   });
 
   it("provides Operations role with 'Record delivery' as primary and 'Import' as secondary", () => {
