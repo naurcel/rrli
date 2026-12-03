@@ -109,10 +109,12 @@ Bulk spreadsheet ingestion for dispatch logs:
 
 - **Implementation Status:** `[Frontend Implemented]` · `[Mock-Only Storage]`
 - **Automatic Truck Registration:** If a plate number is not found in the truck registry, the system **automatically registers the truck** using available spreadsheet data without blocking the import or requiring manual pre-registration.
-- **Owned vs. Subcontracted Distinction:** Recognizes subcontracted trucks by spreadsheet structure and formatting (unshaded/white cell backgrounds), applying the appropriate financial structure.
-- **Crew Matching:** Matches imported driver and helper names against existing records, selecting matching personnel while supporting on-the-fly creation.
-- **Staged Row Review:** Interactive preview table highlighting validation warnings, missing fields, duplicate waybills, and unmapped columns before committing.
-- **Missing-Waybill Duplicate Guard:** Rows with an empty waybill number are fingerprinted by normalized `(deliveryDate, plateNumber, clientName, deliveryRate, dropoffStores)` against both existing system deliveries and earlier rows in the same import batch. Matching rows are flagged as `duplicate` and skipped by **Auto-Fill Missing Waybills** so no new waybill is generated for an already-recorded or already-imported trip.
+- **Owned vs. Subcontracted Distinction:** Inspects Excel plate cell background fills (**Yellow** = Owned, **Blue** = Subcontracted) alongside registered truck records, explicit labels, and contextual expense clues (`diesel`/crew rates vs. subcontractor totals). Unhighlighted and unidentified trucks are flagged as uncertain for manual confirmation instead of silently defaulting to Owned.
+- **Temperature-Based Storage Classification:** Automatically classifies recorded temperatures using centralized backend thresholds (`-25°C to -15°C` = **Freezer**, `0°C to 8°C` = **Chilled**, `15°C to 25°C` = **Dry**) without interpolation. Missing, invalid, or out-of-range temperatures resolve to **Unknown** and are flagged for manual review; existing registered trucks retain their established classification.
+- **Entity Detection & Crew Matching:** Matches imported drivers, helpers, trucks, and clients against existing normalized records, surfaces newly detected entities in Step 2 preview, and allows inline ownership and storage classification overrides before committing.
+- **Multiple Trips / Second Trips:** Recognizes `2ND TRIP` / `SECOND TRIP` markers (e.g., in Other Expenses) and assigns distinct `tripNumber`s so multiple trips performed by the same truck on the same date remain independent records.
+- **Staged Row Review:** Interactive preview table highlighting validation warnings, uncertain ownership/temperature flags, missing fields, duplicate waybills, and unmapped columns before committing.
+- **Missing-Waybill Duplicate Guard:** Rows with an empty waybill number are fingerprinted by normalized `(deliveryDate, plateNumber, clientName, deliveryRate, tripNumber, dropoffStores)` against both existing system deliveries and earlier rows in the same import batch. Matching rows are flagged as `duplicate` and skipped by **Auto-Fill Missing Waybills** so no new waybill is generated for an already-recorded or already-imported trip.
 
 ---
 
@@ -138,20 +140,13 @@ Fleet performance and individual vehicle financial evaluation:
 
 ---
 
-## 8. Company Finance (`/finance` & `/finance/import`)
+## 8. Company Finance (`/finance`)
 
-Corporate expense ledger and legacy finance workbook ingestion:
+Corporate expense and income ledger:
 
 - **Implementation Status:** `[Frontend Implemented]` · `[Mock-Only Storage]`
-- **Company Expense Ledger:** Record, edit, and delete company-wide operating expenses (rent, utilities, administration). Restricted to Admin and Finance roles (`finance:manage`).
+- **Company Expense Ledger:** Record, edit, and delete company-wide operating expenses and income (rent, utilities, administration). Restricted to Admin and Finance roles (`finance:manage`).
 - **Backdating Requests Queue (1-Working-Day Window):** Header **"Requests"** button (visible only to `finance:manage` users) opens `FinanceBackdatingTicketsModal`. Non-admin Finance users can record or edit transactions within a rolling **1-working-day** window (today + previous Philippine working day); older dates require an Admin-approved Finance Backdating Ticket.
-- **6-Sheet Workbook Importer (`/finance/import`):**
-  - Ingests all six sheets from the legacy `FINANCE REF.` workbook (Billings, Petty Cash, Checks Received, Payables, Checks Issued, Collections).
-  - Normalizes transactions into **Date**, **Total Amount**, and **Description/Subject**, classified strictly as **Incoming** or **Outgoing** (no pending status).
-- **Duplicate Review Engine:** Flags matching transactions across sheets for manual review, offering three explicit actions:
-  1. **Combine Records**
-  2. **Keep Records Separate**
-  3. **Exclude Record**
 
 ---
 

@@ -37,7 +37,6 @@ graph TD
         PutExpense["PUT /finance/expenses/[id]"]
         DeleteExpense["DELETE /finance/expenses/[id]"]
         FinanceSummary["GET /finance/summary"]
-        FinanceImport["POST /finance/import"]
     end
 
     subgraph FleetCrewAPI["Fleet & Users"]
@@ -85,8 +84,8 @@ graph TD
 
 ### `POST /api/deliveries/import`
 - **Permissions:** Admin or Operations (`canImportAndReviewExcel`).
-- **Payload:** Staged delivery rows.
-- **Behavior:** Auto-registers any unregistered truck plates from available spreadsheet data without requiring manual pre-registration. Identifies Owned vs. Subcontracted entries. Creates delivery and location records.
+- **Payload:** Staged delivery rows (including confirmed ownership and `storageClassification` overrides).
+- **Behavior:** Auto-registers unregistered truck plates with ownership and temperature-based `storageClassification`, registers newly detected drivers/helpers/clients (reusing normalized existing records), preserves `2ND TRIP` records as distinct trips, and creates delivery and location records.
 
 ### `GET, POST /api/deliveries/backdating-tickets`
 - **Endpoint:** Delivery Backdating Requests queue (rolling 3-working-day window).
@@ -115,6 +114,3 @@ graph TD
 - **GET:** Requires `finance:manage` (only Admin & Finance).
 - **POST (`action: "create"`):** Finance (`finance:manage`, non-admin) submits a request (`expenseDate`, `description`, `referenceNumber?`, `amount?`, `reason`).
 - **POST (`action: "decide"`):** Admin (`users:manage`) approves or rejects the request.
-
-### `POST /api/finance/import`
-- **Permissions:** Admin or Finance. Ingests normalized rows from the 6-sheet workbook with duplicate review actions (`combine`, `separate`, `exclude`).

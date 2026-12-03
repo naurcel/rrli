@@ -69,8 +69,12 @@ RouteX enforces standard business language across all UI elements, database colu
    - Missing fields remain blank or use appropriate defaults.
    - The import does not require additional truck information or pre-registration to proceed.
 3. **Ownership Differentiation:**
-   - **Owned Trucks:** Complete operational tracking (diesel, tolls, crew pay, itemized expenses).
-   - **Subcontracted Trucks:** Distinguished by spreadsheet structure/formatting (unshaded/white cells). Simplified financial structure (single subcontractor expense amount).
+   - **Owned Trucks:** Complete operational tracking (diesel, tolls, crew pay, itemized expenses). Detected via **Yellow** plate cell highlight, explicit labels, or itemized owned expense context.
+   - **Subcontracted Trucks:** Simplified financial structure (single subcontractor expense amount). Detected via **Blue** plate cell highlight, explicit labels, or subcontractor expense context.
+   - **Uncertain Ownership:** Unhighlighted and unidentified trucks are never silently defaulted to `Owned`; they are flagged for manual confirmation in the import preview, while existing registered trucks preserve their established ownership.
+4. **Temperature-Based Storage Classification:**
+   - Centralized thresholds classify trucks without interpolation: **Freezer** (`-25°C` to `-15°C`), **Chilled** (`0°C` to `8°C`), **Dry** (`15°C` to `25°C`).
+   - Missing, invalid, or out-of-range temperatures resolve to `Unknown` and are flagged for manual review; existing registered trucks retain their established classification unless explicitly changed.
 
 ---
 
@@ -137,29 +141,29 @@ RouteX enforces standard business language across all UI elements, database colu
 
 1. **Waybill & Trip-Fingerprint Duplicate Detection:**
    - Staged rows whose `waybillNumber` already exists in RouteX or earlier in the same batch are flagged as `duplicate` and skipped.
-   - Staged rows with a **missing waybill** are additionally checked by normalized trip fingerprint (`deliveryDate`, `plateNumber`, `clientName`, `deliveryRate`, and sorted drop-off `storeName`s) against existing deliveries and earlier batch rows.
+   - Staged rows with a **missing waybill** are additionally checked by normalized trip fingerprint (`deliveryDate`, `plateNumber`, `clientName`, `deliveryRate`, `tripNumber`, and sorted drop-off `storeName`s) against existing deliveries and earlier batch rows.
+   - Multiple trips on the same truck and date (e.g., `2ND TRIP` indicators) receive distinct `tripNumber` values so second trips are not treated as duplicates of the first trip.
    - If a matching trip exists, the row is flagged as `duplicate` (referencing the matched waybill when available) and **Auto-Fill Missing Waybills** will **not** generate a waybill for it.
 
 ---
 
-## 7. Finance Spreadsheet Import Rules
+## 7. Company Finance Ledger Rules
 
-1. **All Six Sheets Supported:** Billings, Petty Cash, Checks Received, Payables, Checks Issued, Collections.
-2. **Core Data Ingestion:** Extracts **Date**, **Total Amount**, and **Description/Subject**, classified strictly as **Incoming** or **Outgoing** (no pending status).
-3. **Duplicate Record Review:**
-   - Cross-sheet matching records are flagged for **Manual Review**.
-   - Records are never merged automatically.
-   - Reviewers select: **Combine Records**, **Keep Separate**, or **Exclude Record**.
+1. **Direct Ledger Entry:** Company-wide operating expenses and income are recorded directly in `/finance` (the legacy `/finance/import` reference importer has been removed).
+2. **Transaction Classification:** Every transaction is strictly classified as **Incoming** (`Company Income`) or **Outgoing** (`Company Expenses`), with no pending state.
 
 ---
 
 ## 8. Documents & Proof of Delivery (POD)
 
-1. **Two-Tier Association:**
+1. **Strict POD Requirement:**
+   - Every non-cancelled delivery must have an uploaded Proof of Delivery (POD) on all location stops (or `podStatus === "Verified"` when no drop-offs exist).
+   - Missing PODs flag the delivery as operationally incomplete (`Missing Proof of Delivery (POD)`), while financial completeness (`isDeliveryFinanciallyComplete`) remains strictly governed by financial fields.
+2. **Two-Tier Association:**
    - **Delivery-Level Documents:** Attached to the overall trip (Master Waybill, Fuel Slip).
    - **Location-Level Documents:** Attached to a specific Location (Store POD, stamped invoice).
    - **No individual stop records** are created solely for document association.
-2. **Storage Architecture (`[Planned Backend]`):**
+3. **Storage Architecture (`[Planned Backend]`):**
    - Private Supabase Storage bucket (`routex-documents`) with 5-minute pre-signed URLs.
 
 ---
