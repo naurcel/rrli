@@ -29,7 +29,6 @@ export const PERMISSIONS = [
   "deliveries:edit",
   "deliveries:delete",
   "deliveries:complete",
-  "dropoffs:manage",
   "imports:upload",
   "imports:review_confirm",
   "pod:view",
@@ -38,7 +37,6 @@ export const PERMISSIONS = [
   "profitability:delete",
   "reports:view",
   "reports:export",
-  "reports:manage_templates",
   "finance:view",
   "finance:manage",
   "finance:delete",
@@ -92,7 +90,6 @@ const OPERATIONS_PERMISSIONS: readonly Permission[] = [
   "deliveries:edit",
   "deliveries:delete",
   "deliveries:complete",
-  "dropoffs:manage",
   "imports:upload",
   "imports:review_confirm",
   "profitability:manage",
@@ -108,7 +105,6 @@ const ADMIN_PERMISSIONS: readonly Permission[] = [
   ...OPERATIONS_PERMISSIONS,
   "finance:manage",
   "finance:delete",
-  "reports:manage_templates",
   "users:view",
   "users:manage",
   "users:delete",
@@ -277,10 +273,6 @@ export function canManageTrucks(subject: PermissionCheckSubject): boolean {
 
 export function canManageDrivers(subject: PermissionCheckSubject): boolean {
   return canMutateDeliveryRecords(subject);
-}
-
-export function canManageReportTemplates(subject: PermissionCheckSubject): boolean {
-  return subjectHasPermission(subject, "reports:manage_templates");
 }
 
 export function canExportReports(subject: PermissionCheckSubject): boolean {

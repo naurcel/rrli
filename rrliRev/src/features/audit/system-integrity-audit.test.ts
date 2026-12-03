@@ -54,11 +54,6 @@ import {
 
 // Reports Engine
 import { BUILTIN_REPORT_TEMPLATES } from "../reports/report-template-types.ts";
-import {
-  listServerReportTemplates,
-  saveServerReportTemplate,
-  deleteServerReportTemplate,
-} from "../reports/report-template-store.ts";
 
 test("FULL AUDIT TEST: Authentication, RBAC, and Security Posture", async (t) => {
   await t.test("Verify exact RBAC matrix across all 6 roles", () => {
@@ -68,15 +63,13 @@ test("FULL AUDIT TEST: Authentication, RBAC, and Security Posture", async (t) =>
     assert.equal(hasPermission("admin", "profitability:manage"), true);
     assert.equal(hasPermission("admin", "users:view"), true);
     assert.equal(hasPermission("admin", "users:manage"), true);
-    assert.equal(hasPermission("admin", "reports:manage_templates"), true);
 
-    // Operations: Write access for deliveries, fleet, POD, but NO user management or deletion of templates
+    // Operations: Write access for deliveries, fleet, POD, but NO user management
     assert.equal(hasPermission("operations", "deliveries:create"), true);
     assert.equal(hasPermission("operations", "deliveries:edit"), true);
     assert.equal(hasPermission("operations", "profitability:manage"), true);
     assert.equal(hasPermission("operations", "users:view"), false);
     assert.equal(hasPermission("operations", "users:manage"), false);
-    assert.equal(hasPermission("operations", "reports:manage_templates"), false);
 
     // View-Only Roles (Finance, HR, Secretary, Customer Rep): strictly view-only
     const viewOnlyRoles: UserRole[] = ["finance", "hr", "secretary", "customer_representative"];
@@ -547,53 +540,6 @@ test("FULL AUDIT TEST: Repository CRUD, Filtering, and Deletion Governance", asy
 
     const crew = getFleetCrew();
     assert.ok(crew.some((h) => h.fullName === newHelperName && h.assignmentType === "Helper"));
-  });
-
-  await t.test("Report template management: Built-in protection & custom templates", () => {
-    const templates = listServerReportTemplates();
-    assert.ok(templates.length >= 6, "Must provide at least 6 built-in templates");
-
-    // Attempting to delete a built-in template must fail
-    const delBuiltin = deleteServerReportTemplate(BUILTIN_REPORT_TEMPLATES[0].id);
-    assert.equal(delBuiltin.ok, false, "Cannot delete built-in template");
-
-    // Creating a custom template
-    const custom = saveServerReportTemplate({
-      name: "Custom Fleet Audit",
-      description: "Custom test report layout",
-      baseType: "truck_summary",
-      layout: {
-        title: "Custom Fleet Audit",
-        sectionHeading: "Truck Summaries",
-      },
-      columns: [
-        { id: "plateNumber", visible: true, order: 0, customLabel: "Vehicle Plate" },
-        { id: "completedTrips", visible: true, order: 1 },
-        { id: "revenue", visible: true, order: 2 },
-        { id: "netIncome", visible: true, order: 3 },
-      ],
-      breakdown: {
-        showGrossEarnings: true,
-        showTotalExpenses: true,
-        showNetProfit: true,
-        showProfitMargin: true,
-        showActiveTrucks: true,
-        showStoreDropoffs: true,
-        showDieselExpenses: true,
-        showTollExpenses: true,
-        showCrewCosts: true,
-      },
-      filters: {
-        financialState: "finalized_only",
-        truckOwnership: "all",
-      },
-    });
-    assert.equal(custom.ok, true);
-
-    if (custom.ok) {
-      const delCustom = deleteServerReportTemplate(custom.template.id);
-      assert.equal(delCustom.ok, true, "Deleting custom template must succeed");
-    }
   });
 
   deletedDeliveryIds.clear();

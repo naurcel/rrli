@@ -125,7 +125,6 @@ test("rejects direct mutation requests from all View-Only roles with 403 Forbidd
   const restrictedMutations: Permission[] = [
     "deliveries:create",
     "deliveries:edit",
-    "dropoffs:manage",
     "imports:upload",
     "imports:review_confirm",
     "users:manage",

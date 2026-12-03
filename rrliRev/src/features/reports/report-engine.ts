@@ -1,5 +1,5 @@
 /**
- * RouteX Customizable Company Report Formats — Data Processing & Export Engine
+ * RouteX Report Formats — Data Processing & Export Engine
  *
  * Implements report generation, filtering, dynamic column projection,
  * financial totals calculation, and CSV / Excel export generation without

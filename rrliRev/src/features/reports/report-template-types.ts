@@ -1,9 +1,8 @@
 /**
- * RouteX Customizable Company Report Formats — Domain Types & Schemas
+ * RouteX Report Formats — Domain Types & Built-in Templates
  *
- * Supports flexible report layouts, customizable columns, custom column headings,
- * column ordering, visibility toggling, financial breakdown KPI selection,
- * and persistent report templates for Redeemed Route Logistics Inc.
+ * Defines the column catalog and the six fixed built-in report templates shown
+ * on the Reports page. Templates cannot be created, edited, or deleted by users.
  */
 
 export type ReportBaseType = "client_summary" | "truck_summary" | "trip_ledger";

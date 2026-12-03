@@ -79,10 +79,6 @@ test("admin deletion decisions for deliveries and accounts with governance const
     assert.equal(hasPermission("hr", "users:manage"), false, "hr cannot manage users");
     assert.equal(hasPermission("secretary", "users:manage"), false, "secretary cannot manage users");
     assert.equal(hasPermission("customer_representative", "users:manage"), false, "customer_representative cannot manage users");
-
-    // report template management
-    assert.equal(hasPermission("admin", "reports:manage_templates"), true, "admin can manage custom templates");
-    assert.equal(hasPermission("operations", "reports:manage_templates"), false, "operations cannot manage templates");
   });
 
   await t.test("deleteFleetTruck removes truck from active registry and excludes it from queries", () => {

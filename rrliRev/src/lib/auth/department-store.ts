@@ -35,7 +35,6 @@ const INITIAL_DEPARTMENTS: readonly DepartmentRecord[] = [
       "deliveries:create",
       "deliveries:edit",
       "deliveries:complete",
-      "dropoffs:manage",
       "imports:upload",
       "imports:review_confirm",
       "pod:view",

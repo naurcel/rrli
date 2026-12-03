@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canManageReportTemplates, hasPermission, USER_ROLES } from "../../lib/auth/rbac.ts";
 import { type DeliveryTripRecord } from "../deliveries/delivery-domain.ts";
 import {
   filterDeliveriesForTemplate,
@@ -11,11 +10,6 @@ import {
   processReport,
   resolveTemplateColumns,
 } from "./report-engine.ts";
-import {
-  deleteServerReportTemplate,
-  findServerReportTemplateById,
-  saveServerReportTemplate,
-} from "./report-template-store.ts";
 import {
   BUILTIN_REPORT_TEMPLATES,
   DEFAULT_DAILY_TRIP_TEMPLATE,
@@ -226,35 +220,6 @@ test("BUILTIN_REPORT_TEMPLATES provides all 6 standard company layouts as defaul
   }
 });
 
-test("Default templates cannot be deleted or overwritten by ID", () => {
-  const deleteResult = deleteServerReportTemplate("default-revenue");
-  assert.equal(deleteResult.ok, false);
-  assert.match(deleteResult.message || "", /cannot be deleted/i);
-
-  const overwriteResult = saveServerReportTemplate({
-    id: "default-revenue",
-    name: "Hacked Revenue",
-    description: "test",
-    baseType: "client_summary",
-    layout: { title: "Bad", sectionHeading: "Bad" },
-    columns: [],
-    breakdown: {
-      showGrossEarnings: false,
-      showTotalExpenses: false,
-      showNetProfit: false,
-      showProfitMargin: false,
-      showActiveTrucks: false,
-      showStoreDropoffs: false,
-      showDieselExpenses: false,
-      showTollExpenses: false,
-      showCrewCosts: false,
-    },
-    filters: { financialState: "all", truckOwnership: "all" },
-  });
-  assert.equal(overwriteResult.ok, false);
-  assert.match(overwriteResult.message, /cannot be overwritten/i);
-});
-
 test("DEFAULT_DAILY_TRIP_TEMPLATE provides fixed daily trip ledger format", () => {
   assert.equal(DEFAULT_DAILY_TRIP_TEMPLATE.id, "default-daily-trip");
   assert.equal(DEFAULT_DAILY_TRIP_TEMPLATE.baseType, "trip_ledger");
@@ -421,101 +386,6 @@ test("generateReportXlsx creates valid Excel workbook bytes with metadata and ro
   const dtrXlsx = generateReportXlsx(dtrProcessed, "Nov 1, 2026");
   assert.ok(dtrXlsx instanceof Uint8Array);
   assert.ok(dtrXlsx.length > 500);
-});
-
-// ============================================================================
-// 5. Template Persistence & Storage
-// ============================================================================
-
-test("saveServerReportTemplate creates and updates custom templates while listing them", () => {
-  const saveRes = saveServerReportTemplate({
-    name: "Executive Client Summary",
-    description: "Detailed client financial overview",
-    baseType: "client_summary",
-    layout: {
-      title: "Executive Summary",
-      sectionHeading: "Client Accounts",
-      subtitle: "Internal Company Ledger",
-    },
-    columns: [
-      { id: "clientName", visible: true, order: 0, customLabel: "Client" },
-      { id: "revenue", visible: true, order: 1, customLabel: "Revenue" },
-    ],
-    breakdown: {
-      showGrossEarnings: true,
-      showTotalExpenses: true,
-      showNetProfit: true,
-      showProfitMargin: true,
-      showActiveTrucks: false,
-      showStoreDropoffs: false,
-      showDieselExpenses: false,
-      showTollExpenses: false,
-      showCrewCosts: false,
-    },
-    filters: {
-      financialState: "finalized_only",
-      truckOwnership: "all",
-    },
-    createdBy: "admin_test",
-  });
-
-  assert.equal(saveRes.ok, true);
-  if (!saveRes.ok) return;
-
-  const customId = saveRes.template.id;
-  assert.ok(customId);
-  assert.equal(saveRes.template.isDefault, false);
-
-  const found = findServerReportTemplateById(customId);
-  assert.ok(found);
-  assert.equal(found.name, "Executive Client Summary");
-
-  // Verify update works
-  const updateRes = saveServerReportTemplate({
-    id: customId,
-    name: "Executive Client Summary Updated",
-    description: "Updated description",
-    baseType: "client_summary",
-    layout: {
-      title: "Executive Summary v2",
-      sectionHeading: "Client Accounts",
-    },
-    columns: [{ id: "clientName", visible: true, order: 0 }],
-    breakdown: saveRes.template.breakdown,
-    filters: saveRes.template.filters,
-  });
-  assert.equal(updateRes.ok, true);
-  if (updateRes.ok) {
-    assert.equal(updateRes.template.name, "Executive Client Summary Updated");
-  }
-
-  // Verify deletion works
-  const deleteRes = deleteServerReportTemplate(customId);
-  assert.equal(deleteRes.ok, true);
-  assert.equal(findServerReportTemplateById(customId), null);
-});
-
-// ============================================================================
-// 6. RBAC Permission Checks
-// ============================================================================
-
-test("enforces that reports:manage_templates is granted exclusively to Admin role", () => {
-  assert.equal(canManageReportTemplates("admin"), true);
-  assert.equal(hasPermission("admin", "reports:manage_templates"), true);
-
-  const nonAdminRoles = USER_ROLES.filter((r) => r !== "admin");
-  for (const role of nonAdminRoles) {
-    assert.equal(
-      canManageReportTemplates(role),
-      false,
-      `Role ${role} must not have permission to manage report templates`,
-    );
-    assert.equal(
-      hasPermission(role, "reports:manage_templates"),
-      false,
-      `Role ${role} must not have reports:manage_templates`,
-    );
-  }
 });
 
 test("processReport preserves null for unknown expenses and calculates summary totals strictly from finalized trips", () => {

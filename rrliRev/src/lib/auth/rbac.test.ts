@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   canImportAndReviewExcel,
   canManageCompanyExpenses,
-  canManageReportTemplates,
   canManageTrucks,
   canManageUsers,
   canMutateDeliveryRecords,
@@ -92,16 +91,12 @@ test("enforces exact company expense permissions (finance:manage)", () => {
   assert.equal(canManageCompanyExpenses("customer_representative"), false, "customer_representative cannot manage company expenses");
 });
 
-test("enforces truck and report template permissions", () => {
+test("enforces truck permissions", () => {
   assert.equal(canManageTrucks("admin"), true);
   assert.equal(canManageTrucks("operations"), true);
   assert.equal(canManageTrucks("finance"), false);
   assert.equal(canManageTrucks("hr"), false);
   assert.equal(canManageTrucks("secretary"), false);
   assert.equal(canManageTrucks("customer_representative"), false);
-
-  assert.equal(canManageReportTemplates("admin"), true);
-  assert.equal(canManageReportTemplates("operations"), false);
-  assert.equal(canManageReportTemplates("finance"), false);
 });
 
