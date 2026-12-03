@@ -3418,3 +3418,78 @@ html[data-theme="dark"] .breakdown-donut-svg {
 
 
 
+
+/* Dashboard KPI cards are informational only: no link, no hover lift */
+.dashboard-kpi-grid .stat-card:hover {
+  transform: none;
+  cursor: default;
+  border-color: var(--glass-border);
+  box-shadow: 0 4px 16px rgba(148, 158, 173, 0.14), 0 1px 3px rgba(148, 158, 173, 0.08);
+}
+
+html[data-theme="dark"] .dashboard-kpi-grid .stat-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+/* Settings -> Security: emergency backup key status */
+.backup-key-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border, rgba(148, 163, 184, 0.35));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.backup-key-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.backup-key-status-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.backup-key-status-detail {
+  color: var(--color-text-secondary, var(--color-text-muted));
+}
+
+.backup-key-status-active .backup-key-status-badge {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.backup-key-status-used .backup-key-status-badge {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.backup-key-status-none .backup-key-status-badge {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+}
+
+html[data-theme="dark"] .backup-key-status-active .backup-key-status-badge {
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .backup-key-status-used .backup-key-status-badge {
+  color: #f87171;
+}
+
+html[data-theme="dark"] .backup-key-status-none .backup-key-status-badge {
+  color: #cbd5e1;
+}

@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 
 import { hashWithArgon2id } from "@/lib/auth/argon2id";
 import { generateBackupKeySchema } from "@/lib/auth/auth-schemas";
+import { toBackupKeyStatus } from "@/lib/auth/backup-key-status";
 import { generateBackupKey, normalizeBackupKey } from "@/lib/auth/password-policy";
 import {
+  findServerAccountById,
+  findServerAccountByUsername,
   generateServerAccountBackupKey,
   verifyServerAccountCurrentPassword,
 } from "@/lib/auth/server-account-store";
@@ -16,6 +19,56 @@ async function getDatabaseClient() {
     return createAdminSupabaseClient();
   }
   return createServerSupabaseClient();
+}
+
+/** Returns whether the signed-in user's backup key is active and when it was generated or used. */
+export async function GET() {
+  const actor = await getAuthenticatedActor();
+  if (!actor) {
+    return NextResponse.json(
+      { ok: false, code: "UNAUTHENTICATED", message: "You must be logged in." },
+      { status: 401 },
+    );
+  }
+
+  if (isSupabaseConfigured()) {
+    try {
+      const db = await getDatabaseClient();
+      const { data, error } = await db
+        .from("user_profiles")
+        .select("backup_key_hash, backup_key_generated_at, backup_key_used_at")
+        .eq("id", actor.id)
+        .maybeSingle();
+      if (!error && data) {
+        return NextResponse.json({
+          ok: true,
+          status: toBackupKeyStatus({
+            hasBackupKey: Boolean(data.backup_key_hash),
+            generatedAt: data.backup_key_generated_at,
+            usedAt: data.backup_key_used_at,
+          }),
+        });
+      }
+    } catch {
+      // Fall through to the in-memory account store.
+    }
+  }
+
+  const profile = findServerAccountById(actor.id) ?? findServerAccountByUsername(actor.username);
+  if (!profile) {
+    return NextResponse.json(
+      { ok: false, message: "Backup key status is unavailable." },
+      { status: 404 },
+    );
+  }
+  return NextResponse.json({
+    ok: true,
+    status: toBackupKeyStatus({
+      hasBackupKey: profile.hasBackupKey,
+      generatedAt: profile.backupKeyGeneratedAt,
+      usedAt: profile.backupKeyUsedAt,
+    }),
+  });
 }
 
 export async function POST(request: Request) {

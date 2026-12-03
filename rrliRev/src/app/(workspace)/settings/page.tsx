@@ -30,6 +30,7 @@ import {
 } from "@/components/profile-photo";
 import { ProfilePhotoCropperModal } from "@/components/profile-photo-cropper";
 import { formatPhoneNumber } from "@/lib/format";
+import { getBackupKeyState, type BackupKeyStatus } from "@/lib/auth/backup-key-status";
 import {
   evaluatePasswordCriteria,
   normalizeSecurityAnswer,
@@ -141,6 +142,7 @@ export default function SettingsPage() {
   const [backupKeySubmitting, setBackupKeySubmitting] = useState(false);
   const [generatedBackupKey, setGeneratedBackupKey] = useState<string | null>(null);
   const [hasExistingBackupKey, setHasExistingBackupKey] = useState(false);
+  const [backupKeyStatus, setBackupKeyStatus] = useState<BackupKeyStatus | null>(null);
 
   // Superadmin Clear Data state
   const [clearScopeModal, setClearScopeModal] = useState<"deliveries" | "transactions" | "all" | null>(null);
@@ -348,6 +350,16 @@ export default function SettingsPage() {
               // Ignore
             }
           }
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/auth/backup-key")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok && data.status) {
+          setBackupKeyStatus(data.status as BackupKeyStatus);
+          setHasExistingBackupKey(Boolean(data.status.hasBackupKey));
         }
       })
       .catch(() => {});
@@ -702,6 +714,11 @@ export default function SettingsPage() {
 
       setGeneratedBackupKey(data.backupKey);
       setHasExistingBackupKey(true);
+      setBackupKeyStatus((prev) => ({
+        hasBackupKey: true,
+        generatedAt: typeof data.generatedAt === "string" ? data.generatedAt : new Date().toISOString(),
+        usedAt: prev?.usedAt ?? null,
+      }));
       setBackupKeyPassword("");
       setBackupKeyFeedback({
         tone: "success",
@@ -1530,6 +1547,8 @@ export default function SettingsPage() {
                 Plaintext backup keys are never stored on RouteX servers (Argon2id cryptographic hash only).
               </p>
 
+              {backupKeyStatus ? <BackupKeyStatusIndicator status={backupKeyStatus} /> : null}
+
               {backupKeyFeedback ? (
                 <div className={`settings-form-alert ${backupKeyFeedback.tone}`}>
                   {backupKeyFeedback.text}
@@ -1885,5 +1904,52 @@ export default function SettingsPage() {
         document.body,
       )}
     </>
+  );
+}
+
+function formatBackupKeyDate(value: string | null): string {
+  if (!value) return "an unknown date";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "an unknown date";
+  return date.toLocaleString("en-PH", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function BackupKeyStatusIndicator({ status }: { status: BackupKeyStatus }) {
+  const state = getBackupKeyState(status);
+  const view = {
+    active_unused: {
+      tone: "active",
+      label: "Active · Not used",
+      detail: `Generated ${formatBackupKeyDate(status.generatedAt)}. This key has not been used yet.`,
+    },
+    active_after_use: {
+      tone: "active",
+      label: "Active · Not used",
+      detail: `Generated ${formatBackupKeyDate(status.generatedAt)}. Your previous key was used on ${formatBackupKeyDate(status.usedAt)}.`,
+    },
+    used: {
+      tone: "used",
+      label: "Used",
+      detail: `Your backup key was used on ${formatBackupKeyDate(status.usedAt)} and no longer works. Generate a new one.`,
+    },
+    not_set_up: {
+      tone: "none",
+      label: "Not set up",
+      detail: "You do not have an emergency backup key yet.",
+    },
+  }[state];
+
+  return (
+    <div className={`backup-key-status backup-key-status-${view.tone}`} role="status" data-state={state}>
+      <span className="backup-key-status-badge">{view.label}</span>
+      <span className="backup-key-status-detail">{view.detail}</span>
+    </div>
   );
 }

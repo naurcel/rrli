@@ -27,7 +27,9 @@ import {
   verifyServerAccountCredentials,
   updateServerAccountProfile,
   getServerAccountRecoveryState,
+  findServerAccountByUsername,
 } from "../../lib/auth/server-account-store.ts";
+import { getBackupKeyState, toBackupKeyStatus } from "../../lib/auth/backup-key-status.ts";
 
 test("TC-AUTH-007: Emergency backup key generation, formatting, and normalization", () => {
   const key = generateBackupKey();
@@ -170,4 +172,46 @@ test("TC-AUTH-007: Deactivated accounts are rejected from backup key verificatio
   if (!verifyResult.ok) {
     assert.match(verifyResult.message, /inactive|deactivated/i);
   }
+});
+
+test("TC-AUTH-007: Backup key status shows whether the key has been used", () => {
+  assert.equal(getBackupKeyState(toBackupKeyStatus({})), "not_set_up");
+  assert.equal(getBackupKeyState(toBackupKeyStatus({ hasBackupKey: true, generatedAt: "2026-01-01T00:00:00Z" })), "active_unused");
+  assert.equal(getBackupKeyState(toBackupKeyStatus({ usedAt: "2026-02-01T00:00:00Z" })), "used");
+  assert.equal(
+    getBackupKeyState(toBackupKeyStatus({ hasBackupKey: true, generatedAt: "2026-02-01T00:05:00Z", usedAt: "2026-02-01T00:00:00Z" })),
+    "active_after_use",
+  );
+
+  const username = `backup_status_${Date.now()}`;
+  const password = "StatusPassword2026!";
+  createServerAccountProfile({
+    username,
+    fullName: "Status User",
+    email: `${username}@routex.local`,
+    role: "finance",
+    temporaryPassword: password,
+  });
+
+  const statusOf = () => {
+    const profile = findServerAccountByUsername(username);
+    assert.ok(profile);
+    assert.equal("backupKeyHash" in profile, false, "the key hash must never leave the store");
+    return getBackupKeyState(
+      toBackupKeyStatus({ hasBackupKey: profile.hasBackupKey, generatedAt: profile.backupKeyGeneratedAt, usedAt: profile.backupKeyUsedAt }),
+    );
+  };
+
+  assert.equal(statusOf(), "not_set_up");
+  const gen = generateServerAccountBackupKey(username, password);
+  assert.equal(gen.ok, true);
+  if (!gen.ok) return;
+  assert.equal(statusOf(), "active_unused");
+
+  const used = verifyServerAccountBackupKey(username, gen.backupKey);
+  assert.equal(used.ok, true);
+  assert.equal(statusOf(), "used");
+
+  assert.equal(generateServerAccountBackupKey(username, password).ok, true);
+  assert.equal(statusOf(), "active_after_use");
 });

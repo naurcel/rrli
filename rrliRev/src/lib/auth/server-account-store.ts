@@ -36,6 +36,7 @@ export type ServerUserProfileRecord = {
   securityQuestion?: string;
   hasBackupKey?: boolean;
   backupKeyGeneratedAt?: string;
+  backupKeyUsedAt?: string;
   avatarUrl?: string | null;
   recoveryAuthorizedAt?: string;
   recoveryAuthorizedBy?: string;
@@ -338,6 +339,7 @@ function stripSensitiveFields(entry: ServerAccountEntry): ServerUserProfileRecor
     securityQuestion: entry.securityQuestion,
     hasBackupKey: Boolean(entry.backupKeyHash),
     backupKeyGeneratedAt: entry.backupKeyGeneratedAt,
+    backupKeyUsedAt: entry.backupKeyUsedAt,
     avatarUrl: entry.avatarUrl ?? null,
     recoveryAuthorizedAt: entry.recoveryAuthorizedAt,
     recoveryAuthorizedBy: entry.recoveryAuthorizedBy,
