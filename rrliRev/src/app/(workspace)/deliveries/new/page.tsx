@@ -687,109 +687,55 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     };
   }, [dropoffs, hasSecondHelper, values]);
 
-  const liveCompleteness = useMemo(() => {
-    const issues: string[] = [];
-
-    // Revenue
-    const rev = numberValue(values.deliveryRate);
-    if (rev == null || rev <= 0) {
-      issues.push("Missing delivery rate");
-    }
-
-    // Driver & Driver Rate. Subcontracted trucks bring their own crew, so no driver is required
-    // (the saved-delivery rule in getDeliveryIncompleteIssues skips them too).
-    const dName = driverName.trim();
-    if (!dName && !isSubcontracted) {
-      issues.push("No driver assigned");
-    }
+  /**
+   * Required details that are still empty. Saving is blocked while any remain; the list is
+   * shown only after a save attempt fails, and then updates as the fields are filled in.
+   */
+  const missingDetails = useMemo(() => {
+    const missing: string[] = [];
+    if (!plateNumber.trim()) missing.push("Truck");
+    if (!isSubcontracted && !values.waybillNumber.trim()) missing.push("Waybill number");
+    dropoffs.forEach((stop, index) => {
+      const cleanStore = stop.storeName.trim().toLowerCase() === "pending store" ? "" : stop.storeName.trim();
+      const cleanLocation =
+        stop.destinationArea.trim().toLowerCase() === "pending destination" ? "" : stop.destinationArea.trim();
+      if (!cleanStore && !cleanLocation) {
+        missing.push(dropoffs.length === 1 ? "Store or Location" : `Store or Location for drop-off #${index + 1}`);
+      }
+    });
+    // Crew rates are required only for owned trucks.
     if (!isSubcontracted) {
-      const dRate = numberValue(values.driverDailyRate);
-      if (dRate == null || dRate <= 0) {
-        issues.push("Driver daily rate missing");
+      if (!values.driverDailyRate.trim() || !(Number(values.driverDailyRate) > 0)) missing.push("Driver daily rate");
+      if (!values.driverAllowance.trim() || !(Number(values.driverAllowance) >= 0)) missing.push("Driver allowance");
+      if (helper1Name.trim()) {
+        if (!values.helperDailyRate.trim() || !(Number(values.helperDailyRate) > 0)) missing.push("Helper daily rate");
+        if (!values.helperAllowance.trim() || !(Number(values.helperAllowance) >= 0)) missing.push("Helper allowance");
       }
-      const dAllow = numberValue(values.driverAllowance);
-      if (!values.driverAllowance.trim() || dAllow == null || dAllow < 0) {
-        issues.push("Driver allowance missing");
-      }
-    }
-
-    // Helper 1 & Helper 1 Rate / Allowance
-    const h1Name = helper1Name.trim();
-    if (!h1Name) {
-      if (numberValue(values.helperDailyRate) || numberValue(values.helperAllowance)) {
-        issues.push("No helper assigned");
+      if (hasSecondHelper && helper2Name.trim()) {
+        if (!values.helper2DailyRate.trim() || !(Number(values.helper2DailyRate) > 0)) missing.push("Helper 2 daily rate");
+        if (!values.helper2Allowance.trim() || !(Number(values.helper2Allowance) >= 0)) missing.push("Helper 2 allowance");
       }
     }
-    if (!isSubcontracted && h1Name) {
-      const h1Rate = numberValue(values.helperDailyRate);
-      if (h1Rate == null || h1Rate <= 0) {
-        issues.push("Helper daily rate missing");
-      }
-      const h1Allow = numberValue(values.helperAllowance);
-      if (!values.helperAllowance.trim() || h1Allow == null || h1Allow < 0) {
-        issues.push("Helper allowance missing");
-      }
-    }
-
-    // Helper 2 if enabled
-    if (hasSecondHelper) {
-      const h2Name = helper2Name.trim();
-      if (!h2Name) {
-        issues.push("Helper 2 name missing");
-      }
-      if (!isSubcontracted) {
-        const h2Rate = numberValue(values.helper2DailyRate);
-        if (h2Rate == null || h2Rate <= 0) {
-          issues.push("Helper 2 daily rate missing");
-        }
-        const h2Allow = numberValue(values.helper2Allowance);
-        if (!values.helper2Allowance.trim() || h2Allow == null || h2Allow < 0) {
-          issues.push("Helper 2 allowance missing");
-        }
-      }
-    }
-
-    // Fuel and toll expenses. A subcontracted trip has one total expense instead, and
-    // diesel and toll are saved as not applicable, so they are not pending.
-    if (!isSubcontracted) {
-      const dieselVal = numberValue(values.dieselExpenses);
-      if (dieselVal == null || dieselVal < 0) {
-        issues.push("Pending diesel expenses");
-      }
-
-      const tollVal = numberValue(values.tollGateExpenses);
-      if (tollVal == null || tollVal < 0) {
-        issues.push("Pending toll expenses");
-      }
-    }
-
-    // Note: Proof of Delivery (POD) is not required to record a daily trip.
-    const isComplete = issues.length === 0;
-
-    return {
-      isComplete,
-      issues,
-      count: issues.length,
-    };
+    return missing;
   }, [
-    values.deliveryRate,
+    plateNumber,
+    isSubcontracted,
+    values.waybillNumber,
     values.driverDailyRate,
     values.driverAllowance,
     values.helperDailyRate,
     values.helperAllowance,
     values.helper2DailyRate,
     values.helper2Allowance,
-    values.dieselExpenses,
-    values.tollGateExpenses,
-    driverName,
+    dropoffs,
     helper1Name,
     helper2Name,
     hasSecondHelper,
-    dropoffs,
-    existingDelivery?.driverName,
-    existingDelivery?.helperName,
-    isSubcontracted,
   ]);
+  const [showMissingDetails, setShowMissingDetails] = useState(false);
+  useEffect(() => {
+    if (missingDetails.length === 0) setShowMissingDetails(false);
+  }, [missingDetails.length]);
 
   const driverSelectOptions = useMemo(() => {
     const list: { value: string; label: string }[] = [];
@@ -1063,36 +1009,18 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     event.preventDefault();
     setSubmitError(null);
 
-    // 1. Truck plate is required for all deliveries (Owned and Subcon)
-    if (!plateNumber.trim()) {
-      triggerSubmitError("Select a registered truck.");
+    // Required details: report everything that is missing at once.
+    if (missingDetails.length > 0) {
+      setShowMissingDetails(true);
+      triggerSubmitError(
+        missingDetails.length === 1
+          ? `Can't save yet: ${missingDetails[0]} is missing.`
+          : `Can't save yet: ${missingDetails.length} required details are missing.`,
+      );
       return;
     }
 
-    // 2. Waybill is required for Owned trucks; optional for Subcons (auto-generated if empty)
-    if (!isSubcontracted && !values.waybillNumber.trim()) {
-      triggerSubmitError("Waybill number is required for owned trucks.");
-      return;
-    }
-
-    // 2b. Each stop must have at least a Store name or a Location
-    for (let i = 0; i < dropoffs.length; i++) {
-      const stop = dropoffs[i];
-      const cleanStore =
-        stop.storeName.trim().toLowerCase() === "pending store" ? "" : stop.storeName.trim();
-      const cleanLocation =
-        stop.destinationArea.trim().toLowerCase() === "pending destination"
-          ? ""
-          : stop.destinationArea.trim();
-      if (!cleanStore && !cleanLocation) {
-        triggerSubmitError(
-          `Drop-off #${i + 1} must have at least a Store name or a Location.`,
-        );
-        return;
-      }
-    }
-
-    // 3. Delayed/in-transit fields: validated only if provided
+    // Delayed/in-transit fields: validated only if provided
     if (values.distanceKm.trim() && (!Number.isFinite(Number(values.distanceKm)) || Number(values.distanceKm) < 0)) {
       triggerSubmitError("Enter a valid trip distance in kilometers.");
       return;
@@ -1122,38 +1050,6 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
     if (values.deliveryRate && Number(values.deliveryRate) < 0) {
       triggerSubmitError("Delivery rate cannot be negative.");
       return;
-    }
-
-    // Required crew rates & allowances for Owned trucks (Subcontracted trucks are exempt)
-    if (!isSubcontracted) {
-      if (!values.driverDailyRate.trim() || Number(values.driverDailyRate) <= 0) {
-        triggerSubmitError("Driver daily rate is required for owned trucks.");
-        return;
-      }
-      if (!values.driverAllowance.trim() || Number(values.driverAllowance) < 0) {
-        triggerSubmitError("Driver allowance is required for owned trucks.");
-        return;
-      }
-      if (helper1Name.trim()) {
-        if (!values.helperDailyRate.trim() || Number(values.helperDailyRate) <= 0) {
-          triggerSubmitError("Helper daily rate is required when helper is assigned.");
-          return;
-        }
-        if (!values.helperAllowance.trim() || Number(values.helperAllowance) < 0) {
-          triggerSubmitError("Helper allowance is required when helper is assigned.");
-          return;
-        }
-      }
-      if (hasSecondHelper && helper2Name.trim()) {
-        if (!values.helper2DailyRate.trim() || Number(values.helper2DailyRate) <= 0) {
-          triggerSubmitError("Helper 2 daily rate is required when Helper 2 is assigned.");
-          return;
-        }
-        if (!values.helper2Allowance.trim() || Number(values.helper2Allowance) < 0) {
-          triggerSubmitError("Helper 2 allowance is required when Helper 2 is assigned.");
-          return;
-        }
-      }
     }
 
     // Crew Inactivity / Removal check (only if employee name is specified)
@@ -1816,45 +1712,6 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
 
             <div className="delivery-form-actions">
               <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "auto" }}>
-                {liveCompleteness.isComplete ? (
-                  <span
-                    className="routex-badge tone-success"
-                    style={{
-                      fontWeight: 700,
-                      padding: "4px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(16, 185, 129, 0.12)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                    }}
-                  >
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    Complete (All requirements met)
-                  </span>
-                ) : (
-                  <span
-                    className="routex-badge tone-warning"
-                    style={{
-                      fontWeight: 700,
-                      padding: "4px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(245, 158, 11, 0.12)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                    }}
-                  >
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                      <line x1="12" y1="9" x2="12" y2="13" />
-                      <line x1="12" y1="17" x2="12.01" y2="17" />
-                    </svg>
-                    Incomplete ({liveCompleteness.count} pending)
-                  </span>
-                )}
               </div>
               <button
                 type="button"
@@ -2748,107 +2605,65 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             </div>
           </div>
 
-          {/* Live Delivery Completeness Indicator */}
+          {/* Missing details: shown only after a save attempt is blocked by them */}
+          {showMissingDetails && missingDetails.length > 0 ? (
           <div
             className="delivery-completeness-live-bar"
+            role="alert"
             style={{
               marginTop: "16px",
               padding: "12px 16px",
               borderRadius: "10px",
-              border: liveCompleteness.isComplete
-                ? "1px solid rgba(16, 185, 129, 0.35)"
-                : "1px solid rgba(245, 158, 11, 0.35)",
-              background: liveCompleteness.isComplete
-                ? "rgba(16, 185, 129, 0.08)"
-                : "rgba(245, 158, 11, 0.08)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              background: "rgba(245, 158, 11, 0.08)",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                {liveCompleteness.isComplete ? (
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      width: "20px",
-                      height: "20px",
-                      borderRadius: "50%",
-                      background: "var(--color-status-success, #059669)",
-                      color: "#fff",
-                    }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      width: "20px",
-                      height: "20px",
-                      borderRadius: "50%",
-                      background: "var(--color-accent, #f59e0b)",
-                      color: "#fff",
-                    }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                  </span>
-                )}
-                <strong
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "20px",
+                  height: "20px",
+                  borderRadius: "50%",
+                  background: "var(--color-accent, #f59e0b)",
+                  color: "#fff",
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+              </span>
+              <strong style={{ fontSize: "13px", color: "var(--color-accent-deep, #b45309)" }}>
+                {`Can't save yet: fill in ${missingDetails.length === 1 ? "this detail" : `these ${missingDetails.length} details`}`}
+              </strong>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px", paddingLeft: "28px" }}>
+              {missingDetails.map((detail) => (
+                <span
+                  key={detail}
                   style={{
-                    fontSize: "13px",
-                    color: liveCompleteness.isComplete
-                      ? "var(--color-status-success, #059669)"
-                      : "var(--color-accent-deep, #b45309)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    padding: "2px 8px",
+                    borderRadius: "6px",
+                    background: "rgba(245, 158, 11, 0.16)",
+                    color: "var(--color-accent-deep, #b45309)",
+                    border: "1px solid rgba(245, 158, 11, 0.25)",
                   }}
                 >
-                  {liveCompleteness.isComplete
-                    ? "All Details Complete · Ready to Record"
-                    : `Incomplete Delivery (${liveCompleteness.count} pending ${liveCompleteness.count === 1 ? "field" : "fields"})`}
-                </strong>
-              </div>
-              {liveCompleteness.isComplete ? (
-                <span className="routex-badge tone-success" style={{ fontWeight: 700 }}>
-                  COMPLETE
+                  • {detail}
                 </span>
-              ) : (
-                <span className="routex-badge tone-warning" style={{ fontWeight: 700 }}>
-                  INCOMPLETE
-                </span>
-              )}
+              ))}
             </div>
-            {!liveCompleteness.isComplete && liveCompleteness.issues.length > 0 ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "10px", paddingLeft: "28px" }}>
-                {liveCompleteness.issues.map((issue) => (
-                  <span
-                    key={issue}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                      fontSize: "11px",
-                      fontWeight: 600,
-                      padding: "2px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(245, 158, 11, 0.16)",
-                      color: "var(--color-accent-deep, #b45309)",
-                      border: "1px solid rgba(245, 158, 11, 0.25)",
-                    }}
-                  >
-                    • {issue}
-                  </span>
-                ))}
-              </div>
-            ) : null}
           </div>
+          ) : null}
 
           <div className="delivery-financial-review" aria-label="Financial review">
             <div>
@@ -3024,45 +2839,6 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
 
         <div className="delivery-form-actions">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "auto" }}>
-            {liveCompleteness.isComplete ? (
-              <span
-                className="routex-badge tone-success"
-                style={{
-                  fontWeight: 700,
-                  padding: "4px 8px",
-                  borderRadius: "6px",
-                  background: "rgba(16, 185, 129, 0.12)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                }}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                Complete (All requirements met)
-              </span>
-            ) : (
-              <span
-                className="routex-badge tone-warning"
-                style={{
-                  fontWeight: 700,
-                  padding: "4px 8px",
-                  borderRadius: "6px",
-                  background: "rgba(245, 158, 11, 0.12)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                }}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                  <line x1="12" y1="9" x2="12" y2="13" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
-                </svg>
-                Incomplete ({liveCompleteness.count} pending)
-              </span>
-            )}
           </div>
           <Link
             className="secondary-button"
