@@ -20,6 +20,8 @@ export type PodReceiptDropoffMeta = {
 export function isImageDocument(url?: string | null, filename?: string | null): boolean {
   if (!url && !filename) return false;
   if (url?.startsWith("data:image/")) return true;
+  // Signed storage URLs carry a query string: check the path's extension too.
+  if (url && !url.startsWith("data:") && /.(png|jpe?g|webp|gif)$/i.test(url.split("?")[0])) return true;
   if (/\.(png|jpe?g|webp|gif|svg)$/i.test(filename ?? "")) {
     if (url?.startsWith("data:application/pdf")) return false;
     return true;

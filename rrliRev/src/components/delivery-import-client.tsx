@@ -559,33 +559,39 @@ export function DeliveryExcelImportClient({
             deliveryRate: r.deliveryRate,
             totalExpenses: r.totalExpenses,
             dieselExpenses: isSubcon ? null : r.dieselExpenses,
-            dieselExpensesStatus: isSubcon ? "not_applicable" : (r.dieselExpenses != null ? "confirmed" : "not_applicable"),
+            dieselExpensesStatus: isSubcon ? "not_applicable" : (r.dieselExpenses != null ? "confirmed" : "unknown"),
             tollGateExpenses: isSubcon ? null : r.tollGateExpenses,
-            tollGateExpensesStatus: isSubcon ? "not_applicable" : (r.tollGateExpenses != null ? "confirmed" : "not_applicable"),
+            tollGateExpensesStatus: isSubcon ? "not_applicable" : (r.tollGateExpenses != null ? "confirmed" : "unknown"),
             tollGateBreakdown: isSubcon ? "" : (r.tollGateBreakdown || ""),
             driverDailyRate: isSubcon ? null : r.driverDailyRate,
-            driverDailyRateStatus: isSubcon ? "not_applicable" : (r.driverDailyRate != null ? "confirmed" : "not_applicable"),
+            driverDailyRateStatus: isSubcon ? "not_applicable" : (r.driverDailyRate != null ? "confirmed" : "unknown"),
             driverAllowance: isSubcon ? null : r.driverAllowance,
-            driverAllowanceStatus: isSubcon ? "not_applicable" : (r.driverAllowance != null ? "confirmed" : "not_applicable"),
+            driverAllowanceStatus: isSubcon ? "not_applicable" : (r.driverAllowance != null ? "confirmed" : "unknown"),
             driverName: r.driverName?.trim() || "Unknown Driver",
             helperDailyRate: isSubcon ? null : r.helperDailyRate,
-            helperDailyRateStatus: isSubcon ? "not_applicable" : (r.helperDailyRate != null ? "confirmed" : "not_applicable"),
+            helperDailyRateStatus: isSubcon ? "not_applicable" : (r.helperDailyRate != null ? "confirmed" : "unknown"),
             helperAllowance: isSubcon ? null : r.helperAllowance,
-            helperAllowanceStatus: isSubcon ? "not_applicable" : (r.helperAllowance != null ? "confirmed" : "not_applicable"),
+            helperAllowanceStatus: isSubcon ? "not_applicable" : (r.helperAllowance != null ? "confirmed" : "unknown"),
             helperName: r.helperName?.trim() || "Unknown Helper",
-            otherExpenses: isSubcon ? (r.totalExpenses ?? r.otherExpenses ?? 0) : r.otherExpenses,
-            otherExpensesStatus: isSubcon ? "confirmed" : (r.otherExpenses != null ? "confirmed" : "not_applicable"),
+            // A blank subcontractor total is unknown, never zero (the delivery stays incomplete).
+            otherExpenses: isSubcon ? (r.totalExpenses ?? r.otherExpenses ?? null) : r.otherExpenses,
+            otherExpensesStatus: isSubcon
+              ? ((r.totalExpenses ?? r.otherExpenses) != null ? "confirmed" : "unknown")
+              : (r.otherExpenses != null ? "confirmed" : "unknown"),
             entryFees: r.entryFees ?? null,
-            entryFeesStatus: r.entryFees != null ? "confirmed" : "not_applicable",
+            // Omitted for owned trucks without a trip-level fee: the server derives it from the Locations.
+            entryFeesStatus: r.entryFees != null ? "confirmed" : isSubcon ? "not_applicable" : undefined,
             dropoffs: r.dropoffs.map((d) => ({
               storeName: d.storeName,
               destinationArea: d.destinationArea,
               dropoffCount: d.dropoffCount || 1,
               entryFee: d.entryFee,
-              entryFeeStatus: d.entryFee != null ? "confirmed" : "not_applicable",
-              podSubmitted: true,
-              supportingDocsComplete: true,
-              documentRef: "Imported",
+              // Blank is unknown unless the fee was recorded once for the whole trip.
+              entryFeeStatus: d.entryFee != null ? "confirmed" : isSubcon || r.entryFees != null ? "not_applicable" : "unknown",
+              // Recorded without a POD file: the Location is flagged as missing its POD until one is uploaded.
+              podSubmitted: false,
+              supportingDocsComplete: false,
+              documentRef: "Pending upload",
             })),
           };
         }),
@@ -614,21 +620,30 @@ export function DeliveryExcelImportClient({
           driverDailyRate: isSubcon ? null : row.driverDailyRate,
           helperAllowance: isSubcon ? null : row.helperAllowance,
           helperDailyRate: isSubcon ? null : row.helperDailyRate,
-          otherExpenses: isSubcon ? (row.totalExpenses ?? row.otherExpenses ?? 0) : row.otherExpenses,
+          otherExpenses: isSubcon ? (row.totalExpenses ?? row.otherExpenses ?? null) : row.otherExpenses,
         };
         const expenseStates = {
-          dieselExpenses: isSubcon ? ("not_applicable" as const) : (row.dieselExpenses != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          tollGateExpenses: isSubcon ? ("not_applicable" as const) : (row.tollGateExpenses != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          entryFees: row.entryFees != null ? ("confirmed" as const) : ("not_applicable" as const),
-          driverAllowance: isSubcon ? ("not_applicable" as const) : (row.driverAllowance != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          driverDailyRate: isSubcon ? ("not_applicable" as const) : (row.driverDailyRate != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          helperAllowance: isSubcon ? ("not_applicable" as const) : (row.helperAllowance != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          helperDailyRate: isSubcon ? ("not_applicable" as const) : (row.helperDailyRate != null ? ("confirmed" as const) : ("not_applicable" as const)),
-          otherExpenses: isSubcon ? ("confirmed" as const) : (row.otherExpenses != null ? ("confirmed" as const) : ("not_applicable" as const)),
+          dieselExpenses: isSubcon ? ("not_applicable" as const) : (row.dieselExpenses != null ? ("confirmed" as const) : ("unknown" as const)),
+          tollGateExpenses: isSubcon ? ("not_applicable" as const) : (row.tollGateExpenses != null ? ("confirmed" as const) : ("unknown" as const)),
+          entryFees:
+            row.entryFees != null || (!isSubcon && row.dropoffs.every((d) => d.entryFee != null))
+              ? ("confirmed" as const)
+              : isSubcon
+                ? ("not_applicable" as const)
+                : ("unknown" as const),
+          driverAllowance: isSubcon ? ("not_applicable" as const) : (row.driverAllowance != null ? ("confirmed" as const) : ("unknown" as const)),
+          driverDailyRate: isSubcon ? ("not_applicable" as const) : (row.driverDailyRate != null ? ("confirmed" as const) : ("unknown" as const)),
+          helperAllowance: isSubcon ? ("not_applicable" as const) : (row.helperAllowance != null ? ("confirmed" as const) : ("unknown" as const)),
+          helperDailyRate: isSubcon ? ("not_applicable" as const) : (row.helperDailyRate != null ? ("confirmed" as const) : ("unknown" as const)),
+          otherExpenses: isSubcon
+            ? ((row.totalExpenses ?? row.otherExpenses) != null ? ("confirmed" as const) : ("unknown" as const))
+            : (row.otherExpenses != null ? ("confirmed" as const) : ("unknown" as const)),
         };
-        const totalExpenses = row.totalExpenses ?? 0;
-        const netIncome = row.deliveryRate - totalExpenses;
-        const marginPercent = row.deliveryRate > 0 ? (netIncome / row.deliveryRate) * 100 : null;
+        // An unknown amount makes the totals unknown (never zero).
+        const hasUnknown = Object.values(expenseStates).includes("unknown");
+        const totalExpenses = hasUnknown ? null : (row.totalExpenses ?? 0);
+        const netIncome = totalExpenses == null ? null : row.deliveryRate - totalExpenses;
+        const marginPercent = netIncome != null && row.deliveryRate > 0 ? (netIncome / row.deliveryRate) * 100 : null;
 
         return {
           id: `preview-dtr-${row.waybillNumber}`,
@@ -643,7 +658,7 @@ export function DeliveryExcelImportClient({
           truckOwnership: (row.truckOwnership as any) || "Owned",
           truckTemperature: row.truckTemperature,
           waybillNumber: row.waybillNumber,
-          deliveryStatus: row.expectedCompletionStatus || "In Transit",
+          deliveryStatus: "Completed",
           dropoffs: row.dropoffs.map((d, idx) => ({
             id: `dtr-drop-${row.waybillNumber}-${idx}`,
             sequence: idx + 1,
@@ -651,10 +666,10 @@ export function DeliveryExcelImportClient({
             destinationArea: d.destinationArea,
             dropoffCount: d.dropoffCount || 1,
             entryFee: d.entryFee,
-            entryFeeStatus: d.entryFee != null ? "confirmed" : "not_applicable",
-            podSubmitted: true,
-            supportingDocsComplete: true,
-            documentRef: "Imported from spreadsheet",
+            entryFeeStatus: d.entryFee != null ? "confirmed" : isSubcon || row.entryFees != null ? "not_applicable" : "unknown",
+            podSubmitted: false,
+            supportingDocsComplete: false,
+            documentRef: "Pending upload",
           })),
           rateBasis: "Redeemed Rate",
           origin: row.origin || "No record",

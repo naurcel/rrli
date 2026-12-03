@@ -11,7 +11,7 @@ import {
  * RouteX: Finance Backdating Approval Ticket Queue
  *
  * Implements formal ticket request and approval workflow for finance transactions
- * dated older than the rolling 1-working-day editing/recording window.
+ * dated older than the rolling 2-working-day editing/recording window.
  */
 
 export type FinanceBackdatingAuditRecorder = (entry: {

@@ -38,7 +38,8 @@ import { getFleetCrew, registerFleetCrewMember } from "@/features/deliveries/dri
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 
 const importRowSchema = z.object({
-  waybillNumber: z.string().trim().min(3, "Waybill number is required."),
+  // Blank is allowed only for subcontracted trucks: a provisional waybill is assigned (SRS FR-002).
+  waybillNumber: z.string().trim().default(""),
   deliveryDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Valid YYYY-MM-DD date required.")
@@ -46,7 +47,7 @@ const importRowSchema = z.object({
   clientName: z.string().trim().min(2, "Client name is required."),
   plateNumber: z.string().trim().min(3, "Truck plate number is required."),
   truckType: z.string().trim().default("6-Wheeler"),
-  truckOwnership: z.enum(["Owned", "Subcontracted"]).default("Owned"),
+  truckOwnership: z.enum(["Owned", "Subcontracted"]).default("Subcontracted"),
   truckTemperature: z.string().trim().min(1, "Temperature is required."),
   storageClassification: z.enum(["Freezer", "Chilled", "Dry", "Unknown"]).optional(),
   origin: z.string().trim().default("No record"),
@@ -76,16 +77,29 @@ const importRowSchema = z.object({
   notes: z.string().trim().nullable().optional(),
   dropoffs: z.array(
     z.object({
-      storeName: z.string().trim().min(2),
-      destinationArea: z.string().trim().min(2),
+      // SRS v2.1: a Location needs a Store Name or an address (at least one).
+      storeName: z.string().trim().default(""),
+      destinationArea: z.string().trim().default(""),
       dropoffCount: z.number().int().min(1).default(1).optional(),
       entryFee: z.number().nullable().default(null),
       entryFeeStatus: z.enum(["confirmed", "not_applicable", "unknown"]).default("not_applicable"),
-      podSubmitted: z.boolean().default(true),
+      podSubmitted: z.boolean().default(false), // imports carry no POD file
       supportingDocsComplete: z.boolean().default(true),
-      documentRef: z.string().trim().default("Imported POD"),
+      documentRef: z.string().trim().default("Pending upload"),
     })
   ).min(1, "At least one store drop-off is required."),
+}).superRefine((row, ctx) => {
+  if (row.waybillNumber && row.waybillNumber.length < 3) {
+    ctx.addIssue({ code: "custom", path: ["waybillNumber"], message: "Waybill number must be at least 3 characters." });
+  }
+  if (!row.waybillNumber && row.truckOwnership !== "Subcontracted") {
+    ctx.addIssue({ code: "custom", path: ["waybillNumber"], message: "Waybill number is required for owned trucks." });
+  }
+  row.dropoffs.forEach((stop, index) => {
+    if (stop.storeName.length < 2 && stop.destinationArea.length < 2) {
+      ctx.addIssue({ code: "custom", path: ["dropoffs", index], message: "Each Location needs a Store Name or an address." });
+    }
+  });
 });
 
 const batchImportSchema = z.object({
@@ -124,7 +138,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const { batchName, idempotencyKey, rows } = parsed.data;
+  const { batchName, idempotencyKey } = parsed.data;
+  // SRS FR-002: a subcontracted trip without an issued waybill gets a unique provisional one.
+  const rows = parsed.data.rows.map((row) =>
+    row.waybillNumber
+      ? row
+      : { ...row, waybillNumber: `WB-SUBCON-${crypto.randomUUID().slice(0, 8).toUpperCase()}` },
+  );
 
   // Track results
   const committed: string[] = [];
@@ -253,7 +273,7 @@ export async function POST(request: Request) {
             driverDailyRate: null,
             helperAllowance: null,
             helperDailyRate: null,
-            otherExpenses: row.totalExpenses ?? row.otherExpenses ?? 0,
+            otherExpenses: row.totalExpenses ?? row.otherExpenses ?? null,
           }
         : {
             dieselExpenses: row.dieselExpenses,
@@ -276,12 +296,14 @@ export async function POST(request: Request) {
             driverDailyRate: "not_applicable" as const,
             helperAllowance: "not_applicable" as const,
             helperDailyRate: "not_applicable" as const,
-            otherExpenses: "confirmed" as const,
+            // A blank subcontractor total is unknown, never zero.
+            otherExpenses: (row.totalExpenses ?? row.otherExpenses) == null ? ("unknown" as const) : ("confirmed" as const),
           }
         : {
             dieselExpenses: row.dieselExpensesStatus,
             tollGateExpenses: row.tollGateExpensesStatus,
-            entryFees: row.entryFeesStatus ?? (row.entryFees ? "confirmed" : "not_applicable"),
+            // Without a trip-level fee, the Locations decide (blank Location fee = unknown).
+            entryFees: row.entryFeesStatus ?? (row.entryFees != null ? ("confirmed" as const) : undefined),
             driverAllowance: row.driverAllowanceStatus,
             driverDailyRate: row.driverDailyRateStatus,
             helperAllowance: row.helperAllowanceStatus,
@@ -481,7 +503,7 @@ export async function POST(request: Request) {
     async function resolveTruckId(
       plate: string,
       truckType = "6-Wheeler",
-      ownership = "Owned",
+      ownership = "Subcontracted",
       truckTemperature?: string,
       explicitClassification?: string,
     ): Promise<string> {

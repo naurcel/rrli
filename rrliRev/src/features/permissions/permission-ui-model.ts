@@ -223,11 +223,6 @@ export const SUPERADMIN_EXCLUSIVE_AUTHORITIES: readonly { key: string; title: st
     description: "Permanently delete user accounts and view the Historical / Deleted users list.",
   },
   {
-    key: "purge-audit",
-    title: "Purge Audit Logs",
-    description: "Clear the audit trail from User Management.",
-  },
-  {
     key: "clear-data",
     title: "Clear Workspace Data",
     description: "Permanently clear deliveries, finance records, or all data (Settings → Superadmin Data Management).",

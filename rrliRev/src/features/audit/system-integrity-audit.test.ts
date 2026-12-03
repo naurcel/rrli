@@ -351,11 +351,11 @@ test("FULL AUDIT TEST: Delivery Domain, Calculations, and Financial Integrity", 
       "Verified",
     );
 
-    // 2. One submitted but incomplete supporting docs
+    // 2. One Location still without an uploaded POD
     assert.equal(
       derivePodVerificationStatus([
         { id: "1", sequence: 1, storeName: "A", destinationArea: "B", entryFee: 0, entryFeeStatus: "confirmed", documentRef: "d1", podSubmitted: true, supportingDocsComplete: true },
-        { id: "2", sequence: 2, storeName: "C", destinationArea: "D", entryFee: 0, entryFeeStatus: "confirmed", documentRef: "d2", podSubmitted: true, supportingDocsComplete: false },
+        { id: "2", sequence: 2, storeName: "C", destinationArea: "D", entryFee: 0, entryFeeStatus: "confirmed", documentRef: "d2", podSubmitted: false, supportingDocsComplete: false },
       ]),
       "Incomplete",
     );

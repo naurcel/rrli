@@ -229,8 +229,7 @@
 }
 
 /* Staged Deliveries Editable Table Controls */
-.import-table-input,
-.import-table-select {
+.import-table-input {
   font-family: inherit;
   font-size: 12px;
   padding: 6px 9px;
@@ -242,8 +241,7 @@
   box-sizing: border-box;
 }
 
-.import-table-input:focus,
-.import-table-select:focus {
+.import-table-input:focus {
   outline: none;
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-accent-soft);

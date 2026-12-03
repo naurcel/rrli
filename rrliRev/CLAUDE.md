@@ -9,7 +9,7 @@
 Run from `rrliRev/`:
 
 ```powershell
-npm test             # 415 tests in 35 suites; all must pass
+npm test             # 418 tests in 35 suites; all must pass
 npm run typecheck    # tsc --noEmit; must exit 0
 npm run build        # Next.js production build (Turbopack)
 npm run dev          # http://localhost:3000
@@ -27,7 +27,7 @@ There is no ESLint configuration. **Never run `npm run db:refresh`** unless `.en
 4. **Expenses:** eight fields, each known, `unknown`, or `not_applicable`. Subcontracted trucks store their single total in `otherExpenses`.
 5. **Financial integrity:** never silently zero an unknown expense. Unknown → total `null` → delivery `incomplete` → excluded from all totals (incomplete includes missing POD).
 6. **Company finance** (`/finance`): single-amount Incoming/Outgoing entries. No finance import. The dashboard adds Incoming entries to revenue and Outgoing entries to expenses.
-7. **Recording windows:** deliveries 3 Philippine working days (`deliveries:edit`), finance 1 working day (`finance:manage`). Nothing before 2024-01-01. Older dates need an Admin-approved backdating request. View-only roles cannot see or call the request APIs.
+7. **Recording windows:** deliveries 3 Philippine working days (`deliveries:edit`), finance 2 working days (`finance:manage`). Nothing before 2024-01-01. Older dates need an Admin-approved backdating request. View-only roles cannot see or call the request APIs.
 8. **Truck profitability** uses only that truck's finalized trips; never company finance entries.
 9. **Styling:** global stylesheets only (`src/app/globals.css` + `src/styles/*.css`, imported in `src/app/layout.tsx`). No CSS Modules. No button shadows.
 10. **Layout shell:** `(workspace)/layout.tsx` alone provides `<OperationalSidebar />` and `.app-shell`. Pages render `<OperationalTopbar />` and `<div className="content-wrap">`.

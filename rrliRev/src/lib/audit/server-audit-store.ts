@@ -245,3 +245,54 @@ export async function clearAuditEntriesAsync(): Promise<void> {
     // Silently continue
   }
 }
+
+export type AuditEntryWithActor = AuditEntry & { actorUsername: string | null };
+
+/**
+ * Attaches each actor's CURRENT username. Audit rows keep the actor id and the
+ * email at the time of the action; usernames can change later, so deriving the
+ * handle from the stored email shows a stale name after a rename.
+ */
+export async function withCurrentActorUsernames(
+  list: readonly AuditEntry[],
+): Promise<AuditEntryWithActor[]> {
+  const byId = new Map<string, string>();
+  const byEmail = new Map<string, string>();
+
+  try {
+    const { listServerAccountProfiles } = await import("@/lib/auth/server-account-store");
+    for (const profile of listServerAccountProfiles({ includeDeleted: true })) {
+      if (!profile.username) continue;
+      if (profile.id) byId.set(profile.id, profile.username);
+      if (profile.email) byEmail.set(profile.email.toLowerCase(), profile.username);
+    }
+  } catch {
+    // Local account store unavailable; Supabase lookup below still applies.
+  }
+
+  const actorIds = [...new Set(list.map((e) => e.actorId).filter(Boolean))];
+  if (actorIds.length > 0) {
+    try {
+      const client = await getAdminSupabaseClient();
+      if (client) {
+        const { data } = await client
+          .from("user_profiles")
+          .select("id, email, username")
+          .in("id", actorIds);
+        for (const row of (data ?? []) as Array<{ id: string; email: string | null; username: string | null }>) {
+          if (!row.username) continue;
+          byId.set(row.id, row.username);
+          if (row.email) byEmail.set(row.email.toLowerCase(), row.username);
+        }
+      }
+    } catch {
+      // Fall back to whatever the local store resolved.
+    }
+  }
+
+  return list.map((entry) => ({
+    ...entry,
+    actorUsername:
+      byId.get(entry.actorId) ?? byEmail.get((entry.actorEmail ?? "").toLowerCase()) ?? null,
+  }));
+}

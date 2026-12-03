@@ -61,7 +61,7 @@ flowchart LR
 | **Superadmin** | A single account flagged `is_superadmin`. Has every permission and cannot be modified by other users. Only the Superadmin can grant or revoke the `admin` role. |
 | **Admin** (`admin`) | Every permission, no recording-window limits from 2024-01-01 onward, approves requests, manages users. |
 | **Operations** (`operations`) | Records and edits deliveries (3-working-day window), imports Excel, manages documents, trucks, and crew. View-only on Finance. |
-| **Finance** (`finance`) | Manages entries on `/finance` (1-working-day window). View-only elsewhere. Can export reports. |
+| **Finance** (`finance`) | Manages entries on `/finance` (2-working-day window). View-only elsewhere. Can export reports. |
 | **HR**, **Secretary**, **Customer Representative** | View-only. |
 
 Admins can also create custom roles, assign users to departments, and grant or restrict individual permissions per user. See [07 — Roles & Permissions](./07-user-roles-and-permissions.md).

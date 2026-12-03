@@ -77,8 +77,8 @@ test("extractStateChanges handles empty, null, and undefined safely", () => {
 });
 
 test("formatAuditValue formats currencies, percentages, roles, and usernames cleanly", () => {
-  assert.equal(formatAuditValue("deliveryRate", 28000), "₱28,000");
-  assert.equal(formatAuditValue("tollGateExpenses", 1600.5), "₱1,600.5");
+  assert.equal(formatAuditValue("deliveryRate", 28000), "₱28,000.00");
+  assert.equal(formatAuditValue("tollGateExpenses", 1600.5), "₱1,600.50");
   assert.equal(formatAuditValue("marginPercent", 68.2), "68.2%");
   assert.equal(formatAuditValue("isActive", true), "Active");
   assert.equal(formatAuditValue("isActive", false), "Inactive");

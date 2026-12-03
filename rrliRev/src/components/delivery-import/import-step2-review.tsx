@@ -470,7 +470,8 @@ export function ImportStep2Review({
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
                     <input
                       type="text"
-                      className={`import-table-input${!row.waybillNumber.trim() ? " has-error" : ""}`}
+                      className={`import-table-input${!row.waybillNumber.trim() && row.truckOwnership !== "Subcontracted" ? " has-error" : ""}`}
+                      placeholder={row.truckOwnership === "Subcontracted" ? "Provisional" : undefined}
                       value={row.waybillNumber}
                       onChange={(e) => updateRowField(row.id, "waybillNumber", e.target.value)}
                       style={{

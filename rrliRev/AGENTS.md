@@ -22,7 +22,7 @@ RouteX is the internal delivery operations, POD document, truck profitability, a
 
 Before considering a change done, all three must pass:
 
-1. `npm test`: Node's built-in runner (`node --test --experimental-strip-types`). 415 tests in 35 suites currently pass, none skipped. New `*.test.ts` files must be added to the explicit list in `package.json`.
+1. `npm test`: Node's built-in runner (`node --test --experimental-strip-types`). 418 tests in 35 suites currently pass, none skipped. New `*.test.ts` files must be added to the explicit list in `package.json`.
 2. `npm run typecheck`: `tsc --noEmit` exits 0.
 3. `npm run build`: the Next.js (Turbopack) production build succeeds (47 routes).
 
@@ -59,7 +59,7 @@ There is no ESLint configuration, so there is no lint gate.
 
 ### D. Recording Windows and Roles
 - Nothing may be dated before `2024-01-01`.
-- Deliveries: 3 Philippine working days (`deliveries:edit`). Finance: 1 working day (`finance:manage`). Older dates need an Admin-approved backdating request (`/api/deliveries/backdating-tickets`, `/api/finance/backdating-tickets`). View-only roles get `403` from both.
+- Deliveries: 3 Philippine working days (`deliveries:edit`). Finance: 2 working days (`finance:manage`). Older dates need an Admin-approved backdating request (`/api/deliveries/backdating-tickets`, `/api/finance/backdating-tickets`). View-only roles get `403` from both.
 - Delivery edits and deletes send `expectedVersion`; a stale version returns `409 VERSION_CONFLICT`.
 - Roles: `admin`, `operations`, `finance`, `hr`, `secretary`, `customer_representative`, plus a single Superadmin. The exact permission matrix is in [07](./docs/knowledge-base/07-user-roles-and-permissions.md). Do not restate it from memory.
 

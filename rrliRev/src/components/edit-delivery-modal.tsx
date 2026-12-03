@@ -33,6 +33,8 @@ import {
   sanitizePositiveDecimalInput,
 } from "@/features/deliveries/delivery-input-utils";
 import { formatPeso } from "@/lib/format";
+import { toast } from "sonner";
+import { uploadPendingDeliveryFiles } from "@/features/deliveries/upload-pending-delivery-files";
 import { useAuthenticatedActor } from "@/components/auth-context";
 
 function numberValue(val: string): number | null {
@@ -535,25 +537,17 @@ export function EditDeliveryModal({
     expensesPayload.helperDailyRate = finalHelperDailyRate;
     expensesPayload.helperAllowance = finalHelperAllowance;
 
-    const finalSupportingDocs: SupportingDocumentRecord[] = [
-      ...existingDocs,
-      ...supportingFiles.map((f, i) => ({
-        id: `doc-${Date.now()}-${i}`,
-        name: f.name,
-        dropoffId: null,
-        storeName: null,
-      })),
-    ];
-    const hasSupporting = finalSupportingDocs.length > 0;
+    // Newly picked files are uploaded after the correction is saved (see below).
+    const finalSupportingDocs: SupportingDocumentRecord[] = [...existingDocs];
+    const hasSupporting = finalSupportingDocs.length > 0 || supportingFiles.length > 0;
     const updatedDropoffs: DeliveryStoreDropoff[] = dropoffs.map((stop, index) => {
       const feeNum =
         stop.entryFeeStatus === "confirmed" && stop.entryFee !== ""
           ? Number(stop.entryFee)
           : null;
-      const hasPod = Boolean(stop.podFile || stop.podSubmitted || (stop.documentRef && stop.documentRef !== "Pending upload"));
-      const docRef = stop.podFile
-        ? stop.podFile.name
-        : (stop.documentRef || (hasPod ? "POD attached" : "Pending upload"));
+      // A picked POD file counts only once it is uploaded (after the save below).
+      const hasPod = Boolean(stop.podSubmitted || (stop.documentRef && stop.documentRef !== "Pending upload"));
+      const docRef = stop.documentRef || (hasPod ? "POD attached" : "Pending upload");
       return {
         id: stop.id,
         sequence: index + 1,
@@ -721,8 +715,27 @@ export function EditDeliveryModal({
           ? `Delivery updated and financials resolved (Version ${newVersion}). Reason: "${reason.trim()}".`
           : `Delivery updated with pending unresolved expenses (Version ${newVersion}). Reason: "${reason.trim()}".`;
 
-      upsertBrowserPreviewDelivery(updated);
-      onSaved(updated, message);
+      let finalTrip = updated;
+      const podFiles = dropoffs.flatMap((stop, index) =>
+        stop.podFile ? [{ formDropoffId: stop.id || null, sequence: index + 1, file: stop.podFile }] : [],
+      );
+      if (podFiles.length > 0 || supportingFiles.length > 0) {
+        const outcome = await uploadPendingDeliveryFiles({
+          deliveryId: delivery.id,
+          podFiles,
+          supportingFiles: supportingFiles.map((file) => ({ file, sequence: null, formDropoffId: null })),
+        });
+        if (outcome.delivery) finalTrip = outcome.delivery;
+        if (outcome.failures.length > 0) {
+          toast.error("Some files were not uploaded", {
+            description: `${outcome.failures.join("; ")}. The correction was saved; attach these files again.`,
+            duration: 10000,
+          });
+        }
+      }
+
+      upsertBrowserPreviewDelivery(finalTrip);
+      onSaved(finalTrip, message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error while saving correction.");
       setSubmitting(false);

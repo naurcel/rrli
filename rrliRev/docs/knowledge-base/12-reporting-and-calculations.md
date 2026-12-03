@@ -29,7 +29,7 @@ Profit    = Revenue − Expenses
 Margin    = Profit ÷ Revenue × 100   (null when Revenue = 0)
 ```
 
-- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete deliveries are excluded; cancelled ones are included once their amounts are known. Every report total (Revenue, Expense, Profitability, Activity, Trip Ledger, Daily Trip Report) uses this same check, so a trip missing a POD on any Location is listed as Incomplete and left out of totals.
+- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete and cancelled deliveries are excluded. Every report total (Revenue, Expense, Profitability, Activity, Trip Ledger, Daily Trip Report) uses this same check, so a trip missing a POD on any Location is listed as Incomplete and left out of totals.
 - When the date range contains no deliveries, the delivery part falls back to the server summary (`persistedSummary`).
 - **Top Client:** the client with the highest revenue (`calculateTopClient`).
 - The "total stops" figure on the dashboard counts location rows (`dropoffs.length`), not Σ `dropoffCount`.
@@ -38,7 +38,7 @@ Margin    = Profit ÷ Revenue × 100   (null when Revenue = 0)
 
 ## 3. Truck Profitability
 
-- `summarizeTruckProfitability` groups trips by normalized plate and includes only **finalized** trips with known revenue, expenses, and net profit, plus cancelled trips whose amounts are all known.
+- `summarizeTruckProfitability` groups trips by normalized plate and includes only **finalized**, non-cancelled trips with known revenue, expenses, and net profit.
 - Company finance entries are never allocated to trucks.
 - Revenue of unfinalized trips is shown separately as "+ ₱X pending".
 

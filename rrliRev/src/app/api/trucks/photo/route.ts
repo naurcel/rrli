@@ -188,20 +188,29 @@ export async function POST(request: Request) {
           upsert: true,
         });
 
-      if (!uploadError) {
-        const { data: signed } = await supabase.storage
-          .from(BUCKET_NAME)
-          .createSignedUrl(storagePath, 60 * 60);
-
-        writeLocalTruckPhoto(plate, photoDataUrl);
-        return NextResponse.json({
-          ok: true,
-          plateNumber: normalizePlate(plate),
-          photoUrl: signed?.signedUrl ?? photoDataUrl,
-        });
+      if (uploadError) {
+        // Never fall back to the local store when storage is configured: on a
+        // serverless host the photo would be lost and other users would not see it.
+        return NextResponse.json(
+          { ok: false, code: "STORAGE_UPLOAD_FAILED", message: `The truck photo could not be saved to storage: ${uploadError.message}` },
+          { status: 502 },
+        );
       }
-    } catch {
-      // Fallback to local store
+
+      const { data: signed } = await supabase.storage
+        .from(BUCKET_NAME)
+        .createSignedUrl(storagePath, 60 * 60);
+
+      return NextResponse.json({
+        ok: true,
+        plateNumber: normalizePlate(plate),
+        photoUrl: signed?.signedUrl ?? photoDataUrl,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { ok: false, code: "STORAGE_UPLOAD_FAILED", message: err instanceof Error ? err.message : "The truck photo could not be saved." },
+        { status: 502 },
+      );
     }
   }
 

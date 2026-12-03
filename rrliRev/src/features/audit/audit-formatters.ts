@@ -88,7 +88,7 @@ export function formatAuditValue(field: string, value: unknown): string {
       lowerField.includes("income") ||
       lowerField.includes("cost")
     ) {
-      return `₱${value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+      return `₱${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
     if (lowerField.includes("margin") || lowerField.includes("percent")) {
       return `${value}%`;

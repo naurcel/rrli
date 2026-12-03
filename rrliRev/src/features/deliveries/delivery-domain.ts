@@ -299,26 +299,13 @@ export function isDeliveryIncomplete(delivery: DeliveryTripRecord): boolean {
 }
 
 /**
- * A cancelled trip still incurred its recorded revenue and expenses, so it counts in
- * totals, but only once those amounts are known. It needs no POD, and its revenue may
- * be zero. An unknown amount keeps it out of totals; it is never counted as zero.
- */
-function isCancelledDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
-  if (delivery.deliveryRate == null || !Number.isFinite(delivery.deliveryRate) || delivery.deliveryRate < 0) return false;
-  if (delivery.totalExpenses == null || !Number.isFinite(delivery.totalExpenses)) return false;
-  if (delivery.netIncome == null || !Number.isFinite(delivery.netIncome)) return false;
-  if (Object.values(delivery.expenseStates ?? {}).some((s) => s === "unknown")) return false;
-  if ((delivery.dropoffs ?? []).some((d) => d.entryFeeStatus === "unknown")) return false;
-  return true;
-}
-
-/**
  * Checks whether a delivery is eligible for aggregate financial calculations.
- * Cancelled trips are included once their amounts are known; any incomplete delivery
- * (including missing POD or incomplete/missing finances) is excluded until fully resolved.
+ * Cancelled trips are never included (SRS v2.1 Clarifications 3 and 6): they stay
+ * visible as records but contribute nothing to revenue, expenses, profit or margin.
+ * Any incomplete delivery (missing POD or unknown amounts) is excluded until resolved.
  */
 export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
-  if (isDeliveryCancelled(delivery)) return isCancelledDeliveryFinanciallyComplete(delivery);
+  if (isDeliveryCancelled(delivery)) return false;
   if (isDeliveryIncomplete(delivery)) return false;
 
   if (delivery.deliveryRate == null || delivery.deliveryRate <= 0) return false;
@@ -335,24 +322,35 @@ export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boo
   return true;
 }
 
+/**
+ * POD status from uploads per Location (SRS v2.1 Clarification 5): one POD per
+ * Location, and uploading it is sufficient; no separate verification step.
+ *   Verified   = every Location has an uploaded POD
+ *   Incomplete = some, but not all, Locations have one
+ *   Pending    = none uploaded yet
+ */
 export function derivePodVerificationStatus(
   dropoffs: readonly DeliveryStoreDropoff[],
 ): PodVerificationStatus {
   if (dropoffs.length === 0) {
     return "Pending";
   }
+  const uploaded = dropoffs.filter((stop) => stop.podSubmitted).length;
+  if (uploaded === dropoffs.length) return "Verified";
+  return uploaded > 0 ? "Incomplete" : "Pending";
+}
 
-  const allComplete = dropoffs.every(
-    (stop) => stop.podSubmitted && stop.supportingDocsComplete,
-  );
-  if (allComplete) {
-    return "Verified";
+export function getDeliveryPodProgress(delivery: Pick<DeliveryTripRecord, "dropoffs" | "podStatus">): {
+  uploaded: number;
+  total: number;
+  status: PodVerificationStatus;
+} {
+  const dropoffs = delivery.dropoffs ?? [];
+  if (dropoffs.length === 0) {
+    return { uploaded: 0, total: 0, status: delivery.podStatus === "Verified" ? "Verified" : "Pending" };
   }
-
-  const anySubmitted = dropoffs.some(
-    (stop) => stop.podSubmitted || stop.supportingDocsComplete,
-  );
-  return anySubmitted ? "Incomplete" : "Pending";
+  const uploaded = dropoffs.filter((stop) => stop.podSubmitted).length;
+  return { uploaded, total: dropoffs.length, status: derivePodVerificationStatus(dropoffs) };
 }
 
 export function buildDeliveryTripRecord(input: {
@@ -701,8 +699,8 @@ export function summarizeTruckProfitability(
   const byPlate = new Map<string, TruckProfitabilitySummary>();
 
   for (const trip of deliveries) {
-    // Same rule as every other total: no unknown amount and a POD on every Location
-    // (cancelled trips need only known amounts).
+    // Same rule as every other total: no unknown amount, a POD on every Location,
+    // and not cancelled.
     if (!isDeliveryFinanciallyComplete(trip)) {
       continue;
     }
@@ -766,3 +764,19 @@ export function summarizeTruckProfitability(
   return Array.from(byPlate.values()).sort((a, b) => b.netProfit - a.netProfit);
 }
 
+
+/**
+ * Display label for a Location (SRS v2.1: Store Name or address, at least one).
+ * Placeholder values written for blank fields ("Pending Store") are ignored.
+ */
+export function getLocationLabel(stop: { storeName?: string | null; destinationArea?: string | null; sequence?: number }): string {
+  const clean = (value?: string | null, placeholder?: string) => {
+    const text = (value ?? "").trim();
+    return text && text.toLowerCase() !== placeholder ? text : "";
+  };
+  return (
+    clean(stop.storeName, "pending store") ||
+    clean(stop.destinationArea, "pending destination") ||
+    (stop.sequence ? `Location #${stop.sequence}` : "Location")
+  );
+}

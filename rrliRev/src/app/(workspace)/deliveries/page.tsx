@@ -19,12 +19,14 @@ import {
 import { OperationalTopbar } from "@/components/operational-topbar";
 import { FinancialBreakdownModal } from "@/components/financial-breakdown-modal";
 import { DeliveryFilterDropdown } from "@/components/delivery-filter-dropdown";
+import { RoundedSelect } from "@/components/rounded-select";
 import { TablePagination } from "@/components/table-pagination";
 import { ViewTripExpensesModal } from "@/components/view-trip-expenses-modal";
 import { SortableTableHeader, type TableSortDirection } from "@/components/sortable-table-header";
 import { useSearchBuffer } from "@/components/search-buffer";
 import { SimpleLoading } from "@/components/simple-loading";
 import {
+  getDeliveryPodProgress,
   getTripTotalDropoffs,
   isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
@@ -152,6 +154,14 @@ function sortDeliveryLedgerItems(
   });
 }
 
+/** SRS FR-021: filter by POD status. One POD per Location; upload alone counts. */
+const POD_FILTER_OPTIONS = [
+  { value: "all", label: "All POD statuses" },
+  { value: "Verified", label: "POD Verified" },
+  { value: "Incomplete", label: "POD Incomplete" },
+  { value: "Pending", label: "POD Pending" },
+] as const;
+
 export default function DeliveriesPage() {
   const router = useRouter();
   const actor = useAuthenticatedActor();
@@ -175,6 +185,7 @@ export default function DeliveriesPage() {
   const [selectedTrucks, setSelectedTrucks] = useState<string[]>([]);
   const [sort, setSort] = useState("delivery_date:desc");
   const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "incomplete" | "cancelled">("all");
+  const [podFilter, setPodFilter] = useState<"all" | "Pending" | "Incomplete" | "Verified">("all");
   const [page, setPage] = useState(1);
   const [deliveryToDelete, setDeliveryToDelete] = useState<DeliveryLedgerItem | null>(null);
   const [isDeletingDelivery, setIsDeletingDelivery] = useState(false);
@@ -597,17 +608,20 @@ export default function DeliveriesPage() {
   }, [sortedDeliveriesBase]);
 
   const filteredDeliveries = useMemo(() => {
+    let rows = sortedDeliveriesBase;
     if (statusFilter === "completed") {
-      return sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && !isDeliveryIncomplete(d));
+      rows = rows.filter((d) => !isDeliveryCancelled(d) && !isDeliveryIncomplete(d));
+    } else if (statusFilter === "incomplete") {
+      rows = rows.filter((d) => !isDeliveryCancelled(d) && isDeliveryIncomplete(d));
+    } else if (statusFilter === "cancelled") {
+      rows = rows.filter(isDeliveryCancelled);
     }
-    if (statusFilter === "incomplete") {
-      return sortedDeliveriesBase.filter((d) => !isDeliveryCancelled(d) && isDeliveryIncomplete(d));
+    // FR-021: filter by POD status (one uploaded POD per Location).
+    if (podFilter !== "all") {
+      rows = rows.filter((d) => getDeliveryPodProgress(d).status === podFilter);
     }
-    if (statusFilter === "cancelled") {
-      return sortedDeliveriesBase.filter(isDeliveryCancelled);
-    }
-    return sortedDeliveriesBase;
-  }, [sortedDeliveriesBase, statusFilter]);
+    return rows;
+  }, [sortedDeliveriesBase, statusFilter, podFilter]);
 
   const filteredPageCount = Math.max(1, Math.ceil(filteredDeliveries.length / 10));
   const paginatedDeliveries = useMemo(() => {
@@ -1028,6 +1042,17 @@ export default function DeliveriesPage() {
 
             <GlobalDateRangePicker />
 
+            <RoundedSelect
+              value={podFilter}
+              options={POD_FILTER_OPTIONS}
+              onChange={(value) => {
+                setPodFilter(value as typeof podFilter);
+                setPage(1);
+              }}
+              ariaLabel="Filter by POD status"
+              className="pod-filter-select"
+            />
+
             <DeliveryFilterDropdown
               clients={clients}
               trucks={trucks}
@@ -1132,6 +1157,11 @@ export default function DeliveriesPage() {
                     <SortableTableHeader label="Temp" sortKey="temperature" activeSortKey={activeSortKey} direction={activeSortDirection} onSort={updateTableSort} onReset={resetTableSort} />
                     <SortableTableHeader label="Origin" sortKey="origin" activeSortKey={activeSortKey} direction={activeSortDirection} onSort={updateTableSort} onReset={resetTableSort} />
                     <SortableTableHeader label="Drop-offs" sortKey="dropoffs" activeSortKey={activeSortKey} direction={activeSortDirection} defaultDirection="desc" onSort={updateTableSort} onReset={resetTableSort} />
+                    <th className="th-pod-status" style={{ width: "112px" }}>
+                      <span className="sortable-table-header static-table-header">
+                        <span className="sort-label">POD Status</span>
+                      </span>
+                    </th>
                     <SortableTableHeader label="Distance" sortKey="distance" activeSortKey={activeSortKey} direction={activeSortDirection} defaultDirection="desc" onSort={updateTableSort} onReset={resetTableSort} />
                     <SortableTableHeader label="Revenue" sortKey="delivery_rate" activeSortKey={activeSortKey} direction={activeSortDirection} defaultDirection="desc" onSort={updateTableSort} onReset={resetTableSort} />
                     <SortableTableHeader label="Expenses" sortKey="total_expenses" activeSortKey={activeSortKey} direction={activeSortDirection} defaultDirection="desc" onSort={updateTableSort} onReset={resetTableSort} />
@@ -1142,7 +1172,7 @@ export default function DeliveriesPage() {
                 <tbody>
                   {filteredDeliveries.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="table-empty-cell">
+                      <td colSpan={14} className="table-empty-cell">
                         <div className="empty-state minimal">
                           <strong className="empty-state-title">No records found</strong>
                           <span className="empty-state-desc">
@@ -1292,6 +1322,14 @@ export default function DeliveriesPage() {
                         </td>
                       <td className="cell-date">
                         <span className="date-main">{trip.deliveryDate}</span>
+                        {!isCancelled && !isIncomplete && trip.financialFinalizedAt ? (
+                          <small
+                            className="date-completed"
+                            title={`Completed (finalized) on ${new Date(trip.financialFinalizedAt).toLocaleString()}`}
+                          >
+                            Completed {new Date(trip.financialFinalizedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          </small>
+                        ) : null}
                       </td>
                       <td className="cell-client">
                         <span className="client-name-label">{trip.clientName}</span>
@@ -1305,7 +1343,7 @@ export default function DeliveriesPage() {
                         <span className="temp-value">{trip.truckTemperature}</span>
                       </td>
                       <td className="cell-origin">
-                        <span className="origin-name">
+                        <span className="origin-name" title={trip.origin || undefined}>
                           {!trip.origin || trip.origin.trim().toLowerCase() === "pending origin"
                             ? "No record"
                             : trip.origin}
@@ -1338,6 +1376,22 @@ export default function DeliveriesPage() {
                                 </span>
                               ) : null}
                             </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="cell-pod-status">
+                        {(() => {
+                          const pod = getDeliveryPodProgress(trip);
+                          const tone = pod.status === "Verified" ? "attached" : pod.status === "Incomplete" ? "partial" : "missing";
+                          return (
+                            <span
+                              className={`pod-status ${tone}`}
+                              title={pod.total > 0 ? `${pod.uploaded} of ${pod.total} Location POD(s) uploaded` : "No Locations recorded"}
+                            >
+                              <i aria-hidden="true" />
+                              {pod.status}
+                              {pod.status === "Incomplete" ? ` (${pod.uploaded}/${pod.total})` : ""}
+                            </span>
                           );
                         })()}
                       </td>

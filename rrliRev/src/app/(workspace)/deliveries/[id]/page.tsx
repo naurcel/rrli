@@ -24,7 +24,6 @@ import {
 } from "@/components/global-date-range-picker";
 import { ImageViewerModal } from "@/components/image-viewer-modal";
 import { OperationalTopbar } from "@/components/operational-topbar";
-import { generateMockPodSvgReceipt } from "@/features/deliveries/pod-utils";
 import {
   derivePodVerificationStatus,
   type DeliveryStoreDropoff,
@@ -32,6 +31,7 @@ import {
   isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
+  getLocationLabel,
 } from "@/features/deliveries/delivery-domain";
 import { deleteDeliveryRecord } from "@/features/deliveries/delivery-deletion-client";
 import { sortDeliveryLedgerItems } from "@/features/deliveries/delivery-sort";
@@ -42,7 +42,7 @@ import {
   upsertBrowserPreviewDelivery,
 } from "@/features/deliveries/browser-preview-deliveries";
 import { usePersistedDeliveries } from "@/features/deliveries/use-persisted-deliveries";
-import { canManageDocuments, canMutateDeliveryRecords } from "@/lib/auth/rbac";
+import { canManageDocuments, subjectHasPermission } from "@/lib/auth/rbac";
 import { formatPeso } from "@/lib/format";
 import {
   resolveReturnTarget,
@@ -69,7 +69,8 @@ function DeliveryDetailsPageContent({
   const router = useRouter();
   const searchParams = useSearchParams();
   const actor = useAuthenticatedActor();
-  const canWrite = canMutateDeliveryRecords(actor);
+  // SRS v2.1 Clarification 6: delivery-edit permission is enough to edit or cancel a delivery.
+  const canWrite = subjectHasPermission(actor, "deliveries:edit");
   const canManageDocs = canManageDocuments(actor);
 
   const { id } = use(params);
@@ -557,13 +558,18 @@ function DeliveryDetailsPageContent({
       : null;
     const initialNote = stop.notes ?? cachedNote ?? "";
 
+    let failureMessage = "The POD file could not be loaded. Please try again.";
     try {
       const res = await fetch(`/api/deliveries/documents?deliveryId=${delivery.id}&dropoffId=${stop.id}`);
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; document?: { downloadUrl?: string; filename?: string } } | null;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        document?: { downloadUrl?: string | null; filename?: string | null; status?: string; storageError?: string | null };
+      } | null;
       if (res.ok && data?.ok && data.document?.downloadUrl) {
         setViewingImage({
           url: data.document.downloadUrl,
-          title: `Proof of Delivery · ${stop.storeName}`,
+          title: `Proof of Delivery · ${getLocationLabel(stop)}`,
           subtitle: `Waybill #${delivery.waybillNumber} · Drop-off #${stop.sequence} (${stop.destinationArea})`,
           filename: stop.documentRef || data.document.filename || "pod.pdf",
           stopId: stop.id,
@@ -571,18 +577,17 @@ function DeliveryDetailsPageContent({
         });
         return;
       }
+      if (data?.ok && data.document?.status === "Missing") {
+        failureMessage = "No POD file has been uploaded for this Location yet.";
+      } else if (data?.document?.storageError) {
+        failureMessage = `The stored POD file could not be opened: ${data.document.storageError}`;
+      } else if (data?.message) {
+        failureMessage = data.message;
+      }
     } catch {
-      // fallback
+      // network failure: report below
     }
-    const fallbackUrl = generateMockPodSvgReceipt(delivery, stop, stop.documentRef || "pod.pdf");
-    setViewingImage({
-      url: fallbackUrl,
-      title: `Proof of Delivery Receipt · ${stop.storeName}`,
-      subtitle: `Waybill #${delivery.waybillNumber} · Drop-off #${stop.sequence} (${stop.destinationArea})`,
-      filename: stop.documentRef || "pod.svg",
-      stopId: stop.id,
-      notes: initialNote,
-    });
+    toast.error("Unable to open POD", { description: failureMessage });
   }
 
   async function handleSavePodNotes(stopId: string, newNotes: string) {
@@ -640,7 +645,7 @@ function DeliveryDetailsPageContent({
   async function handleAttachPod(stopId: string, file: File) {
     if (!delivery) return;
     const stop = delivery.dropoffs.find((s) => s.id === stopId);
-    const storeLabel = stop ? stop.storeName : `Stop`;
+    const storeLabel = stop ? getLocationLabel(stop) : `Location`;
 
     try {
       const formData = new FormData();
@@ -692,26 +697,8 @@ function DeliveryDetailsPageContent({
         description: `Attached ${file.name} to ${storeLabel}.`,
       });
     } catch {
-      const nextDropoffs = delivery.dropoffs.map((s) => {
-        if (s.id !== stopId) return s;
-        return {
-          ...s,
-          podSubmitted: true,
-          documentRef: file.name,
-        };
-      });
-
-      const updatedTrip: DeliveryLedgerItem = {
-        ...delivery,
-        version: delivery.version + 1,
-        dropoffs: nextDropoffs,
-        podStatus: derivePodVerificationStatus(nextDropoffs),
-      };
-
-      setDelivery(updatedTrip);
-      upsertBrowserPreviewDelivery(updatedTrip);
-      toast.success("POD attached", {
-        description: `Attached ${file.name} to ${storeLabel}.`,
+      toast.error("Failed to attach POD", {
+        description: "The upload could not reach the server. Check your connection and try again.",
       });
     }
   }
@@ -774,7 +761,7 @@ function DeliveryDetailsPageContent({
           expectedVersion: delivery.version,
           reason: isCancelled
             ? "Restored cancelled delivery to active status"
-            : "Tagged delivery as Cancelled (trip incurred expenses)",
+            : "Tagged delivery as Cancelled",
           changes: { deliveryStatus: nextStatus },
           fallbackRecord: delivery,
         }),
@@ -800,7 +787,7 @@ function DeliveryDetailsPageContent({
         {
           description: isCancelled
             ? "This delivery is active again and will be checked for missing items."
-            : "Locked as Cancelled — missing-item alerts are suppressed while expenses remain recorded.",
+            : "Kept as a record, excluded from all financial totals, and no longer flagged as incomplete.",
         },
       );
     } catch {
@@ -869,8 +856,16 @@ function DeliveryDetailsPageContent({
             <div className="delivery-hero-eyebrow-row">
               <span className="waybill-tag">WAYBILL #{delivery.waybillNumber}</span>
               <span className="delivery-date-tag">Date: {delivery.deliveryDate}</span>
+              {!isCancelled && !isIncomplete && delivery.financialFinalizedAt ? (
+                <span
+                  className="delivery-date-tag delivery-completed-tag"
+                  title={`Finalized automatically on ${new Date(delivery.financialFinalizedAt).toLocaleString()}`}
+                >
+                  Completed: {new Date(delivery.financialFinalizedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                </span>
+              ) : null}
               {delivery.recordingDelayed ? (
-                <span className="late-recording-pill" title="Recorded past 2-day window">
+                <span className="late-recording-pill" title="Recorded past the 3-working-day window">
                   Late Recording
                 </span>
               ) : null}
@@ -987,7 +982,7 @@ function DeliveryDetailsPageContent({
                 title={
                   isCancelled
                     ? "Restore delivery from Cancelled status"
-                    : "Tag delivery as Cancelled (suppresses Attention Needed for missing items)"
+                    : "Mark delivery as Cancelled (kept as a record, excluded from financial totals)"
                 }
                 style={
                   isCancelled

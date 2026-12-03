@@ -55,7 +55,7 @@ export type StagedDeliveryRow = {
   isNewHelper?: boolean;
   isNewClient?: boolean;
   storageClassification?: TruckStorageClassification;
-  ownershipSource?: "highlight_yellow" | "highlight_blue" | "registered" | "label" | "context" | "uncertain";
+  ownershipSource?: "highlight_yellow" | "highlight_blue" | "registered" | "label" | "context" | "default" | "uncertain";
   ownershipUncertain?: boolean;
   temperatureUncertain?: boolean;
   isSecondTrip?: boolean;
@@ -294,7 +294,10 @@ export function validateStagedRow(
         expectedCompletionStatus: "Completed",
       };
     }
-    issues.push({ field: "waybillNumber", message: "Waybill number is required." });
+    // SRS FR-002: a subcontracted trip without an issued waybill gets a provisional one on import.
+    if (row.truckOwnership !== "Subcontracted") {
+      issues.push({ field: "waybillNumber", message: "Waybill number is required for owned trucks." });
+    }
   } else if (wb.length < 3) {
     issues.push({ field: "waybillNumber", message: "Waybill number must be at least 3 characters." });
   } else if (existingWaybills?.has(wb)) {
@@ -384,8 +387,8 @@ export function validateStagedRow(
     issues.push({ field: "dropoffs", message: "At least one store drop-off is required." });
   } else {
     row.dropoffs.forEach((stop, idx) => {
-      if (!stop.storeName.trim()) {
-        issues.push({ field: `dropoffs[${idx}].storeName`, message: `Store name required for Stop #${idx + 1}.` });
+      if (!stop.storeName.trim() && !stop.destinationArea.trim()) {
+        issues.push({ field: `dropoffs[${idx}].storeName`, message: `Store name or address required for Location #${idx + 1}.` });
       }
       if (typeof stop.entryFee === "number" && stop.entryFee < 0) {
         issues.push({ field: `dropoffs[${idx}].entryFee`, message: `Entry fee for Stop #${idx + 1} cannot be negative.` });
@@ -394,8 +397,9 @@ export function validateStagedRow(
   }
 
   // Determine expected completion status:
-  // A delivery automatically becomes Completed if all core required fields are present.
-  // Optional items (waybill, POD turn-in, optional extra charges) do not prevent completion.
+  // "Completed" here means every amount is known, so the delivery finalizes once its PODs
+  // are uploaded. Imports carry no POD files, so every imported Location starts flagged as
+  // missing its POD. A blank expense cell is unknown, never zero.
   let expectedCompletionStatus: "Completed" | "Incomplete" = "Completed";
   if (
     !row.clientName.trim() ||
@@ -405,12 +409,20 @@ export function validateStagedRow(
     row.deliveryRate <= 0 ||
     !row.dropoffs ||
     row.dropoffs.length === 0 ||
-    row.dropoffs.some((s) => !s.storeName.trim())
+    row.dropoffs.some((s) => !s.storeName.trim() && !s.destinationArea.trim())
   ) {
     expectedCompletionStatus = "Incomplete";
   }
 
   if (row.truckOwnership === "Subcontracted" && (row.totalExpenses == null || row.totalExpenses < 0)) {
+    expectedCompletionStatus = "Incomplete";
+  }
+  if (
+    row.truckOwnership !== "Subcontracted" &&
+    ([row.dieselExpenses, row.tollGateExpenses, row.driverDailyRate, row.driverAllowance, row.helperDailyRate, row.helperAllowance, row.otherExpenses].some((value) => value == null) ||
+      // Entry fees may be recorded per Location or once for the trip.
+      (row.entryFees == null && (row.dropoffs ?? []).some((stop) => stop.entryFee == null)))
+  ) {
     expectedCompletionStatus = "Incomplete";
   }
 
@@ -453,17 +465,20 @@ export function parseDeliveryImportFromTable(
 
   // Map header row to indices
   const header = table[0].map((h) => h.toLowerCase().trim());
-  const findIdx = (...keywords: string[]) => {
+  const findIdx = (...keywords: string[]) => findIdxExcluding([], ...keywords);
+  // Partial matches skip headers that belong to a more specific column
+  // (e.g. "Other Expenses" is not the total, "Driver Rate" is not the driver's name).
+  function findIdxExcluding(exclude: readonly string[], ...keywords: string[]) {
     for (const k of keywords) {
       const exact = header.findIndex((h) => h === k);
       if (exact >= 0) return exact;
     }
     for (const k of keywords) {
-      const partial = header.findIndex((h) => h.includes(k));
+      const partial = header.findIndex((h) => h.includes(k) && !exclude.some((term) => h.includes(term)));
       if (partial >= 0) return partial;
     }
     return -1;
-  };
+  }
 
   const wbIdx = findIdx("waybill", "wb", "waybill number", "waybill #");
   const dateIdx = findIdx("delivery date", "trip date", "date");
@@ -472,16 +487,16 @@ export function parseDeliveryImportFromTable(
   const truckTypeIdx = findIdx("truck type", "type", "vehicle type");
   const ownershipIdx = findIdx("ownership", "truck ownership", "classification");
   const tempIdx = findIdx("temperature", "temp", "truck temp");
-  const rateIdx = findIdx("delivery rate", "revenue", "rate", "earnings", "fee");
-  const totalExpIdx = findIdx("total expense", "total expenses", "expense", "expenses");
-  const dieselIdx = findIdx("diesel", "fuel", "diesel cost");
+  const rateIdx = findIdxExcluding(["driver", "helper", "fuel", "entry", "gate"], "delivery rate", "revenue", "rate", "earnings", "fee");
+  const totalExpIdx = findIdxExcluding(["other"], "total expense", "total expenses", "expense", "expenses");
+  const dieselIdx = findIdxExcluding(["rate", "price"], "diesel", "fuel", "diesel cost");
   const tollIdx = findIdx("toll gate", "tolls", "toll");
   const driverRateIdx = findIdx("driver rate", "driver daily rate");
   const driverAllowIdx = findIdx("driver allowance", "driver meals");
-  const driverNameIdx = findIdx("driver name", "driver");
+  const driverNameIdx = findIdxExcluding(["rate", "allowance", "meal"], "driver name", "driver");
   const helperRateIdx = findIdx("helper rate", "helper daily rate");
   const helperAllowIdx = findIdx("helper allowance", "helper meals");
-  const helperNameIdx = findIdx("helper name", "helper");
+  const helperNameIdx = findIdxExcluding(["rate", "allowance", "meal"], "helper name", "helper");
   const otherIdx = findIdx("other expenses", "other cost", "other");
   const storeIdx = findIdx("store name", "store", "destination store", "stop");
   const areaIdx = findIdx("destination area", "area", "destination", "city", "location");
@@ -561,8 +576,9 @@ export function parseDeliveryImportFromTable(
 
     const truckType = normalizeTruckType(truckTypeIdx >= 0 ? cols[truckTypeIdx] : registeredTruck?.truckType);
 
-    // Determine ownership
-    let ownership: "Owned" | "Subcontracted" = "Owned";
+    // Determine ownership. SRS v2.1 FR-016: unregistered plates default to Subcontracted
+    // unless the file says otherwise (an ownership label or owned-truck expense columns).
+    let ownership: "Owned" | "Subcontracted" = "Subcontracted";
     if (registeredTruck) {
       ownership = registeredTruck.ownershipType;
     } else if (ownershipIdx >= 0 && cols[ownershipIdx]) {
@@ -573,11 +589,17 @@ export function parseDeliveryImportFromTable(
       (((totalExpVal != null && totalExpVal > 0) || (other != null && other > 0)) && !diesel && !drvRate && !hlpRate)
     ) {
       ownership = "Subcontracted";
+    } else if ((diesel != null && diesel > 0) || (drvRate != null && drvRate > 0) || (hlpRate != null && hlpRate > 0)) {
+      ownership = "Owned";
     }
 
     const totalExpenses = ownership === "Subcontracted"
-      ? (totalExpVal ?? other ?? 0)
-      : (totalExpVal ?? ((diesel ?? 0) + (tolls ?? 0) + (drvRate ?? 0) + (drvAllow ?? 0) + (hlpRate ?? 0) + (hlpAllow ?? 0) + (other ?? 0) + (fee ?? 0)));
+      ? (totalExpVal ?? other ?? null) // unknown, never zero
+      : (totalExpVal ??
+        // A blank cell is unknown, so the total is unknown too (never summed as zero).
+        ([diesel, tolls, drvRate, drvAllow, hlpRate, hlpAllow, other, fee].some((value) => value == null)
+          ? null
+          : (diesel ?? 0) + (tolls ?? 0) + (drvRate ?? 0) + (drvAllow ?? 0) + (hlpRate ?? 0) + (hlpAllow ?? 0) + (other ?? 0) + (fee ?? 0)));
 
     lines.push({
       rowNumber: i + 1,
@@ -618,7 +640,8 @@ export function parseDeliveryImportFromTable(
   for (const line of lines) {
     const key = line.waybillNumber.trim() || `UNKNOWN_ROW_${line.rowNumber}`;
     const stop: StagedDropoff = {
-      storeName: line.storeName || (line.clientName ? `${line.clientName} Store` : "Main Store"),
+      // SRS v2.1: a Location needs a Store Name OR an address; only invent a name when both are blank.
+      storeName: line.storeName || (line.destinationArea ? "" : line.clientName ? `${line.clientName} Store` : "Main Store"),
       destinationArea: line.destinationArea || "Metro Manila",
       dropoffCount: line.dropoffCount,
       entryFee: line.entryFee,
@@ -653,6 +676,15 @@ export function parseDeliveryImportFromTable(
         ),
       );
 
+      // Same rule as the Excel path: a registered truck's capability wins, otherwise classify the temperature.
+      const tempCheck = classifyTruckTemperature(line.truckTemperature);
+      const establishedCapability =
+        registeredTruck?.storageCapability === "Freezer" ||
+        registeredTruck?.storageCapability === "Chilled" ||
+        registeredTruck?.storageCapability === "Dry"
+          ? registeredTruck.storageCapability
+          : null;
+
       const newRow: StagedDeliveryRow = {
         id: `imp-${line.rowNumber}-${Date.now().toString(36)}`,
         rowNumber: line.rowNumber,
@@ -682,6 +714,8 @@ export function parseDeliveryImportFromTable(
         dropoffs: [stop],
         status: "ready",
         issues: [],
+        storageClassification: (establishedCapability ?? tempCheck.classification) as TruckStorageClassification,
+        temperatureUncertain: !establishedCapability && tempCheck.classification === "Unknown",
         isNewTruck,
         isNewDriver,
         isNewHelper,
@@ -1074,9 +1108,10 @@ export function parseDailyTripReportTable(
       truckOwnership = "Owned";
       ownershipSource = "context";
     } else {
-      // Unhighlighted and unidentified: do not silently assume Owned; flag for confirmation.
-      ownershipUncertain = true;
-      ownershipSource = "uncertain";
+      // SRS v2.1 FR-016: an unregistered plate with no ownership evidence is
+      // auto-registered as Subcontracted by default (editable in the review step).
+      truckOwnership = "Subcontracted";
+      ownershipSource = "default";
     }
 
     const tempCheck = classifyTruckTemperature(rawTemp);

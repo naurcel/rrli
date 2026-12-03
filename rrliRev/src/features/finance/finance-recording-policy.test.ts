@@ -8,7 +8,7 @@ import {
 } from "./finance-backdating-ticket-store.ts";
 import { validateFinanceDateWindow } from "./finance-recording-policy.ts";
 
-test("Finance recording policy: allows today and 1 working day back for finance role, blocks older dates without ticket", () => {
+test("Finance recording policy: allows today and 2 working days back for finance role, blocks older dates without ticket", () => {
   clearFinanceBackdatingTicketsForTesting();
   // Wednesday, 2026-11-25 Manila time
   const ref = new Date("2026-11-25T10:00:00+08:00");
@@ -21,8 +21,12 @@ test("Finance recording policy: allows today and 1 working day back for finance 
   const yesterdayRes = validateFinanceDateWindow("2026-11-24", ref, "finance");
   assert.equal(yesterdayRes.ok, true);
 
-  // 2 working days back (Monday 2026-11-23) -> blocked without approved ticket
-  const olderRes = validateFinanceDateWindow("2026-11-23", ref, "finance");
+  // 2 working days back (Monday 2026-11-23) -> allowed
+  const twoBackRes = validateFinanceDateWindow("2026-11-23", ref, "finance");
+  assert.equal(twoBackRes.ok, true);
+
+  // 3 working days back skips the weekend (Friday 2026-11-20) -> blocked without approved ticket
+  const olderRes = validateFinanceDateWindow("2026-11-20", ref, "finance");
   assert.equal(olderRes.ok, false);
   if (!olderRes.ok) {
     assert.equal(olderRes.requiresApprovalTicket, true);

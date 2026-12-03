@@ -1263,7 +1263,8 @@ export default function TruckProfitabilityPage() {
       };
 
       saveBrowserPreviewTruck(registeredTruck);
-      if (truckPhotoFile) {
+      // Subcontracted (partner-owned) trucks do not carry a truck photo.
+      if (truckPhotoFile && ownershipType !== "Subcontracted") {
         await saveTruckPhotoFile(payload.truck.plateNumber, truckPhotoFile);
       }
       setPlateNumber("");
@@ -1420,7 +1421,7 @@ export default function TruckProfitabilityPage() {
           window.dispatchEvent(new Event(TRUCK_PHOTO_EVENT));
         }
       }
-      if (editTruckPhotoFile) {
+      if (editTruckPhotoFile && editOwnershipType !== "Subcontracted") {
         await saveTruckPhotoFile(updatedTruck.plateNumber, editTruckPhotoFile);
       }
 
@@ -2735,6 +2736,7 @@ export default function TruckProfitabilityPage() {
                 )}
 
                 {/* Centered, enlarged truck photo uploader at top */}
+                {ownershipType !== "Subcontracted" ? (
                 <div className="truck-dialog-photo-upload-wrap">
                   <label
                     htmlFor="new-truck-photo"
@@ -2818,6 +2820,7 @@ export default function TruckProfitabilityPage() {
                     </button>
                   )}
                 </div>
+                ) : null}
 
                 {/* Truck detail fields placed below the photo */}
                 <div className="routex-dialog-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
@@ -3048,6 +3051,7 @@ export default function TruckProfitabilityPage() {
                 )}
 
                 {/* Centered, enlarged truck photo uploader at top */}
+                {editOwnershipType !== "Subcontracted" ? (
                 <div className="truck-dialog-photo-upload-wrap">
                   <label
                     htmlFor="edit-truck-photo"
@@ -3131,6 +3135,7 @@ export default function TruckProfitabilityPage() {
                     </button>
                   )}
                 </div>
+                ) : null}
 
                 {/* Truck detail fields placed below the photo */}
                 <div className="routex-dialog-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>

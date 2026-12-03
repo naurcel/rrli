@@ -32,7 +32,6 @@ function toDateKey(value: Date): string {
 async function fetchDeliveryPage(
   page: number,
   range: DateRange,
-  signal: AbortSignal,
 ): Promise<DeliveryPagePayload> {
   const params = new URLSearchParams({
     page: String(page),
@@ -43,7 +42,7 @@ async function fetchDeliveryPage(
   if (range.startDate) params.set("dateFrom", toDateKey(range.startDate));
   if (range.endDate) params.set("dateTo", toDateKey(range.endDate));
 
-  const response = await fetch(`/api/deliveries?${params.toString()}`, { signal });
+  const response = await fetch(`/api/deliveries?${params.toString()}`);
   const payload = (await response.json()) as DeliveryPagePayload;
   if (!response.ok || !payload.ok) {
     throw new Error(payload.message ?? "Unable to load completed deliveries.");
@@ -104,14 +103,18 @@ export function usePersistedDeliveries(range: DateRange, options: { allPages?: b
       }
 
       beginDateRangeLoad(loadId);
+      // The in-flight request is shared by every hook instance with the same range, so it
+      // must not be tied to one instance's AbortSignal: when that instance unmounted (or
+      // React re-ran the effect), the others reused an aborted request and showed nothing.
+      // Each instance just ignores the result once it is aborted.
       let requestPromise = !forceRefresh ? inFlightDeliveriesRequests.get(cacheKey) : undefined;
       if (!requestPromise) {
-        requestPromise = fetchDeliveryPage(1, activeRange, controller.signal)
+        requestPromise = fetchDeliveryPage(1, activeRange)
           .then(async (firstPage) => {
             const pageCount = firstPage.pageCount ?? 1;
             const remaining = options.allPages === false ? [] : await Promise.all(
               Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
-                fetchDeliveryPage(index + 2, activeRange, controller.signal),
+                fetchDeliveryPage(index + 2, activeRange),
               ),
             );
             const persisted = [
@@ -150,7 +153,7 @@ export function usePersistedDeliveries(range: DateRange, options: { allPages?: b
           }
         })
         .catch((requestError: unknown) => {
-          if (requestError instanceof DOMException && requestError.name === "AbortError") return;
+          if (controller.signal.aborted) return;
           // Gracefully fallback to browser preview mock deliveries if server or schema is unavailable
           const local = selectBrowserPreviewDeliveries({
             dateFrom: activeRange.startDate ? toDateKey(activeRange.startDate) : undefined,

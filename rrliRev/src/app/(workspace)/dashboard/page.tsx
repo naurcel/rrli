@@ -16,6 +16,7 @@ import type { DashboardLayoutPreference } from "@/components/design-preferences"
 import type { TableSortDirection } from "@/components/sortable-table-header";
 import {
   buildFinancialTimeSeries,
+  calculateDashboardTotals,
   calculateTopClient,
 } from "@/features/dashboard/dashboard-kpi";
 import {
@@ -29,8 +30,6 @@ import {
   type TruckRankingMetric,
 } from "@/features/dashboard/components";
 import {
-  isDeliveryFinanciallyComplete,
-  isDeliveryIncomplete,
   summarizeTruckProfitability,
 } from "@/features/deliveries/delivery-domain";
 import { DELIVERY_FLAGS_CHANGED_EVENT } from "@/features/deliveries/delivery-attention-flags";
@@ -260,66 +259,27 @@ export default function DashboardPage() {
   }, [companyExpenses, range.startDate, range.endDate]);
 
   const totals = useMemo(() => {
-    const financiallyComplete = filteredDeliveries.filter(isDeliveryFinanciallyComplete);
-    const fallbackEarnings = financiallyComplete.reduce(
-      (sum, item) => sum + (item.deliveryRate ?? 0),
-      0,
-    );
-    const fallbackExpenses = financiallyComplete.reduce(
-      (sum, item) => sum + (item.totalExpenses ?? 0),
-      0,
-    );
-    const deliveryRevenue =
-      filteredDeliveries.length > 0
-        ? fallbackEarnings
-        : (persistedSummary?.revenue ?? fallbackEarnings);
-    const deliveryExpenses =
-      filteredDeliveries.length > 0
-        ? fallbackExpenses
-        : (persistedSummary?.expenses ?? fallbackExpenses);
-
-    const companyRevenue = filteredCompanyExpenses
-      .filter((e) => e.transactionType === "Incoming")
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const companyExpensesTotal = filteredCompanyExpenses
-      .filter((e) => e.transactionType !== "Incoming")
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const totalRevenue = deliveryRevenue + companyRevenue;
-    const totalExpenses = deliveryExpenses + companyExpensesTotal;
-
+    const computed = calculateDashboardTotals(filteredDeliveries, filteredCompanyExpenses);
+    // Fall back to the server summary only when the delivery list could not be loaded;
+    // an empty list that loaded fine means the period really has no deliveries.
+    const useSummary = filteredDeliveries.length === 0 && Boolean(error) && persistedSummary != null;
+    const deliveryRevenue = useSummary ? (persistedSummary?.revenue ?? 0) : computed.deliveryRevenue;
+    const deliveryExpenses = useSummary ? (persistedSummary?.expenses ?? 0) : computed.deliveryExpenses;
+    const totalRevenue = deliveryRevenue + computed.companyRevenue;
+    const totalExpenses = deliveryExpenses + computed.companyExpenses;
     const companyNetProfit = totalRevenue - totalExpenses;
-    const companyProfitMargin =
-      totalRevenue > 0 ? (companyNetProfit / totalRevenue) * 100 : null;
-    const totalStops = filteredDeliveries.reduce(
-      (sum, item) => sum + item.dropoffs.length,
-      0,
-    );
-    const incompleteDeliveries = filteredDeliveries.filter(isDeliveryIncomplete);
-    const incompleteCount = incompleteDeliveries.length;
-    const completedCount = filteredDeliveries.length - incompleteCount;
-    const finalizedCount =
-      filteredDeliveries.length > 0
-        ? financiallyComplete.length
-        : (persistedSummary?.deliveries ?? financiallyComplete.length);
 
     return {
+      ...computed,
       earnings: totalRevenue,
       totalRevenue,
       deliveryRevenue,
-      companyRevenue,
       deliveryExpenses,
-      companyExpenses: companyExpensesTotal,
       companyNetProfit,
-      companyProfitMargin,
-      totalStops,
-      incompleteCount,
-      completedCount,
-      finalizedCount,
-      totalTrips: filteredDeliveries.length,
+      companyProfitMargin: totalRevenue > 0 ? (companyNetProfit / totalRevenue) * 100 : null,
+      finalizedCount: useSummary ? (persistedSummary?.deliveries ?? 0) : computed.finalizedCount,
     };
-  }, [filteredDeliveries, persistedSummary, filteredCompanyExpenses]);
+  }, [filteredDeliveries, persistedSummary, filteredCompanyExpenses, error]);
 
   const financialSeries = useMemo(
     () => buildFinancialTimeSeries(filteredDeliveries, filteredCompanyExpenses, range),
@@ -338,7 +298,9 @@ export default function DashboardPage() {
             net_income: t.netProfit,
             profit_margin: t.marginPercent,
           }))
-        : [...(persistedSummary?.trucks ?? [])];
+        : error
+          ? [...(persistedSummary?.trucks ?? [])]
+          : [];
 
     return derivedTrucks
       .sort((left, right) => {
@@ -351,7 +313,7 @@ export default function DashboardPage() {
         return left.plate_number.localeCompare(right.plate_number);
       })
       .slice(0, 3);
-  }, [filteredDeliveries, persistedSummary?.trucks, truckRankingMetric]);
+  }, [filteredDeliveries, persistedSummary?.trucks, truckRankingMetric, error]);
 
   const canWrite = canMutateDeliveryRecords(actor);
   const actorName = actor.fullName

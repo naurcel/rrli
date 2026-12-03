@@ -6,6 +6,7 @@ import type {
   ExpenseResolutionStatus,
   FinancialState,
   PodVerificationStatus,
+  SupportingDocumentItem,
   TruckTemperature,
   TruckType,
 } from "@/features/deliveries/delivery-domain";
@@ -16,6 +17,10 @@ import {
 import { createAdminSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 
 export type DeliveryLedgerItem = DeliveryTripRecord & {
+  /** When the delivery became finalized (all amounts resolved + POD on every Location). */
+  financialFinalizedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
   clientId: string;
   truckId: string;
   deliveryStatus: string;
@@ -117,36 +122,50 @@ function mapLedgerRow(
     helperDailyRate: asFinancialNumber(row.helper_daily_rate, "helper_daily_rate", financialIntegrityIssues),
     otherExpenses: asFinancialNumber(row.other_expenses, "other_expenses", financialIntegrityIssues),
   };
-  const expenseStates: Record<keyof typeof expenses, ExpenseResolutionStatus> = {
-    dieselExpenses: expenses.dieselExpenses != null ? "confirmed" : "not_applicable",
-    tollGateExpenses: expenses.tollGateExpenses != null ? "confirmed" : "not_applicable",
-    tollGateBreakdown: "not_applicable",
-    entryFees: expenses.entryFees != null ? "confirmed" : "not_applicable",
-    driverAllowance: expenses.driverAllowance != null ? "confirmed" : "not_applicable",
-    driverDailyRate: expenses.driverDailyRate != null ? "confirmed" : "not_applicable",
-    helperAllowance: expenses.helperAllowance != null ? "confirmed" : "not_applicable",
-    helperDailyRate: expenses.helperDailyRate != null ? "confirmed" : "not_applicable",
-    otherExpenses: expenses.otherExpenses != null ? "confirmed" : "not_applicable",
+  // Each amount carries a stored resolution state (confirmed / not_applicable / unknown).
+  // Honour it: an unknown amount is never treated as zero (SRS DR-005, FR-039).
+  const stateFor = (statusColumn: string, value: number | null): ExpenseResolutionStatus => {
+    const raw = row[statusColumn];
+    if (raw === "confirmed" || raw === "not_applicable" || raw === "unknown") {
+      // A "confirmed" amount with no value is unresolved, exactly as the DB trigger treats it.
+      return raw === "confirmed" && value == null ? "unknown" : raw;
+    }
+    if (raw != null && raw !== "") {
+      financialIntegrityIssues.push(`${statusColumn} has an invalid expense resolution state.`);
+      return "unknown";
+    }
+    return value != null ? "confirmed" : "unknown";
   };
-  const computedTotalExpenses =
-    (expenses.dieselExpenses ?? 0) +
-    (expenses.tollGateExpenses ?? 0) +
-    (expenses.entryFees ?? 0) +
-    (expenses.driverAllowance ?? 0) +
-    (expenses.driverDailyRate ?? 0) +
-    (expenses.helperAllowance ?? 0) +
-    (expenses.helperDailyRate ?? 0) +
-    (expenses.otherExpenses ?? 0);
+  const expenseStates: Record<keyof typeof expenses, ExpenseResolutionStatus> = {
+    dieselExpenses: stateFor("diesel_expenses_status", expenses.dieselExpenses),
+    tollGateExpenses: stateFor("toll_gate_expenses_status", expenses.tollGateExpenses),
+    tollGateBreakdown: "not_applicable",
+    entryFees: stateFor("entry_fees_status", expenses.entryFees),
+    driverAllowance: stateFor("driver_allowance_status", expenses.driverAllowance),
+    driverDailyRate: stateFor("driver_daily_rate_status", expenses.driverDailyRate),
+    helperAllowance: stateFor("helper_allowance_status", expenses.helperAllowance),
+    helperDailyRate: stateFor("helper_daily_rate_status", expenses.helperDailyRate),
+    otherExpenses: stateFor("other_expenses_status", expenses.otherExpenses),
+  };
+  const hasUnknownExpense =
+    Object.values(expenseStates).includes("unknown") ||
+    dropoffs.some((stop) => stop.entryFeeStatus === "unknown");
+  const confirmedTotal = (Object.keys(expenseStates) as Array<keyof typeof expenses>)
+    .filter((key) => key !== "tollGateBreakdown" && expenseStates[key] === "confirmed")
+    .reduce((sum, key) => sum + ((expenses[key] as number | null) ?? 0), 0);
   const rawTotalExpenses = asFinancialNumber(row.total_expenses, "total_expenses", financialIntegrityIssues);
-  const totalExpenses = rawTotalExpenses ?? computedTotalExpenses;
+  const totalExpenses = hasUnknownExpense ? null : (rawTotalExpenses ?? confirmedTotal);
   const rawNetIncome = asFinancialNumber(row.net_income, "net_income", financialIntegrityIssues);
   const netIncome =
-    rawNetIncome ?? (deliveryRate != null ? deliveryRate - totalExpenses : null);
+    totalExpenses == null || deliveryRate == null
+      ? null
+      : (rawNetIncome ?? deliveryRate - totalExpenses);
   const computedMargin =
     deliveryRate != null && deliveryRate > 0 && netIncome != null
       ? (netIncome / deliveryRate) * 100
       : null;
-  const isFinanciallyComplete = deliveryRate != null && deliveryRate > 0;
+  const rawMargin = asFinancialNumber(row.profit_margin, "profit_margin", financialIntegrityIssues);
+  const isFinanciallyComplete = deliveryRate != null && deliveryRate > 0 && !hasUnknownExpense;
 
   return {
     id: asString(row.id),
@@ -173,10 +192,12 @@ function mapLedgerRow(
     expenseStates,
     totalExpenses,
     netIncome,
-    marginPercent:
-      asFinancialNumber(row.profit_margin, "profit_margin", financialIntegrityIssues) ?? computedMargin,
+    marginPercent: netIncome == null ? null : (rawMargin ?? computedMargin),
     financialState:
       (isFinanciallyComplete ? "finalized" : "incomplete") as FinancialState,
+    financialFinalizedAt: asString(row.financial_finalized_at) || null,
+    createdAt: asString(row.created_at) || null,
+    updatedAt: asString(row.updated_at) || null,
     financialIntegrityIssues: [],
     version: asNumber(row.version) || 1,
     dropoffs,
@@ -185,6 +206,9 @@ function mapLedgerRow(
     driverName: asString(row.driver_name) || null,
     helperName: asString(row.helper_name) || null,
     notes: asString(row.notes) || null,
+    supportingDocuments: Array.isArray(row.supporting_documents)
+      ? (row.supporting_documents as SupportingDocumentItem[])
+      : [],
   };
 }
 

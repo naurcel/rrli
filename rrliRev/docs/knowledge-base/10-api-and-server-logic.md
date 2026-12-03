@@ -35,7 +35,7 @@
 | `/api/deliveries/documents` | GET / POST | `pod:view` / `deliveries:edit` | Location POD files (PDF, JPEG, PNG, WebP ≤ 10 MB); 5-minute signed URLs. |
 | `/api/deliveries/supporting-documents` | GET / POST | `deliveries:view` / `deliveries:edit` | Delivery-level files (≤ 15 MB). |
 | `/api/deliveries/backdating-tickets` | GET; POST `action: "create"`; POST `action: "decide"` | `deliveries:edit`; `deliveries:edit`; `users:manage` | Delivery backdating requests. |
-| `/api/finance/expenses` | GET / POST | `finance:view` / `finance:manage` | List params: `search`, `category`, `dateFrom`, `dateTo`, `sort`, `direction`, `page`, `pageSize`. POST enforces the 1-working-day window for non-admins (`FINANCE_DATE_OUTSIDE_WINDOW`). |
+| `/api/finance/expenses` | GET / POST | `finance:view` / `finance:manage` | List params: `search`, `category`, `dateFrom`, `dateTo`, `sort`, `direction`, `page`, `pageSize`. POST enforces the 2-working-day window for non-admins (`FINANCE_DATE_OUTSIDE_WINDOW`). |
 | `/api/finance/expenses/[id]` | GET / PUT / DELETE | `finance:view` / `finance:manage` / `finance:delete` | PUT checks the window on both the old and the new date. |
 | `/api/finance/summary` | GET | `finance:view` | Finance totals. |
 | `/api/finance/backdating-tickets` | GET; POST `create`; POST `decide` | `finance:manage`; `finance:manage`; `users:manage` | Finance backdating requests. |

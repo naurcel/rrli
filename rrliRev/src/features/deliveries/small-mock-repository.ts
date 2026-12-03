@@ -336,8 +336,22 @@ export function getSmallMockProfitabilitySummary(input: {
   dateFrom: string | null;
   dateTo: string | null;
 }): SmallMockProfitabilitySummary {
-  const eligible = getAllMockDeliveries()
-    .map((delivery) => delivery.record)
+  return summarizeDeliveryProfitability(
+    getAllMockDeliveries().map((delivery) => delivery.record),
+    input,
+  );
+}
+
+/**
+ * Period profitability from delivery records: finalized deliveries only (incomplete and
+ * cancelled ones never count). Used for preview data and for live records when the
+ * database summary function is not installed.
+ */
+export function summarizeDeliveryProfitability(
+  records: readonly DeliveryTripRecord[],
+  input: { dateFrom: string | null; dateTo: string | null },
+): SmallMockProfitabilitySummary {
+  const eligible = records
     .filter((delivery) =>
       isDeliveryFinanciallyComplete(delivery) &&
       (!input.dateFrom || delivery.deliveryDate >= input.dateFrom) &&

@@ -28,8 +28,11 @@ test("mock repository filters, sorts, and paginates with the persisted API shape
   assert.equal(result.filters.clients.length, 3);
   assert.equal(result.filters.trucks.length, 21);
 
-  const missingPod = listSmallMockDeliveryRecords(query("podStatus=Incomplete&pageSize=10"));
-  assert.equal(missingPod.total, 4);
+  // SRS v2.1: an uploaded POD on every Location is "Verified" (no separate verification step).
+  const missingPod = listSmallMockDeliveryRecords(query("podStatus=Pending&pageSize=10"));
+  assert.equal(missingPod.total, 1);
+  const partialPod = listSmallMockDeliveryRecords(query("podStatus=Incomplete&pageSize=10"));
+  assert.equal(partialPod.total, 0);
 
   const searched = listSmallMockDeliveryRecords(query("q=Popeyes%20-%20SM%20Mall%20of%20Asia&pageSize=10"));
   assert.equal(searched.total, 1);

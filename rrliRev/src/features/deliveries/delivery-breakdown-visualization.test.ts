@@ -79,7 +79,7 @@ test("RouteX: Delivery Breakdown UI & Visualization Improvements", async (t) => 
     assert.equal(arcs[0].slice.id, "diesel");
 
     const statusRes = formatExpenseResolutionStatus(0, "confirmed");
-    assert.equal(statusRes.text, "₱0");
+    assert.equal(statusRes.text, "₱0.00");
     assert.equal(statusRes.isUnknown, false);
     assert.equal(statusRes.isNotApplicable, false);
   });
@@ -104,7 +104,7 @@ test("RouteX: Delivery Breakdown UI & Visualization Improvements", async (t) => 
     const unknownRes = formatExpenseResolutionStatus(null, "unknown");
     assert.equal(unknownRes.text, "Unconfirmed", "Unknown status must format as Unconfirmed");
     assert.equal(unknownRes.isUnknown, true);
-    assert.notEqual(unknownRes.text, "₱0", "Unknown expense must NEVER be displayed as ₱0");
+    assert.notEqual(unknownRes.text, "₱0.00", "Unknown expense must NEVER be displayed as ₱0.00");
 
     // Trip with unknown tollGateExpenses
     const incompleteTrip: DeliveryTripRecord & { driverName?: string; helperName?: string } = {

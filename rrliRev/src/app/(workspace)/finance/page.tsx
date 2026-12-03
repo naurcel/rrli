@@ -1138,12 +1138,30 @@ export default function FinancePage() {
                         <SingleDatePicker
                           id="finance-expense-date"
                           min="2024-01-01"
+                          max={isAdminActor ? undefined : financeDateWindow.max}
                           value={newDate}
                           onChange={(val) => setNewDate(val)}
                           ariaLabel="Select transaction date"
                         />
                       </div>
                     </div>
+
+                    {!isAdminActor && newDate && newDate < financeDateWindow.min ? (
+                      <div className="finance-backdating-notice" role="note">
+                        <span>
+                          <strong>Backdating Notice:</strong> This date precedes the rolling
+                          2-working-day window (Min: {financeDateWindow.min}). An approved Admin
+                          Backdating Request for this date is required to record it.
+                        </span>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setBackdatingModalOpen(true)}
+                        >
+                          Open Requests
+                        </button>
+                      </div>
+                    ) : null}
 
                     <div className="routex-dialog-field">
                       <label htmlFor="finance-expense-description">

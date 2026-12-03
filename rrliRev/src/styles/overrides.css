@@ -3391,6 +3391,9 @@ html[data-theme="dark"] .breakdown-donut-svg {
 
 /* Compact searchable RoundedSelect inside Delivery Import review table cells */
 .rounded-select.import-table-select {
+  /* Base .rounded-select sets flex: 0 0 165px; inside the flex-column plate/crew
+     cells that basis became a 165px height. Size to content instead. */
+  flex: 0 0 auto;
   width: 100%;
   min-width: 0;
 }
@@ -3492,4 +3495,140 @@ html[data-theme="dark"] .backup-key-status-used .backup-key-status-badge {
 
 html[data-theme="dark"] .backup-key-status-none .backup-key-status-badge {
   color: #cbd5e1;
+}
+
+/* Audit trail table: fit the card instead of inheriting the 1100px table minimum,
+   and wrap long details (2 lines, full text in the tooltip) instead of clipping. */
+.table-wrap table.audit-trail-table {
+  min-width: 720px;
+  table-layout: fixed;
+}
+
+.audit-trail-table td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+.audit-trail-table th:last-child,
+.audit-trail-table td:last-child {
+  text-align: left;
+}
+
+.audit-trail-table .audit-username {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-trail-table .audit-simple-detail-cell {
+  max-width: none;
+}
+
+.audit-trail-table .audit-simple-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Audit detail dialog: long ids, values and summaries wrap inside the dialog. */
+.routex-dialog .audit-detail-cell {
+  max-width: none;
+}
+
+.routex-dialog .audit-attribute-pill,
+.routex-dialog .audit-transition-values {
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Finance add dialog: out-of-window notice (mirrors the delivery form notice). */
+.finance-backdating-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.finance-backdating-notice .secondary-button {
+  flex-shrink: 0;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+/* Deliveries ledger: POD status column, POD filter, completed date. */
+.cell-pod-status .pod-status.partial {
+  color: #b45309;
+}
+
+.cell-pod-status .pod-status.partial i {
+  background: #f59e0b;
+}
+
+.cell-pod-status .pod-status.missing {
+  color: #b91c1c;
+}
+
+.cell-pod-status .pod-status.missing i {
+  background: #ef4444;
+}
+
+.cell-date .date-completed {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #059669;
+  white-space: nowrap;
+}
+
+.rounded-select.pod-filter-select {
+  flex: 0 0 172px;
+  min-width: 160px;
+}
+
+/* A non-sortable header styled like its sortable neighbours. */
+.sortable-table-header.static-table-header {
+  cursor: default;
+}
+
+.sortable-table-header.static-table-header:hover {
+  color: inherit;
+  background: transparent;
+}
+
+html[data-theme="dark"] .cell-pod-status .pod-status.missing {
+  color: #f87171;
+}
+
+html[data-theme="dark"] .cell-pod-status .pod-status.partial {
+  color: #fbbf24;
+}
+
+.delivery-completed-tag {
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+/* Long origins no longer stretch the delivery table; full text is in the tooltip. */
+.table-wrap td.cell-origin .origin-name {
+  display: -webkit-box;
+  min-width: 140px;
+  max-width: 220px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

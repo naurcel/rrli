@@ -210,33 +210,23 @@ test("every Location needs its own POD before the delivery is complete", () => {
   assert.equal(isDeliveryFinanciallyComplete(oneMissing), false);
 });
 
-test("cancelled trips count in totals once their amounts are known, never as zero", () => {
+test("cancelled trips stay visible but never count in financial totals (SRS v2.1)", () => {
   const trip = buildTwoLocationTrip();
   const cancelled = {
     ...trip,
     deliveryStatus: "Cancelled",
-    // A cancelled trip usually has no POD; that must not keep it out of totals.
     dropoffs: trip.dropoffs.map((d) => ({ ...d, podSubmitted: false })),
   } as typeof trip;
   assert.deepEqual(getDeliveryIncompleteIssues(cancelled), [], "Cancelled trips are not flagged incomplete");
-  assert.equal(isDeliveryFinanciallyComplete(cancelled), true, "Known amounts of a cancelled trip are counted");
+  assert.equal(isDeliveryFinanciallyComplete(cancelled), false, "Known amounts of a cancelled trip are still excluded");
 
-  const cancelledNoRevenue = { ...cancelled, deliveryRate: 0, netIncome: -(cancelled.totalExpenses ?? 0) } as typeof trip;
-  assert.equal(isDeliveryFinanciallyComplete(cancelledNoRevenue), true, "A cancelled trip may earn no revenue but still has expenses");
+  const cancelledWithPod = { ...cancelled, dropoffs: trip.dropoffs } as typeof trip;
+  assert.equal(isDeliveryFinanciallyComplete(cancelledWithPod), false, "A POD does not bring a cancelled trip into totals");
 
-  const cancelledUnknownToll = {
-    ...cancelled,
-    expenses: { ...cancelled.expenses, tollGateExpenses: null },
-    expenseStates: { ...cancelled.expenseStates, tollGateExpenses: "unknown" },
-    totalExpenses: null,
-    netIncome: null,
-  } as typeof trip;
-  assert.equal(isDeliveryFinanciallyComplete(cancelledUnknownToll), false, "An unknown amount must not be counted as zero");
-
-  const truckTotals = summarizeTruckProfitability([cancelled, cancelledUnknownToll]);
+  const truckTotals = summarizeTruckProfitability([cancelled, cancelledWithPod, trip]);
   assert.equal(truckTotals.length, 1);
-  assert.equal(truckTotals[0].completedTrips, 1, "Only the cancelled trip with known amounts is counted");
-  assert.equal(truckTotals[0].totalExpenses, cancelled.totalExpenses);
+  assert.equal(truckTotals[0].completedTrips, 1, "Only the non-cancelled finalized trip is counted");
+  assert.equal(truckTotals[0].totalExpenses, trip.totalExpenses);
 });
 
 test("an unknown diesel amount makes the delivery incomplete like any other amount", () => {

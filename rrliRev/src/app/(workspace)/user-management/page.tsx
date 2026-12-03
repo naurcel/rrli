@@ -66,6 +66,8 @@ type AuditEntry = {
   id: string;
   occurredAt: string;
   actorEmail: string;
+  /** Current username of the actor, resolved server-side (survives renames). */
+  actorUsername?: string | null;
   action: string;
   entityType: string;
   entityId: string;
@@ -644,28 +646,6 @@ export default function UserManagementPage() {
     }
   }
 
-  async function handlePurgeAuditLog() {
-    if (!window.confirm("Are you sure you want to clear all audit records? This action is permanent.")) {
-      return;
-    }
-    setAuditLoading(true);
-    try {
-      const response = await fetch("/api/audit", {
-        method: "DELETE",
-      });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
-      if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.message ?? "Failed to clear audit trail.");
-      }
-      setAuditEntries([]);
-      toast.success("Audit trail cleared successfully.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error clearing audit records.");
-    } finally {
-      setAuditLoading(false);
-    }
-  }
-
   useEffect(() => {
     if (activeTab !== "audit") return;
 
@@ -737,6 +717,7 @@ export default function UserManagementPage() {
       if (!q) return true;
       return [
         entry.actorEmail,
+        entry.actorUsername ?? "",
         entry.action,
         entry.entityType,
         entry.entityId,
@@ -2417,26 +2398,6 @@ export default function UserManagementPage() {
                     Refresh
                   </button>
 
-                  {actor.isSuperadmin && auditEntries.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void handlePurgeAuditLog()}
-                      disabled={auditLoading}
-                      className="secondary-button"
-                      style={{
-                        padding: "5px 12px",
-                        fontSize: "12px",
-                        borderRadius: "8px",
-                        color: "#ef4444",
-                        borderColor: "rgba(239, 68, 68, 0.3)",
-                        height: "32px",
-                      }}
-                      title="Clear all audit log history (President only)"
-                    >
-                      Clear Log
-                    </button>
-                  )}
-
                   <span
                     className="ledger-total-badge"
                     style={{
@@ -2527,13 +2488,13 @@ export default function UserManagementPage() {
                 </div>
               ) : (
                 <div className="table-wrap">
-                  <table>
+                  <table className="audit-trail-table">
                     <thead>
                       <tr>
-                        <th style={{ width: "150px" }}>Date &amp; Time</th>
-                        <th style={{ width: "180px" }}>User</th>
-                        <th style={{ width: "170px" }}>Action</th>
-                        <th style={{ width: "140px" }}>Entity</th>
+                        <th style={{ width: "132px" }}>Date &amp; Time</th>
+                        <th style={{ width: "140px" }}>User</th>
+                        <th style={{ width: "160px" }}>Action</th>
+                        <th style={{ width: "150px" }}>Entity</th>
                         <th>Details</th>
                       </tr>
                     </thead>
@@ -2574,7 +2535,7 @@ export default function UserManagementPage() {
                       ) : (
                         paginatedAuditEntries.map((entry) => {
                           const visuals = getActionVisuals(entry.action);
-                          const actorUsername = formatAuditActor(entry.actorEmail);
+                          const actorUsername = formatAuditActor(entry.actorUsername || entry.actorEmail);
                           const entityLabel = formatAuditEntityLabel(entry.entityType);
 
                           return (
@@ -2659,7 +2620,7 @@ export default function UserManagementPage() {
                               </td>
                               <td>
                                 <div className="audit-simple-detail-cell">
-                                  <span className="audit-simple-summary">
+                                  <span className="audit-simple-summary" title={entry.summary}>
                                     {entry.summary}
                                   </span>
                                 </div>
@@ -2853,7 +2814,7 @@ export default function UserManagementPage() {
                     User / Actor
                   </div>
                   <strong style={{ fontSize: "12px", color: "var(--color-text-primary)", wordBreak: "break-all" }}>
-                    {formatAuditActor(selectedAuditEntry.actorEmail)}
+                    {formatAuditActor(selectedAuditEntry.actorUsername || selectedAuditEntry.actorEmail)}
                   </strong>
                 </div>
 
@@ -2873,7 +2834,7 @@ export default function UserManagementPage() {
                   <div style={{ fontSize: "12px", color: "var(--color-text-primary)" }}>
                     <span style={{ fontWeight: 600 }}>{formatAuditEntityLabel(selectedAuditEntry.entityType)}</span>
                     <span style={{ color: "var(--color-text-muted)", margin: "0 4px" }}>:</span>
-                    <code style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
+                    <code style={{ fontSize: "11px", color: "var(--color-text-secondary)", overflowWrap: "anywhere" }}>
                       {selectedAuditEntry.entityId}
                     </code>
                   </div>
@@ -2903,6 +2864,7 @@ export default function UserManagementPage() {
                     fontSize: "12.5px",
                     lineHeight: 1.5,
                     color: "var(--color-text-primary)",
+                    overflowWrap: "anywhere",
                   }}
                 >
                   {selectedAuditEntry.summary}

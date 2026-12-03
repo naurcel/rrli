@@ -339,7 +339,7 @@ export function EditCompanyExpenseModal({
                 }}
               >
                 <div>
-                  <strong style={{ color: "#b45309" }}>Outside 1-Working-Day Window:</strong>{" "}
+                  <strong style={{ color: "#b45309" }}>Outside 2-Working-Day Window:</strong>{" "}
                   This transaction precedes {financeWindowMin}. Submitting will send a Backdating Edit Request to System Admin for approval.
                 </div>
                 <div className="routex-dialog-field" style={{ marginBottom: 0 }}>

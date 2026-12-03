@@ -84,7 +84,7 @@ A 4-step wizard: upload, review, confirm, results.
 ## 6. Trucks, Crew & Profitability (`/truck-profitability`, `/truck-profitability/[plate]`)
 
 - Sections: **Owned Trucks** (grid or list), **Subcontracted Trucks**, and **Crew** (drivers and helpers, add, edit, deactivate, delete). Each table shows 10 per page.
-- Truck profitability counts only finalized trips of that plate (plus cancelled trips whose amounts are all known); company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
+- Truck profitability counts only finalized, non-cancelled trips of that plate; company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
 - Truck detail page: specifications, photo, storage classification, trip history (10 per page).
 - Truck deletion: Admin/Superadmin only. Crew deletion: anyone with `profitability:manage` (Admin, Operations).
 
@@ -93,7 +93,7 @@ A 4-step wizard: upload, review, confirm, results.
 - Entries are either **Incoming** (category "Company Income") or **Outgoing** (category "Company Expenses"): one amount, date, description, and optional notes. There is no pending state.
 - Summary cards for incoming, outgoing, and net activity; type filter; 10 per page.
 - Recording/editing needs `finance:manage` (Admin, Finance). Deleting needs `finance:delete` (Admin by default).
-- **Requests** button (users with `finance:manage`) opens the finance backdating requests modal. Non-admin users are limited to a rolling 1-working-day window.
+- **Requests** button (users with `finance:manage`) opens the finance backdating requests modal. Non-admin users are limited to a rolling 2-working-day window.
 - There is no finance spreadsheet import; it was removed.
 
 ## 8. POD Documents (`/pod-documents`)

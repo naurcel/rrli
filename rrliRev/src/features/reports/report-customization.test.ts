@@ -328,7 +328,7 @@ test("processReport itemizes trip ledger records with all operational attributes
 });
 
 test("formatCellValue correctly formats currencies, percentages, and badges", () => {
-  assert.equal(formatCellValue(25000, "currency"), "₱25,000");
+  assert.equal(formatCellValue(25000, "currency"), "₱25,000.00");
   assert.equal(formatCellValue(40.5, "percent"), "40.5%");
   assert.equal(formatCellValue(null, "currency"), "—");
   assert.equal(formatCellValue(1250, "number"), "1,250");

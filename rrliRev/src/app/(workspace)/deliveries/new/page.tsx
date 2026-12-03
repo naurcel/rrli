@@ -34,6 +34,11 @@ import {
   type ExpenseResolutionStatus,
 } from "@/features/deliveries/delivery-domain";
 import { getDeliveryDateWindow } from "@/features/deliveries/delivery-date-policy";
+import {
+  uploadPendingDeliveryFiles,
+  type PendingPodFile,
+  type PendingSupportingFile,
+} from "@/features/deliveries/upload-pending-delivery-files";
 import { BackdatingTicketsModal } from "@/components/backdating-tickets-modal";
 import {
   handlePositiveDecimalKeyDown,
@@ -936,35 +941,18 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       helper2AllowanceStatus: isSubcontracted ? "not_applicable" : h2AllowanceStatus,
       helper2DailyRateStatus: isSubcontracted ? "not_applicable" : h2RateStatus,
       otherExpensesStatus: otherStatus,
-      supportingDocuments:
-        supportingFiles.length > 0
-          ? [
-              ...(existingDelivery?.supportingDocuments ?? []),
-              ...supportingFiles.map((file) => {
-                const targetDropoffId = supportingFileLinks[file.name];
-                const targetDropoff =
-                  targetDropoffId && targetDropoffId !== "trip"
-                    ? dropoffs.find((d) => d.id === targetDropoffId)
-                    : null;
-                return {
-                  name: file.name,
-                  dropoffId: targetDropoff ? targetDropoff.id : null,
-                  storeName: targetDropoff ? targetDropoff.storeName : null,
-                };
-              }),
-            ]
-          : (existingDelivery?.supportingDocuments ?? []),
+      // New files are uploaded after the delivery is saved (uploadFormFiles), so only
+      // documents that are already stored are listed here.
+      supportingDocuments: existingDelivery?.supportingDocuments ?? [],
       dropoffs: dropoffs.map((dropoff, index) => {
         const existingStop = existingDelivery?.dropoffs.find((s) => s.id === dropoff.id) ?? existingDelivery?.dropoffs[index];
         const previouslyHadPod = Boolean(dropoff.podSubmitted ?? existingStop?.podSubmitted);
-        const uploadedPodName = dropoff.podFile?.name ?? null;
+        // A picked POD file counts only after it is uploaded (uploadFormFiles, after saving).
         const resolvedDocRef =
-          uploadedPodName ??
           (dropoff.documentRef && dropoff.documentRef !== "Pending upload" ? dropoff.documentRef : null) ??
           (existingStop?.documentRef && existingStop?.documentRef !== "Pending upload" ? existingStop?.documentRef : null) ??
           (previouslyHadPod ? "POD attached" : "Pending upload");
-        const resolvedPodSubmitted =
-          Boolean(uploadedPodName) || previouslyHadPod;
+        const resolvedPodSubmitted = previouslyHadPod;
         const resolvedSupportingComplete =
           supportingFiles.length > 0 ||
           Boolean(dropoff.supportingDocsComplete ?? existingStop?.supportingDocsComplete);
@@ -995,6 +983,32 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
         };
       }),
     };
+  }
+
+  /** Uploads the POD and supporting files picked in this form to the saved delivery. */
+  async function uploadFormFiles(deliveryId: string) {
+    const podFiles: PendingPodFile[] = dropoffs.flatMap((dropoff, index) =>
+      dropoff.podFile ? [{ formDropoffId: dropoff.id || null, sequence: index + 1, file: dropoff.podFile }] : [],
+    );
+    const pendingSupporting: PendingSupportingFile[] = supportingFiles.map((file) => {
+      const target = supportingFileLinks[file.name];
+      const index = target && target !== "trip" ? dropoffs.findIndex((d) => d.id === target) : -1;
+      return {
+        file,
+        formDropoffId: index >= 0 ? dropoffs[index].id : null,
+        sequence: index >= 0 ? index + 1 : null,
+      };
+    });
+    if (podFiles.length === 0 && pendingSupporting.length === 0) return;
+
+    const outcome = await uploadPendingDeliveryFiles({ deliveryId, podFiles, supportingFiles: pendingSupporting });
+    if (outcome.delivery) upsertBrowserPreviewDelivery(outcome.delivery);
+    if (outcome.failures.length > 0) {
+      toast.error("Some files were not uploaded", {
+        description: `${outcome.failures.join("; ")}. The delivery was saved; attach these files from the delivery page.`,
+        duration: 10000,
+      });
+    }
   }
 
   function triggerSubmitError(msg: string) {
@@ -1384,10 +1398,11 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
             window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
           }
         }
+        const finalEditId = editId || resolvedEditId || existingDelivery?.id || "";
+        if (finalEditId) await uploadFormFiles(finalEditId);
         toast.success("Delivery updated", {
           description: `Waybill #${payload.waybillNumber} changes saved.`,
         });
-        const finalEditId = editId || resolvedEditId || existingDelivery?.id || "";
         const encodedEditId = encodeURIComponent(finalEditId);
         if (returnToParam && isValidInternalReturnPath(returnToParam)) {
           if (
@@ -1430,6 +1445,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
         throw new Error(result.message ?? "Unable to record the completed delivery.");
       }
       if (result.previewRecord) upsertBrowserPreviewDelivery(result.previewRecord);
+      if (result.deliveryId) await uploadFormFiles(result.deliveryId);
       toast.success("Delivery recorded", {
         description: `Waybill #${payload.waybillNumber} recorded successfully.`,
       });

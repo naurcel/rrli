@@ -259,7 +259,7 @@ export function FinanceBackdatingTicketsModal({
               Finance Backdating Requests
             </h2>
             <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--color-text-muted)" }}>
-              Transactions dated beyond the rolling 1-working-day window require Administrator approval.
+              Transactions dated beyond the rolling 2-working-day window require Administrator approval.
             </p>
           </div>
           <button
@@ -735,7 +735,7 @@ export function FinanceBackdatingTicketsModal({
                   id="fin-ticket-reason"
                   rows={3}
                   required
-                  placeholder="Explain why this transaction was not recorded/edited within the 1-working-day window..."
+                  placeholder="Explain why this transaction was not recorded/edited within the 2-working-day window..."
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   style={{ resize: "vertical" }}

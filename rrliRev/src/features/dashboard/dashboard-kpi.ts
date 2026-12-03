@@ -9,9 +9,76 @@
 
 import {
   type DeliveryTripRecord,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
+  isDeliveryIncomplete,
 } from "../deliveries/delivery-domain.ts";
 import type { CompanyExpense } from "../finance/company-expense-domain.ts";
+
+export type DashboardTotals = {
+  /** Finalized delivery revenue (cancelled and incomplete deliveries excluded). */
+  deliveryRevenue: number;
+  /** Expenses of finalized deliveries. */
+  deliveryExpenses: number;
+  /** Company Finance Incoming. */
+  companyRevenue: number;
+  /** Company Finance Outgoing. */
+  companyExpenses: number;
+  /** Gross Inflow / Revenue = delivery revenue + Company Finance Incoming. */
+  totalRevenue: number;
+  /** Operating Outflow / Expenses = delivery expenses + Company Finance Outgoing. */
+  totalExpenses: number;
+  companyNetProfit: number;
+  companyProfitMargin: number | null;
+  /** Recorded deliveries in the period: every delivery that is not cancelled (FR-062). */
+  totalTrips: number;
+  completedCount: number;
+  incompleteCount: number;
+  cancelledCount: number;
+  finalizedCount: number;
+  totalStops: number;
+};
+
+/**
+ * Dashboard money totals and counts for the selected period (SRS FR-062 to FR-068,
+ * Appendix D.5). Only finalized deliveries contribute money; cancelled ones never do.
+ */
+export function calculateDashboardTotals(
+  deliveries: readonly DeliveryTripRecord[],
+  companyEntries: readonly Pick<CompanyExpense, "amount" | "transactionType">[],
+): DashboardTotals {
+  const finalized = deliveries.filter(isDeliveryFinanciallyComplete);
+  const active = deliveries.filter((item) => !isDeliveryCancelled(item));
+  const deliveryRevenue = finalized.reduce((sum, item) => sum + (item.deliveryRate ?? 0), 0);
+  const deliveryExpenses = finalized.reduce((sum, item) => sum + (item.totalExpenses ?? 0), 0);
+  const companyRevenue = companyEntries
+    .filter((entry) => entry.transactionType === "Incoming")
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const companyExpenses = companyEntries
+    .filter((entry) => entry.transactionType !== "Incoming")
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const totalRevenue = deliveryRevenue + companyRevenue;
+  const totalExpenses = deliveryExpenses + companyExpenses;
+  const companyNetProfit = totalRevenue - totalExpenses;
+  const incompleteCount = active.filter(isDeliveryIncomplete).length;
+
+  return {
+    deliveryRevenue,
+    deliveryExpenses,
+    companyRevenue,
+    companyExpenses,
+    totalRevenue,
+    totalExpenses,
+    companyNetProfit,
+    companyProfitMargin: totalRevenue > 0 ? (companyNetProfit / totalRevenue) * 100 : null,
+    totalTrips: active.length,
+    completedCount: active.length - incompleteCount,
+    incompleteCount,
+    cancelledCount: deliveries.length - active.length,
+    finalizedCount: finalized.length,
+    totalStops: active.reduce((sum, item) => sum + item.dropoffs.length, 0),
+  };
+}
 
 export type TopClientSummary = {
   name: string;

@@ -42,7 +42,7 @@ In Supabase mode, custom roles are stored in the `public.custom_roles` table (`c
 | Add / edit trucks, truck photos | ✓ | ✓ | ✗ | ✗ | `profitability:manage` |
 | Delete truck | ✓ | ✗ | ✗ | ✗ | `profitability:manage` + Admin/Superadmin check |
 | Add / edit / deactivate / **delete** crew | ✓ | ✓ | ✗ | ✗ | `profitability:manage` (no admin-only check on crew delete) |
-| Record / edit company finance entries | ✓ any date ≥ 2024 | ✗ | ✓ 1-working-day window | ✗ | `finance:manage` |
+| Record / edit company finance entries | ✓ any date ≥ 2024 | ✗ | ✓ 2-working-day window | ✗ | `finance:manage` |
 | Delete company finance entries | ✓ | ✗ | ✗ (unless granted `finance:delete`) | ✗ | `finance:delete` |
 | Submit finance backdating request | ✓ | ✗ | ✓ | ✗ | `finance:manage` |
 | Approve / reject backdating requests | ✓ | ✗ | ✗ | ✗ | `users:manage` |

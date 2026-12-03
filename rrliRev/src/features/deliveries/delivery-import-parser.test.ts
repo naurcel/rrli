@@ -450,7 +450,9 @@ test("DTR Excel Import: yellow/blue cell highlight detection, uncertain unhighli
   assert.equal(rowSubcon.truckOwnership, "Subcontracted");
   assert.equal(rowSubcon.storageClassification, "Chilled");
 
-  assert.equal(rowUncertain.ownershipUncertain, true);
+  // SRS v2.1 FR-016: no ownership evidence on an unregistered plate defaults to Subcontracted.
+  assert.equal(rowUncertain.ownershipUncertain, false);
+  assert.equal(rowUncertain.truckOwnership, "Subcontracted");
   assert.equal(rowUncertain.storageClassification, "Dry");
 
   assert.equal(rowSecondTrip.isSecondTrip, true);
@@ -473,4 +475,17 @@ test("DTR Excel Import: yellow/blue cell highlight detection, uncertain unhighli
       dropoffs: rowSecondTrip.dropoffs,
     }),
   );
+});
+
+test("owned-truck import: a blank expense cell is unknown, so the delivery is incomplete (never zero)", () => {
+  const header = "Delivery Date,Waybill Number,Client Name,Truck Plate,Ownership,Temperature,Delivery Rate,Diesel,Tolls,Driver Rate,Driver Allowance,Helper Rate,Helper Allowance,Other Expenses,Store Name,Destination Area,Entry Fee";
+  const full = "2026-12-01,WB-BLANK-1,Landers,OWN 1001,Owned,4,20000,3000,500,900,300,700,200,0,Store A,Pasig,100";
+  const blankToll = "2026-12-01,WB-BLANK-2,Landers,OWN 1001,Owned,4,20000,3000,,900,300,700,200,0,Store B,Pasig,100";
+  const blankFee = "2026-12-01,WB-BLANK-3,Landers,OWN 1001,Owned,4,20000,3000,500,900,300,700,200,0,Store C,Pasig,";
+  const result = parseDeliveryImport([header, full, blankToll, blankFee].join("\n"));
+  const byWaybill = Object.fromEntries(result.rows.map((row) => [row.waybillNumber, row]));
+  assert.equal(byWaybill["WB-BLANK-1"].expectedCompletionStatus, "Completed", "All amounts known");
+  assert.equal(byWaybill["WB-BLANK-2"].tollGateExpenses, null, "A blank toll is not read as 0");
+  assert.equal(byWaybill["WB-BLANK-2"].expectedCompletionStatus, "Incomplete");
+  assert.equal(byWaybill["WB-BLANK-3"].expectedCompletionStatus, "Incomplete", "A blank entry fee is unknown");
 });

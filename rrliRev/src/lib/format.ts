@@ -2,7 +2,9 @@ export function formatPeso(amount: number | null | undefined): string {
   if (amount == null || !Number.isFinite(amount)) return "N/A";
   const rounded = Math.round(amount * 100) / 100;
   const sign = rounded < 0 ? "-" : "";
+  // SRS v2.1 TBD-003: Philippine peso with two decimal places.
   const absFormatted = Math.abs(rounded).toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   return `${sign}₱${absFormatted}`;
@@ -57,7 +59,7 @@ export function formatCompactPeso(
   }
   const abs = Math.abs(amount);
   const sign = amount < 0 ? "-" : "";
-  const full = `${sign}₱${abs.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+  const full = `${sign}₱${abs.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const fmt = (val: number, suffix: string) => {
     const formatted = val.toLocaleString("en-US", {

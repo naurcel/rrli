@@ -13,7 +13,7 @@ import {
 } from "./small-mock-repository.ts";
 
 test("inline POD attachment and supporting documents in edit overlay", async (t) => {
-  await t.test("derivePodVerificationStatus accounts for podSubmitted and supportingDocsComplete", () => {
+  await t.test("derivePodVerificationStatus: uploading the POD on every Location is sufficient (SRS v2.1)", () => {
     const stopsMissing: DeliveryStoreDropoff[] = [
       {
         id: "stop-1",
@@ -36,7 +36,14 @@ test("inline POD attachment and supporting documents in edit overlay", async (t)
         documentRef: "signed-pod.pdf",
       },
     ];
-    assert.equal(derivePodVerificationStatus(stopsPodOnly), "Incomplete");
+    // Upload alone satisfies the POD requirement; no separate verification step.
+    assert.equal(derivePodVerificationStatus(stopsPodOnly), "Verified");
+
+    const stopsPartial: DeliveryStoreDropoff[] = [
+      stopsPodOnly[0],
+      { ...stopsMissing[0], id: "stop-2", sequence: 2 },
+    ];
+    assert.equal(derivePodVerificationStatus(stopsPartial), "Incomplete");
 
     const stopsFullyVerified: DeliveryStoreDropoff[] = [
       {

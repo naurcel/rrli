@@ -4,7 +4,7 @@ import * as z from "zod";
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
 
 import { parseDeliveryListQuery } from "@/features/deliveries/delivery-query";
-import { buildDeliveryTripRecord, type TruckTemperature, type ExpenseResolutionStatus } from "@/features/deliveries/delivery-domain";
+import { buildDeliveryTripRecord, type TruckTemperature, type ExpenseResolutionStatus, type SupportingDocumentItem } from "@/features/deliveries/delivery-domain";
 import { validateDeliveryDateWindow } from "@/features/deliveries/delivery-recording-policy";
 import {
   getMockClients,
@@ -1279,27 +1279,91 @@ export async function PATCH(request: Request) {
     }
   }
 
+  if (mutation.action === "correct_financials" && Array.isArray(mutation.changes.supportingDocuments)) {
+    const { error: docsError } = await supabase
+      .from("deliveries")
+      .update({
+        // Keep only the known fields of each entry.
+        supporting_documents: (mutation.changes.supportingDocuments as unknown[]).flatMap((doc): SupportingDocumentItem[] => {
+          if (typeof doc === "string") return doc.trim() ? [doc.trim()] : [];
+          if (!doc || typeof doc !== "object") return [];
+          const item = doc as Record<string, unknown>;
+          const str = (value: unknown) => (typeof value === "string" ? value : null);
+          const name = str(item.name)?.trim();
+          if (!name) return [];
+          return [{
+            id: str(item.id) ?? undefined,
+            name,
+            dropoffId: str(item.dropoffId),
+            storeName: str(item.storeName),
+            fileUrl: str(item.fileUrl),
+            uploadedAt: str(item.uploadedAt) ?? undefined,
+          }];
+        }),
+      })
+      .eq("id", mutation.deliveryId);
+    if (docsError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "SUPPORTING_DOCUMENTS_SAVE_FAILED",
+          message: `Supporting documents could not be saved: ${docsError.message}`,
+        },
+        { status: 500 },
+      );
+    }
+  }
+
   if (mutation.action === "correct_financials" && Array.isArray(mutation.changes.dropoffs)) {
-    try {
-      await supabase.from("delivery_dropoffs").delete().eq("delivery_id", mutation.deliveryId);
-      if (mutation.changes.dropoffs.length > 0) {
-        await supabase.from("delivery_dropoffs").insert(
-          (mutation.changes.dropoffs as any[]).map((d: any, idx: number) => ({
-            delivery_id: mutation.deliveryId,
-            sequence_number: idx + 1,
-            store_name: d.storeName ?? "",
-            destination_area: d.destinationArea ?? "",
-            dropoff_count: Math.max(1, Number(d.dropoffCount) || 1),
-            entry_fee: d.entryFee ?? null,
-            entry_fee_status: d.entryFeeStatus ?? "confirmed",
-            pod_submitted: Boolean(d.podSubmitted),
-            supporting_docs_complete: Boolean(d.supportingDocsComplete),
-            document_ref: d.documentRef ?? "",
-          }))
+    // Update Locations in place, keyed by ID. Deleting and re-inserting them would
+    // cascade-delete their POD documents (delivery_documents.dropoff_id ON DELETE CASCADE).
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const { data: currentStops } = await supabase
+      .from("delivery_dropoffs")
+      .select("id, pod_submitted")
+      .eq("delivery_id", mutation.deliveryId);
+    const currentById = new Map(
+      ((currentStops ?? []) as { id: string; pod_submitted: boolean | null }[]).map((row) => [row.id, row]),
+    );
+    const incoming = mutation.changes.dropoffs as any[];
+    const keptIds = new Set<string>();
+    const rows = incoming.map((d: any, idx: number) => {
+      const id = typeof d.id === "string" && uuidPattern.test(d.id) ? d.id : crypto.randomUUID();
+      keptIds.add(id);
+      const existing = currentById.get(id);
+      return {
+        id,
+        delivery_id: mutation.deliveryId,
+        sequence_number: idx + 1,
+        store_name: d.storeName ?? "",
+        destination_area: d.destinationArea ?? "",
+        dropoff_count: Math.max(1, Number(d.dropoffCount) || 1),
+        entry_fee: d.entryFee ?? null,
+        entry_fee_status: d.entryFeeStatus ?? "confirmed",
+        // Only an actual upload (/api/deliveries/documents) sets a POD; an edit may clear one.
+        pod_submitted: Boolean(existing?.pod_submitted) && d.podSubmitted !== false,
+        supporting_docs_complete: Boolean(d.supportingDocsComplete),
+        document_ref: d.documentRef ?? "",
+      };
+    });
+    const removedIds = [...currentById.keys()].filter((id) => !keptIds.has(id));
+    if (removedIds.length > 0) {
+      const { error: removeError } = await supabase.from("delivery_dropoffs").delete().in("id", removedIds);
+      if (removeError) {
+        return NextResponse.json(
+          { ok: false, code: "DROPOFF_SYNC_FAILED", message: `Locations could not be updated: ${removeError.message}` },
+          { status: 500 },
         );
       }
-    } catch {
-      // dropoff table sync fallback
+    }
+    if (rows.length > 0) {
+      const { error: upsertError } = await supabase.from("delivery_dropoffs").upsert(rows, { onConflict: "id" });
+      if (upsertError) {
+        return NextResponse.json(
+          { ok: false, code: "DROPOFF_SYNC_FAILED", message: `Locations could not be updated: ${upsertError.message}` },
+          { status: 500 },
+        );
+      }
     }
   }
 

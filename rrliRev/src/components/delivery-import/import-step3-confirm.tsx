@@ -1,5 +1,6 @@
 import React from "react";
 import type { StagedDeliveryRow } from "@/features/deliveries/delivery-import-parser";
+import { formatPeso } from "@/lib/format";
 
 export interface ImportStep3ConfirmProps {
   batchName: string;
@@ -100,7 +101,7 @@ export function ImportStep3Confirm({
               {readyMatchedTrucksCount} matched · {readyNewTrucksCount} new
             </strong>
             <span style={{ fontSize: "11px", color: "var(--color-text-muted)", marginTop: "2px" }}>
-              {readyAutoCompletedCount} will auto-complete
+              {readyAutoCompletedCount} with all amounts known · PODs to upload after import
             </span>
           </div>
 
@@ -208,8 +209,9 @@ export function ImportStep3Confirm({
                 ) : (
                   paginatedReadyRows.map((row, idx) => {
                     const revenue = row.deliveryRate ?? 0;
-                    const totalExp = row.totalExpenses ?? 0;
-                    const netProfit = revenue - totalExp;
+                    // Unknown amounts are shown as Unknown, never as ₱0.00.
+                    const totalExp = row.expectedCompletionStatus === "Incomplete" ? null : row.totalExpenses;
+                    const netProfit = totalExp == null ? null : revenue - totalExp;
                     const rowNum = (previewPage - 1) * previewPageSize + idx + 1;
                     const dropCount = row.dropoffs.reduce((sum, d) => sum + (d.dropoffCount ?? 1), 0);
                     return (
@@ -246,13 +248,13 @@ export function ImportStep3Confirm({
                           ) : null}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 500 }}>
-                          ₱{revenue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                          {formatPeso(revenue)}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: "var(--color-text-muted)" }}>
-                          ₱{totalExp.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                          {totalExp == null ? "Unknown" : formatPeso(totalExp)}
                         </td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: netProfit >= 0 ? "#10b981" : "#ef4444" }}>
-                          ₱{netProfit.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: netProfit == null ? "var(--color-text-muted)" : netProfit >= 0 ? "#10b981" : "#ef4444" }}>
+                          {netProfit == null ? "Unknown" : formatPeso(netProfit)}
                         </td>
                         <td style={{ fontSize: "12px" }}>
                           {row.dropoffs.length > 0 ? (

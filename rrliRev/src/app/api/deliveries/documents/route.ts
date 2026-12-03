@@ -41,6 +41,12 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
  * Generates a private signed download/preview URL for authenticated staff to view a POD.
  * Enforces server-side `pod:view` permission (accessible by all 6 authenticated roles).
  */
+const DOCUMENT_BUCKET = "delivery-documents";
+
+function isDatabaseId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 export async function GET(request: Request) {
   const auth = await verifyServerPermission("pod:view");
   if (!auth.ok) {
@@ -106,7 +112,8 @@ export async function GET(request: Request) {
     });
   }
 
-  if (!isSupabaseConfigured()) {
+  // Preview / browser-copy records (non-UUID ids) live only in the mock store.
+  if (!isSupabaseConfigured() || !isDatabaseId(deliveryId)) {
     return runMockGetDocument();
   }
 
@@ -114,23 +121,46 @@ export async function GET(request: Request) {
     const supabase = isSupabaseAdminConfigured()
       ? createAdminSupabaseClient()
       : await createServerSupabaseClient();
-    const { data: doc, error } = await supabase
+    const { data: docs, error } = await supabase
       .from("delivery_documents")
-      .select("id, status, storage_path, original_filename, verification_notes")
+      .select("id, status, storage_path, original_filename, mime_type, verification_notes, updated_at")
       .eq("delivery_id", deliveryId)
       .eq("dropoff_id", dropoffId)
-      .maybeSingle();
+      .eq("requirement_key", "proof_of_delivery")
+      .order("updated_at", { ascending: false })
+      .limit(1);
 
-    if (error || !doc) {
-      return runMockGetDocument();
+    if (error) {
+      return NextResponse.json(
+        { ok: false, code: "DOCUMENT_FETCH_FAILED", message: `Unable to load the POD record: ${error.message}` },
+        { status: 500 },
+      );
+    }
+
+    const doc = docs?.[0];
+    if (!doc) {
+      return NextResponse.json({
+        ok: true,
+        document: {
+          id: `doc-${deliveryId}-${dropoffId}`,
+          filename: null,
+          status: "Missing",
+          notes: null,
+          downloadUrl: null,
+        },
+      });
     }
 
     let downloadUrl: string | null = null;
+    let storageError: string | null = null;
     if (doc.storage_path) {
-      const { data: signed } = await supabase.storage
-        .from("delivery-documents")
+      const { data: signed, error: signError } = await supabase.storage
+        .from(DOCUMENT_BUCKET)
         .createSignedUrl(doc.storage_path, 300); // 5-minute signed URL
       downloadUrl = signed?.signedUrl ?? null;
+      storageError = signError ? signError.message : null;
+    } else {
+      storageError = "No stored file is linked to this POD record.";
     }
 
     return NextResponse.json({
@@ -140,7 +170,9 @@ export async function GET(request: Request) {
         filename: doc.original_filename ?? "pod-document.pdf",
         status: doc.status,
         notes: doc.verification_notes,
+        mimeType: doc.mime_type ?? null,
         downloadUrl,
+        storageError,
       },
     });
   } catch (err) {
@@ -188,8 +220,14 @@ export async function POST(request: Request) {
     );
   }
 
-  // Validate uploaded file if provided
-  if (file && typeof file === "object" && file.size > 0) {
+  // A POD counts as uploaded only when an actual file is stored (SRS v2.1: upload is sufficient).
+  if (!file || typeof file !== "object" || file.size <= 0) {
+    return NextResponse.json(
+      { ok: false, code: "FILE_REQUIRED", message: "Choose a PDF, JPEG, PNG, or WebP file to upload." },
+      { status: 400 },
+    );
+  }
+  {
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
         { ok: false, code: "FILE_TOO_LARGE", message: "Uploaded document must not exceed 10MB." },
@@ -201,7 +239,7 @@ export async function POST(request: Request) {
         {
           ok: false,
           code: "INVALID_FILE_TYPE",
-          message: "Only PDF, JPEG, and PNG document formats are supported.",
+          message: "Only PDF, JPEG, PNG, and WebP document formats are supported.",
         },
         { status: 400 },
       );
@@ -297,7 +335,7 @@ export async function POST(request: Request) {
     });
   }
 
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() || !isDatabaseId(deliveryId)) {
     return await runMockPostDocument();
   }
 
@@ -313,14 +351,22 @@ export async function POST(request: Request) {
       storagePath = `${deliveryId}/${dropoffId}/${Date.now()}_${cleanName}`;
 
       const { error: uploadError } = await supabase.storage
-        .from("delivery-documents")
+        .from(DOCUMENT_BUCKET)
         .upload(storagePath, bytes, {
           contentType: file.type,
           upsert: true,
         });
 
       if (uploadError) {
-        return await runMockPostDocument();
+        // Never fall back to in-memory storage for real records: the file would be lost.
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "STORAGE_UPLOAD_FAILED",
+            message: `The file could not be saved to document storage: ${uploadError.message}`,
+          },
+          { status: 502 },
+        );
       }
     }
 
@@ -348,23 +394,44 @@ export async function POST(request: Request) {
       .single();
 
     if (docError) {
-      return await runMockPostDocument();
+      if (storagePath) {
+        await supabase.storage.from(DOCUMENT_BUCKET).remove([storagePath]);
+      }
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "DOCUMENT_RECORD_FAILED",
+          message: `The POD record could not be saved: ${docError.message}`,
+        },
+        { status: 500 },
+      );
     }
 
-    // Update stop pod_submitted flag
-    await supabase
+    // Update stop pod_submitted flag (this also re-runs automatic finalization).
+    const { error: dropoffError } = await supabase
       .from("delivery_dropoffs")
       .update({
         pod_submitted: true,
         document_ref: originalFilename,
       })
-      .eq("id", dropoffId);
+      .eq("id", dropoffId)
+      .eq("delivery_id", deliveryId);
+    if (dropoffError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "DROPOFF_UPDATE_FAILED",
+          message: `The file was stored but the Location could not be marked as having a POD: ${dropoffError.message}`,
+        },
+        { status: 500 },
+      );
+    }
 
     // Generate signed download URL
     let downloadUrl: string | null = null;
     if (storagePath) {
       const { data: signed } = await supabase.storage
-        .from("delivery-documents")
+        .from(DOCUMENT_BUCKET)
         .createSignedUrl(storagePath, 300);
       downloadUrl = signed?.signedUrl ?? null;
     }

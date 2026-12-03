@@ -26,14 +26,16 @@ Internal identifiers still use older names (`deliveryRate`, `netIncome`, `backda
    - Subcontracted trucks need only the truck; a missing waybill becomes a provisional `WB-SUBCON-XXXXXXXX` (`POST /api/deliveries`).
 3. **Progressive entry:** client, crew, origin, locations, revenue, and expenses may be filled in later. The database allows `client_id`, `waybill_number`, and `origin` to be null and `delivery_rate` to be 0.
 4. **Locations:** each location stores a name, an address/area, and a numeric `dropoffCount` (minimum 1). Total drop-offs = Σ `dropoffCount` (`getTripTotalDropoffs`). No individual stop records are created.
-5. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete. Their revenue and expenses still happened, so they are included in totals, without needing a POD and with revenue allowed to be ₱0. They are counted only once every amount is known: an unknown amount keeps a cancelled trip out of totals and is never counted as zero.
+5. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete and stay visible as records (All and Cancelled filters, Trip Ledger), but they are **excluded from every financial calculation and total** (SRS v2.1 Clarifications 3 and 6). Anyone with `deliveries:edit` may cancel or restore a delivery; cancelling is a status change, not deletion.
 
 ## 3. Trucks
 
 1. Deliveries are matched to trucks by normalized plate number (trimmed, case-insensitive).
 2. Importing an unknown plate registers the truck automatically with whatever data the sheet provides; the import is not blocked.
-3. **Ownership on import:** plate cell highlighted **yellow** = Owned, **blue** = Subcontracted. Unhighlighted plates of unknown trucks are flagged for manual confirmation rather than defaulted. Registered trucks keep their ownership.
-4. **Storage classification** (`TRUCK_TEMPERATURE_THRESHOLDS`): Freezer −25 °C to −15 °C, Chilled 0 °C to 8 °C, Dry 15 °C to 25 °C. Keywords (`freezer`, `chilled`, `dry`, `ambient`) are accepted. Anything else is **Unknown** and flagged. Registered trucks keep their classification.
+3. **Ownership on import:** plate cell highlighted **yellow** = Owned, **blue** = Subcontracted; an ownership label or owned-truck expense columns also decide it. With no evidence, an unknown plate defaults to **Subcontracted** (SRS v2.1 FR-016). Registered trucks keep their ownership. A subcontracted row with no waybill gets a provisional `WB-SUBCON-…` waybill (FR-002).
+4. **Blank cells on import are unknown, never zero or "not applicable":** any blank expense or entry-fee cell (or a blank subcontractor total) makes that amount `unknown`, so the delivery is incomplete until it is filled in. Entry fees may be given per Location or once per trip.
+5. **Imported deliveries carry no POD files:** every imported Location is recorded with `podSubmitted = false` and is flagged as missing its POD until a file is uploaded; the delivery stays incomplete and out of totals until then.
+6. **Storage classification** (`TRUCK_TEMPERATURE_THRESHOLDS`): Freezer −25 °C to −15 °C, Chilled 0 °C to 8 °C, Dry 15 °C to 25 °C. Keywords (`freezer`, `chilled`, `dry`, `ambient`) are accepted. Anything else is **Unknown** and flagged. Registered trucks keep their classification.
 
 ## 4. Crew
 
@@ -74,7 +76,7 @@ Every delivery has the same eight expense fields (`EXPENSE_KEYS`): `dieselExpens
 
 Supporting documents are optional.
 
-A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are counted once their revenue (₱0 allowed), total expenses, and net profit are known and no expense or entry fee is unknown; no POD is required.
+A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are never counted.
 
 ## 7. Recording Windows and Backdating Requests
 
@@ -82,7 +84,7 @@ Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/f
 
 1. **Foundation boundary:** no delivery or finance date before **2024-01-01**.
 2. **Deliveries:** non-admin users may record or edit deliveries dated within the rolling **3-working-day** window (today plus 3 previous working days; weekends and holidays skipped) and not in the future. Older dates require an approved delivery backdating request. Admin and Superadmin may use any date from 2024-01-01.
-3. **Finance:** non-admin users with `finance:manage` may record or edit entries dated within the rolling **1-working-day** window (today plus the previous working day). Older dates require an approved finance backdating request. Edits check both the existing and the new date.
+3. **Finance:** non-admin users with `finance:manage` may record or edit entries dated within the rolling **2-working-day** window (today plus 2 previous working days). Older dates require an approved finance backdating request. Edits check both the existing and the new date.
 4. **Requests flow:** outside the window, the form's main button becomes **Send Request**. It submits a reason and the proposed changes. Admins (`users:manage`) approve or reject.
    - Delivery requests are visible only to users with `deliveries:edit`.
    - Finance requests are visible only to users with `finance:manage`.
@@ -115,5 +117,5 @@ Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/f
 | Trip expenses | Σ the eight expense fields, `null` if any is unknown |
 | Delivery net profit | Revenue − trip expenses |
 | Profit margin | Net profit ÷ revenue × 100; `null` when revenue is 0 or net profit is null |
-| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized** trips and cancelled trips with known amounts. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
+| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized**, non-cancelled trips. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
 | Dashboard totals | See [12 — Reporting & Calculations](./12-reporting-and-calculations.md) §2. Revenue includes Incoming company finance entries; expenses include Outgoing entries. |

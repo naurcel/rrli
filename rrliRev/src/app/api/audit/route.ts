@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { clearAuditEntriesAsync, listAuditEntriesAsync } from "@/lib/audit/server-audit-store";
+import {
+  listAuditEntriesAsync,
+  withCurrentActorUsernames,
+} from "@/lib/audit/server-audit-store";
 import { verifyServerPermission } from "@/lib/auth/server-session";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +24,7 @@ export async function GET(request: Request) {
   const action = searchParams.get("action");
   const search = searchParams.get("q")?.toLowerCase();
 
-  let entries = await listAuditEntriesAsync();
+  let entries = await withCurrentActorUsernames(await listAuditEntriesAsync());
 
   if (entityType && entityType !== "all") {
     entries = entries.filter((e) => e.entityType.toLowerCase() === entityType.toLowerCase());
@@ -34,7 +37,7 @@ export async function GET(request: Request) {
   }
   if (search) {
     entries = entries.filter((e) =>
-      [e.actorEmail, e.action, e.entityType, e.entityId, e.summary].some((v) =>
+      [e.actorEmail, e.actorUsername ?? "", e.action, e.entityType, e.entityId, e.summary].some((v) =>
         v.toLowerCase().includes(search),
       ),
     );
@@ -54,30 +57,5 @@ export async function GET(request: Request) {
   );
 }
 
-export async function DELETE() {
-  const auth = await verifyServerPermission("users:manage");
-  if (!auth.ok) {
-    return NextResponse.json(
-      { ok: false, code: auth.code, message: auth.message },
-      { status: auth.status },
-    );
-  }
-
-  if (!auth.actor.isSuperadmin) {
-    return NextResponse.json(
-      { ok: false, code: "SUPERADMIN_AUTHORITY_REQUIRED", message: "Only the Superadmin (President) can purge audit logs." },
-      { status: 403 },
-    );
-  }
-
-  await clearAuditEntriesAsync();
-
-  return NextResponse.json(
-    { ok: true, message: "Audit log purged successfully." },
-    {
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    },
-  );
-}
+// No DELETE handler: audit logs cannot be edited or deleted through the application
+// (SRS DR "maintain audit logs" and NFR security). A DELETE request gets 405 from Next.js.

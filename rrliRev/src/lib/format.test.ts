@@ -63,33 +63,33 @@ describe("formatCompactNumber", () => {
 describe("formatCompactPeso", () => {
   it("formats standard amounts under ₱1M with full currency formatting", () => {
     const res = formatCompactPeso(87500);
-    assert.equal(res.display, "₱87,500");
-    assert.equal(res.full, "₱87,500");
+    assert.equal(res.display, "₱87,500.00");
+    assert.equal(res.full, "₱87,500.00");
     assert.equal(res.isAbbr, false);
   });
 
   it("abbreviates millions and billions with ₱ prefix", () => {
     const resM = formatCompactPeso(12500000);
     assert.equal(resM.display, "₱12.5M");
-    assert.equal(resM.full, "₱12,500,000");
+    assert.equal(resM.full, "₱12,500,000.00");
     assert.equal(resM.isAbbr, true);
 
     const resB = formatCompactPeso(1600000000);
     assert.equal(resB.display, "₱1.6B");
-    assert.equal(resB.full, "₱1,600,000,000");
+    assert.equal(resB.full, "₱1,600,000,000.00");
     assert.equal(resB.isAbbr, true);
   });
 
   it("handles negative amounts correctly", () => {
     const resNeg = formatCompactPeso(-12500000);
     assert.equal(resNeg.display, "-₱12.5M");
-    assert.equal(resNeg.full, "-₱12,500,000");
+    assert.equal(resNeg.full, "-₱12,500,000.00");
     assert.equal(resNeg.isAbbr, true);
   });
 
   it("formatPesoCompact shorthand returns display string", () => {
     assert.equal(formatPesoCompact(12500000), "₱12.5M");
-    assert.equal(formatPesoCompact(87500), "₱87,500");
+    assert.equal(formatPesoCompact(87500), "₱87,500.00");
     assert.equal(formatPesoCompact(null), "N/A");
   });
 });

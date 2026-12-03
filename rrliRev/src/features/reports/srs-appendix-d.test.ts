@@ -1,6 +1,8 @@
 /**
  * SRS Appendix D: sample computation (period December 1 to 4, 2026).
- * Every figure the SRS hand-calculates is checked here against the system's own functions.
+ * Every figure the SRS hand-calculates is checked here against the system's own functions,
+ * plus the SRS v2.1 amendments that affect the sample (upload-only POD, automatic
+ * finalization, cancelled deliveries excluded from every total).
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -13,6 +15,7 @@ import {
   isDeliveryIncomplete,
   summarizeTruckProfitability,
 } from "../deliveries/delivery-domain.ts";
+import { calculateDashboardTotals } from "../dashboard/dashboard-kpi.ts";
 import { calculateCompanyProfitability } from "../finance/company-expense-domain.ts";
 import { processReport } from "./report-engine.ts";
 import {
@@ -60,7 +63,7 @@ const WB004 = buildDeliveryTripRecord({
   dropoffs: [location("L6", 2, 100, false)],
 });
 const SUB = buildDeliveryTripRecord({
-  ...base, id: "d5", waybillNumber: "WB-SUBCON-0001", deliveryDate: "2026-12-03", clientName: "Client A", plateNumber: "SUB-1",
+  ...base, id: "d5", waybillNumber: "WB-SUBCON-0001", deliveryDate: "2026-12-03", clientName: "Client B", plateNumber: "SUB-1",
   truckOwnership: "Subcontracted", deliveryRate: 7000,
   expenses: { dieselExpenses: null, tollGateExpenses: null, tollGateBreakdown: "", driverAllowance: null, driverDailyRate: null, helperAllowance: null, helperDailyRate: null, otherExpenses: 5200 },
   expenseStates: {
@@ -71,6 +74,10 @@ const SUB = buildDeliveryTripRecord({
 });
 const trips = [WB001, WB002, WB003, WB004, SUB];
 const company = { incoming: 2000, outgoing: 4500 };
+const companyEntries = [
+  { amount: 2000, transactionType: "Incoming" as const },
+  { amount: 4500, transactionType: "Outgoing" as const },
+];
 
 test("Appendix D.3: delivery-level results", () => {
   assert.deepEqual([WB001.totalExpenses, WB001.netIncome, WB001.marginPercent?.toFixed(2)], [5600, 6400, "53.33"]);
@@ -99,8 +106,18 @@ test("Appendix D.4: totals, truck profitability, and company profitability", () 
   assert.deepEqual([trucks["TRK-A"].completedTrips, trucks["TRK-A"].totalEarnings, trucks["TRK-A"].totalExpenses, trucks["TRK-A"].netProfit], [2, 20000, 9950, 10050]);
   assert.equal(trucks["TRK-A"].marginPercent?.toFixed(2), "50.25");
   assert.deepEqual([trucks["SUB-1"].totalEarnings, trucks["SUB-1"].totalExpenses, trucks["SUB-1"].netProfit], [7000, 5200, 1800]);
+  assert.equal(trucks["SUB-1"].marginPercent?.toFixed(2), "25.71");
+  // All trucks: 10,050 + 1,800 = 11,850, equal to delivery net profit, with no company records.
+  assert.equal(Object.values(trucks).reduce((sum, t) => sum + t.netProfit, 0), 11850);
 
-  const result = calculateCompanyProfitability({ deliveryRevenue: 27000, deliveryExpenses: 15150, companyIncome: 2000, companyExpenses: 4500 });
+  const finalized = trips.filter(isDeliveryFinanciallyComplete);
+  const revenue = finalized.reduce((sum, t) => sum + (t.deliveryRate ?? 0), 0);
+  const expenses = finalized.reduce((sum, t) => sum + (t.totalExpenses ?? 0), 0);
+  assert.deepEqual([revenue, expenses, revenue - expenses], [27000, 15150, 11850]);
+  assert.equal((((revenue - expenses) / revenue) * 100).toFixed(2), "43.89");
+
+  // D.6 is resolved: the company profitability function includes Company Finance Incoming.
+  const result = calculateCompanyProfitability({ deliveryRevenue: revenue, deliveryExpenses: expenses, companyIncome: 2000, companyExpenses: 4500 });
   assert.equal(result.deliveryNetProfit, 11850);
   assert.equal(result.totalInflow, 29000);
   assert.equal(result.totalOutflow, 19650);
@@ -129,7 +146,44 @@ test("Appendix D.5: reports reconcile with the dashboard rule", () => {
   const profitability = processReport(trips, DEFAULT_PROFITABILITY_TEMPLATE, company);
   assert.equal(profitability.rows.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0), 27000);
 
-  // Client Summary lists only clients with finalized deliveries in the period.
+  // Client Summary: 2 clients, company records not included in its rows.
   const clients = processReport(trips, DEFAULT_REVENUE_TEMPLATE, company);
-  assert.deepEqual(clients.rows.map((row) => row.clientName), ["Client A"]);
+  assert.deepEqual(clients.rows.map((row) => row.clientName).sort(), ["Client A", "Client B"]);
+  assert.equal(clients.rows.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0), 27000);
+
+  // Dashboard: 29,000 / 19,650 / 9,350, all 5 trips counted in delivery activity, 3 in money totals.
+  const dashboard = calculateDashboardTotals(trips, companyEntries);
+  assert.deepEqual([dashboard.totalRevenue, dashboard.totalExpenses, dashboard.companyNetProfit], [29000, 19650, 9350]);
+  assert.equal(dashboard.companyProfitMargin?.toFixed(2), "32.24");
+  assert.deepEqual([dashboard.totalTrips, dashboard.finalizedCount, dashboard.incompleteCount], [5, 3, 2]);
+});
+
+test("Appendix D (v2.1): WB-004 finalizes automatically once its POD is uploaded", () => {
+  const uploaded = { ...WB004, dropoffs: WB004.dropoffs.map((stop) => ({ ...stop, podSubmitted: true })) };
+  assert.equal(isDeliveryIncomplete(uploaded), false, "Upload alone satisfies the POD rule");
+  assert.equal(isDeliveryFinanciallyComplete(uploaded), true);
+  const dashboard = calculateDashboardTotals([WB001, WB002, WB003, uploaded, SUB], companyEntries);
+  assert.deepEqual([dashboard.deliveryRevenue, dashboard.deliveryExpenses], [27000 + 6500, 15150 + 3950]);
+});
+
+test("Appendix D (v2.1): a cancelled delivery stays listed but adds nothing to any total", () => {
+  const cancelled = { ...WB002, id: "d6", waybillNumber: "WB-006", deliveryStatus: "Cancelled" };
+  const withCancelled = [...trips, cancelled];
+  assert.equal(isDeliveryIncomplete(cancelled), false, "Cancelled is not flagged incomplete");
+  assert.equal(isDeliveryFinanciallyComplete(cancelled), false);
+
+  const dashboard = calculateDashboardTotals(withCancelled, companyEntries);
+  assert.deepEqual([dashboard.totalRevenue, dashboard.totalExpenses, dashboard.companyNetProfit], [29000, 19650, 9350]);
+  assert.equal(dashboard.totalTrips, 5, "Recorded deliveries count every delivery that is not cancelled");
+  assert.equal(dashboard.cancelledCount, 1);
+
+  const ledger = processReport(withCancelled, DEFAULT_TRIP_LEDGER_TEMPLATE, company);
+  assert.equal(ledger.rows.length, 6, "The cancelled delivery is still visible in the Trip Ledger");
+  for (const template of [DEFAULT_PROFITABILITY_TEMPLATE, DEFAULT_REVENUE_TEMPLATE, DEFAULT_TRIP_LEDGER_TEMPLATE]) {
+    const report = processReport(withCancelled, template, company);
+    assert.deepEqual([report.totals.grossEarnings, report.totals.totalExpenses, report.totals.netProfit], [27000, 15150, 11850], template.name);
+    assert.deepEqual([report.totals.totalInflow, report.totals.totalOutflow, report.totals.companyNetProfit], [29000, 19650, 9350], template.name);
+  }
+  const trucks = summarizeTruckProfitability(withCancelled);
+  assert.equal(trucks.find((t) => t.plateNumber === "TRK-A")?.completedTrips, 2);
 });

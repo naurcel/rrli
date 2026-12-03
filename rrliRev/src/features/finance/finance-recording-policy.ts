@@ -1,7 +1,7 @@
 /**
- * RouteX: Finance Recording & Editing Policy (Rolling 1-Working-Day Window)
+ * RouteX: Finance Recording & Editing Policy (Rolling 2-Working-Day Window)
  *
- * Mirrors the delivery backdating policy with a stricter 1-working-day window
+ * Mirrors the delivery backdating policy with a stricter 2-working-day window
  * (today + previous Philippine working day). Older finance transactions require
  * an approved Admin Backdating Ticket for non-admin Finance users.
  */
@@ -37,8 +37,8 @@ export type FinanceDateValidationResult =
 /**
  * Validates whether a finance transaction date is permissible for recording/editing.
  * - Admin / Superadmin can record/edit across any date back to company foundation year (2024).
- * - Finance users are permitted within the rolling 1-working-day window (today + previous working day).
- * - Transactions older than the rolling 1-working-day window require an approved Admin Backdating Ticket.
+ * - Finance users are permitted within the rolling 2-working-day window (today + 2 previous working days).
+ * - Transactions older than the rolling 2-working-day window require an approved Admin Backdating Ticket.
  */
 export function validateFinanceDateWindow(
   expenseDate: string,

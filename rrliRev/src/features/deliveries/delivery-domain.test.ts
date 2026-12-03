@@ -122,7 +122,7 @@ test("computes multi-store delivery expenses, net income, and POD verification s
         storeName: "Store South",
         destinationArea: "Pasig",
         entryFee: 200,
-        podSubmitted: true,
+        podSubmitted: false,
         supportingDocsComplete: false,
         documentRef: "Missing slip",
       },

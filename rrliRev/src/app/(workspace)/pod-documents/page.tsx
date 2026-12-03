@@ -20,7 +20,7 @@ import { ImageViewerModal } from "@/components/image-viewer-modal";
 import { useSearchBuffer } from "@/components/search-buffer";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 import { isImageDocument, triggerDocumentDownload } from "@/features/deliveries/pod-utils";
-import { derivePodVerificationStatus } from "@/features/deliveries/delivery-domain";
+import { derivePodVerificationStatus, getLocationLabel } from "@/features/deliveries/delivery-domain";
 import {
   selectBrowserPreviewDeliveries,
   upsertBrowserPreviewDelivery,
@@ -79,6 +79,7 @@ export default function PodDocumentsPage() {
     status?: string;
     downloadUrl?: string | null;
     isMock?: boolean;
+    storageError?: string | null;
   } | null>(null);
   const [docLoading, setDocLoading] = useState(false);
   const [docActionError, setDocActionError] = useState<string | null>(null);
@@ -296,9 +297,11 @@ export default function PodDocumentsPage() {
       const data = await res.json();
       if (res.ok && data.ok) {
         setDocDetail(data.document);
+      } else {
+        setDocDetail({ status: "Error", downloadUrl: null, storageError: data?.message ?? "The POD record could not be loaded." });
       }
     } catch {
-      // Ignored if document record doesn't exist yet
+      setDocDetail({ status: "Error", downloadUrl: null, storageError: "The server could not be reached." });
     } finally {
       setDocLoading(false);
     }
@@ -381,7 +384,7 @@ export default function PodDocumentsPage() {
 
       setFeedback({
         tone: "success",
-        text: `Uploaded POD document for ${inspectingStop.stop.storeName} (${inspectingStop.waybillNumber}).`,
+        text: `Uploaded POD document for ${getLocationLabel(inspectingStop.stop)} (${inspectingStop.waybillNumber}).`,
       });
       setInspectingStop(null);
     } catch (err) {
@@ -538,7 +541,7 @@ export default function PodDocumentsPage() {
                       key={item.stop.id}
                       className="record-row"
                       tabIndex={0}
-                      aria-label={`View POD for ${item.stop.storeName}, ${item.waybillNumber}`}
+                      aria-label={`View POD for ${getLocationLabel(item.stop)}, ${item.waybillNumber}`}
                       onClick={() => void openDocModal(item)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
@@ -556,7 +559,7 @@ export default function PodDocumentsPage() {
                       <td>{item.clientName}</td>
                       <td className="truck-code">{item.plateNumber}</td>
                       <td>
-                        <strong>#{item.stop.sequence} · {item.stop.storeName}</strong>
+                        <strong>#{item.stop.sequence} · {getLocationLabel(item.stop)}</strong>
                         <br />
                         <small>{item.stop.destinationArea}</small>
                       </td>
@@ -603,7 +606,7 @@ export default function PodDocumentsPage() {
               <div>
                 <h2 id="doc-dialog-title">Proof of Delivery Document</h2>
                 <p>
-                  Drop-off #{inspectingStop.stop.sequence} · {inspectingStop.stop.storeName} ({inspectingStop.waybillNumber})
+                  Drop-off #{inspectingStop.stop.sequence} · {getLocationLabel(inspectingStop.stop)} ({inspectingStop.waybillNumber})
                 </p>
               </div>
               <button
@@ -659,7 +662,7 @@ export default function PodDocumentsPage() {
                   </div>
                   <div className="pod-empty-content">
                     <h4>No Proof of Delivery Attached</h4>
-                    <p>No document uploaded for Drop-off #{inspectingStop.stop.sequence} ({inspectingStop.stop.storeName}).</p>
+                    <p>No document uploaded for Drop-off #{inspectingStop.stop.sequence} ({getLocationLabel(inspectingStop.stop)}).</p>
                     {canManage ? (
                       <span className="pod-empty-hint">Upload receipt or signed document below.</span>
                     ) : (
@@ -683,12 +686,12 @@ export default function PodDocumentsPage() {
                     {isImageDocument(docDetail.downloadUrl, docDetail.filename || inspectingStop.stop.documentRef) ? (
                       <img
                         src={docDetail.downloadUrl}
-                        alt={`POD for ${inspectingStop.stop.storeName}`}
+                        alt={`POD for ${getLocationLabel(inspectingStop.stop)}`}
                         className="pod-preview-image"
                         onClick={() =>
                           setFullscreenImage({
                             url: docDetail.downloadUrl!,
-                            title: `Proof of Delivery · ${inspectingStop.stop.storeName}`,
+                            title: `Proof of Delivery · ${getLocationLabel(inspectingStop.stop)}`,
                             subtitle: `Waybill #${inspectingStop.waybillNumber} · Drop-off #${inspectingStop.stop.sequence}`,
                             filename: docDetail.filename || inspectingStop.stop.documentRef || "pod.pdf",
                             deliveryId: inspectingStop.tripId,
@@ -701,7 +704,7 @@ export default function PodDocumentsPage() {
                       />
                     ) : (
                       <iframe
-                        title={`POD for ${inspectingStop.stop.storeName}`}
+                        title={`POD for ${getLocationLabel(inspectingStop.stop)}`}
                         src={docDetail.downloadUrl}
                         className="pod-preview-iframe"
                       />
@@ -715,7 +718,7 @@ export default function PodDocumentsPage() {
                         onClick={() =>
                           setFullscreenImage({
                             url: docDetail.downloadUrl!,
-                            title: `Proof of Delivery · ${inspectingStop.stop.storeName}`,
+                            title: `Proof of Delivery · ${getLocationLabel(inspectingStop.stop)}`,
                             subtitle: `Waybill #${inspectingStop.waybillNumber} · Drop-off #${inspectingStop.stop.sequence}`,
                             filename: docDetail.filename || inspectingStop.stop.documentRef || "pod.pdf",
                             deliveryId: inspectingStop.tripId,
@@ -771,7 +774,11 @@ export default function PodDocumentsPage() {
 
               {!docLoading && inspectingStop.hasPod && !docDetail?.downloadUrl ? (
                 <div className="pod-preview-fallback">
-                  <p>Document reference is on file (<strong>{inspectingStop.stop.documentRef}</strong>), but storage preview is currently unreachable.</p>
+                  <p>
+                    {docDetail?.status === "Missing"
+                      ? <>This Location is marked as having a POD (<strong>{inspectingStop.stop.documentRef || "no file name"}</strong>), but no stored file was found. Upload the POD again to restore it.</>
+                      : <>The POD file (<strong>{docDetail?.filename || inspectingStop.stop.documentRef}</strong>) could not be opened{docDetail?.storageError ? <>: {docDetail.storageError}</> : "."}</>}
+                  </p>
                 </div>
               ) : null}
 
