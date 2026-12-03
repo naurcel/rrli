@@ -57,7 +57,8 @@ import {
 import type { CompanyExpense } from "@/features/finance/company-expense-domain";
 import {
   canAccessDataExportTab,
-  readExportRequests,
+  canApproveDataExports,
+  type DataExportRequest,
   ROUTEX_EXPORT_REQUESTS_CHANGED,
 } from "@/features/reports/data-export-engine";
 
@@ -157,19 +158,30 @@ export default function SettingsPage() {
   const [companyExpenses, setCompanyExpenses] = useState<CompanyExpense[]>([]);
   const [pendingExportRequestsCount, setPendingExportRequestsCount] = useState(0);
 
+  const canReviewExports = canApproveDataExports(actor);
   useEffect(() => {
-    const syncPending = () => {
-      const reqs = readExportRequests();
-      setPendingExportRequestsCount(reqs.filter((r) => r.status === "pending").length);
+    // Only Admins see the pending badge; requests are stored on the server.
+    if (!canReviewExports) return;
+    let cancelled = false;
+    const syncPending = async () => {
+      try {
+        const res = await fetch("/api/reports/export-requests", { cache: "no-store" });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; requests?: DataExportRequest[] } | null;
+        if (!cancelled && res.ok && data?.ok && Array.isArray(data.requests)) {
+          setPendingExportRequestsCount(data.requests.filter((r) => r.status === "pending").length);
+        }
+      } catch {
+        // Leave the badge as it was.
+      }
     };
-    syncPending();
-    window.addEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, syncPending);
-    window.addEventListener("storage", syncPending);
+    void syncPending();
+    const onChanged = () => void syncPending();
+    window.addEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, onChanged);
     return () => {
-      window.removeEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, syncPending);
-      window.removeEventListener("storage", syncPending);
+      cancelled = true;
+      window.removeEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, onChanged);
     };
-  }, []);
+  }, [canReviewExports]);
 
   useEffect(() => {
     async function fetchExpenses() {

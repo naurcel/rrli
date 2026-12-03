@@ -145,7 +145,7 @@ export function ArchiveMachineBanner() {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.xls,.csv,.json,.sql,.html"
+          accept=".xlsx,.xls,.csv,.json,.sql"
           style={{ display: "none" }}
           onChange={(e) => {
             const f = e.target.files?.[0];

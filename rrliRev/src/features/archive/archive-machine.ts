@@ -243,8 +243,7 @@ function buildTrucksFromDeliveries(
 }
 
 /**
- * Parses an exported JSON database snapshot, Offline HTML Web App recreation,
- * SQL database dump, multi-table CSV bundle, or DTR / Finance CSV into an ArchiveMachineSnapshot.
+ * Parses an exported JSON database snapshot, SQL database dump, multi-table CSV bundle, or DTR / Finance CSV into an ArchiveMachineSnapshot.
  */
 export function parseArchiveMachineText(
   content: string,
@@ -253,44 +252,6 @@ export function parseArchiveMachineText(
   const trimmed = content.replace(/^\uFEFF/, "").trim();
   if (!trimmed) {
     throw new Error("The selected archive file is empty.");
-  }
-
-  // 1. Offline HTML Website Recreation (contains `const SNAPSHOT = {...};`)
-  if (trimmed.startsWith("<!DOCTYPE html") || trimmed.includes("const SNAPSHOT =")) {
-    const match = trimmed.match(/const\s+SNAPSHOT\s*=\s*(\{[\s\S]*?\});\s*\n\s*const\s+peso/);
-    const fallbackMatch = !match ? trimmed.match(/const\s+SNAPSHOT\s*=\s*(\{[\s\S]*?\});/) : null;
-    const jsonStr = match?.[1] ?? fallbackMatch?.[1];
-    if (!jsonStr) {
-      throw new Error("Could not extract RouteX database snapshot from HTML file.");
-    }
-    const payload = JSON.parse(jsonStr) as {
-      periodLabel?: string;
-      dateFrom?: string | null;
-      dateTo?: string | null;
-      deliveries?: DeliveryLedgerItem[];
-      companyExpenses?: CompanyExpense[];
-      trucks?: FleetTruck[];
-      crew?: FleetCrewMember[];
-    };
-    const deliveries = Array.isArray(payload.deliveries) ? payload.deliveries : [];
-    const companyExpenses = Array.isArray(payload.companyExpenses) ? payload.companyExpenses : [];
-    const meta = deriveArchiveDates(
-      deliveries,
-      companyExpenses,
-      payload.dateFrom,
-      payload.dateTo,
-      payload.periodLabel,
-    );
-    return {
-      id: `archive-${Date.now()}`,
-      fileName,
-      loadedAt: new Date().toISOString(),
-      ...meta,
-      deliveries,
-      companyExpenses,
-      trucks: buildTrucksFromDeliveries(deliveries, payload.trucks),
-      crew: Array.isArray(payload.crew) && payload.crew.length > 0 ? [...payload.crew] : [...getFleetCrew()],
-    };
   }
 
   // 2. JSON Database Snapshot (.json)
@@ -379,7 +340,7 @@ export function parseArchiveMachineText(
   }
 
   throw new Error(
-    "Unrecognized archive file format. Please upload a RouteX exported .xlsx, .csv, .json, .sql, or .html file.",
+    "Unrecognized archive file format. Please upload a RouteX exported .xlsx, .csv, .json, or .sql file.",
   );
 }
 

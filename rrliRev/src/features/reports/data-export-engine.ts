@@ -29,8 +29,7 @@ export type DataExportPackageType =
   | "datasets_csv"
   | "datasets_xlsx"
   | "database_json"
-  | "database_sql"
-  | "website_recreation";
+  | "database_sql";
 
 export type DataExportRequestStatus = "pending" | "approved" | "rejected";
 
@@ -38,9 +37,11 @@ export interface DataExportRequest {
   id: string;
   packageType: DataExportPackageType;
   packageLabel: string;
+  /** Account id of the requester. Only this account can download the approved export. */
+  requestedByUserId: string;
   requestedByUsername: string;
   requestedByFullName: string;
-  requestedByRole: "operations" | "finance" | "admin";
+  requestedByRole: UserRole;
   reason: string;
   dateFrom: string | null;
   dateTo: string | null;
@@ -123,73 +124,18 @@ export const DATA_EXPORT_PACKAGE_CATALOG: Record<
     description:
       "Portable SQL schema and INSERT statements for clients, trucks, crew, deliveries, store drop-offs, and company expenses within the active date range.",
   },
-  website_recreation: {
-    id: "website_recreation",
-    title: "Whole Working Website Recreation (HTML)",
-    badge: "STANDALONE WEB APP",
-    extension: "html",
-    mimeType: "text/html;charset=utf-8",
-    description:
-      "Self-contained, offline-capable interactive RouteX web application preloaded with the date-filtered database (Dashboard, Deliveries, Trucks, Finance, PODs, search, filters, and dark mode).",
-  },
 };
 
-export const EXPORT_REQUESTS_STORAGE_KEY = "routex-data-export-requests-v1";
+/** Browser key used by the old localStorage-only implementation; read only to delete it. */
+export const LEGACY_EXPORT_REQUESTS_STORAGE_KEY = "routex-data-export-requests-v1";
+/** Fired in the browser after this tab creates or reviews a request, so other widgets can refetch. */
 export const ROUTEX_EXPORT_REQUESTS_CHANGED = "routex:export-requests-changed";
 
-const INITIAL_EXPORT_REQUESTS: DataExportRequest[] = [
-  {
-    id: "exp-req-1001",
-    packageType: "datasets_csv",
-    packageLabel: DATA_EXPORT_PACKAGE_CATALOG.datasets_csv.title,
-    requestedByUsername: "operations",
-    requestedByFullName: "Operations Personnel",
-    requestedByRole: "operations",
-    reason: "Weekly dispatch audit and store drop-off reconciliation with warehouse staging team.",
-    dateFrom: "2026-10-27",
-    dateTo: "2026-11-16",
-    periodLabel: "Oct 27, 2026 - Nov 16, 2026",
-    status: "pending",
-    requestedAt: "2026-11-17T09:15:00.000Z",
-    reviewedByUsername: null,
-    reviewedAt: null,
-    reviewNotes: null,
-  },
-  {
-    id: "exp-req-1002",
-    packageType: "website_recreation",
-    packageLabel: DATA_EXPORT_PACKAGE_CATALOG.website_recreation.title,
-    requestedByUsername: "finance",
-    requestedByFullName: "Finance Officer",
-    requestedByRole: "finance",
-    reason: "Offline interactive RouteX snapshot for monthly board profitability presentation.",
-    dateFrom: null,
-    dateTo: null,
-    periodLabel: "All Time",
-    status: "pending",
-    requestedAt: "2026-11-17T14:40:00.000Z",
-    reviewedByUsername: null,
-    reviewedAt: null,
-    reviewNotes: null,
-  },
-  {
-    id: "exp-req-1003",
-    packageType: "database_json",
-    packageLabel: DATA_EXPORT_PACKAGE_CATALOG.database_json.title,
-    requestedByUsername: "finance",
-    requestedByFullName: "Finance Officer",
-    requestedByRole: "finance",
-    reason: "External accounting archive for October 2026 finalized delivery and company expenses.",
-    dateFrom: "2026-10-01",
-    dateTo: "2026-10-31",
-    periodLabel: "Oct 1, 2026 - Oct 31, 2026",
-    status: "approved",
-    requestedAt: "2026-11-15T11:20:00.000Z",
-    reviewedByUsername: "admin",
-    reviewedAt: "2026-11-15T13:05:00.000Z",
-    reviewNotes: "Approved for October accounting close.",
-  },
-];
+export const DATA_EXPORT_REASON_MIN_LENGTH = 5;
+
+export function isDataExportPackageType(value: unknown): value is DataExportPackageType {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(DATA_EXPORT_PACKAGE_CATALOG, value);
+}
 
 export function canAccessDataExportTab(subject: PermissionCheckSubject): boolean {
   if (typeof subject === "string") {
@@ -219,116 +165,68 @@ export function canRequestDataExports(subject: PermissionCheckSubject): boolean 
   );
 }
 
+/**
+ * Admins and the Superadmin may always download. Anyone else may download only an
+ * approved request that they submitted themselves (matched by account id).
+ */
 export function canDownloadExportRequest(
   request: DataExportRequest,
-  actor: {
-    role: UserRole;
-    roles?: readonly string[];
-    permissions?: readonly string[];
-    isSuperadmin?: boolean;
-    username: string;
-  },
+  actor: Exclude<PermissionCheckSubject, UserRole> & { id: string },
 ): boolean {
-  if (actor.isSuperadmin || actor.role === "admin" || actor.roles?.includes("admin")) return true;
+  if (subjectIsAdminOrSuperadmin(actor)) return true;
   if (request.status !== "approved") return false;
-  return (
-    request.requestedByRole === actor.role ||
-    request.requestedByUsername.toLowerCase() === actor.username.toLowerCase()
-  );
+  return Boolean(actor.id) && request.requestedByUserId === actor.id;
 }
 
-export function readExportRequests(): DataExportRequest[] {
-  if (typeof window === "undefined") {
-    return INITIAL_EXPORT_REQUESTS.map((r) => ({ ...r }));
-  }
-  try {
-    const raw = window.localStorage.getItem(EXPORT_REQUESTS_STORAGE_KEY);
-    if (!raw) {
-      window.localStorage.setItem(
-        EXPORT_REQUESTS_STORAGE_KEY,
-        JSON.stringify(INITIAL_EXPORT_REQUESTS),
-      );
-      return INITIAL_EXPORT_REQUESTS.map((r) => ({ ...r }));
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return INITIAL_EXPORT_REQUESTS.map((r) => ({ ...r }));
-    }
-    return parsed as DataExportRequest[];
-  } catch {
-    return INITIAL_EXPORT_REQUESTS.map((r) => ({ ...r }));
-  }
-}
-
-export function writeExportRequests(requests: DataExportRequest[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(EXPORT_REQUESTS_STORAGE_KEY, JSON.stringify(requests));
-    window.dispatchEvent(new CustomEvent(ROUTEX_EXPORT_REQUESTS_CHANGED));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export function createDataExportRequest(input: {
+/** Builds a new pending request. Validation of the inputs is the caller's job. */
+export function buildDataExportRequest(input: {
+  id: string;
+  now: string;
   packageType: DataExportPackageType;
-  requestedByUsername: string;
-  requestedByFullName: string;
-  requestedByRole: "operations" | "finance";
+  requestedBy: { id: string; username: string; fullName: string; role: UserRole };
   reason: string;
   dateFrom: string | null;
   dateTo: string | null;
   periodLabel: string;
 }): DataExportRequest {
-  const pkg = DATA_EXPORT_PACKAGE_CATALOG[input.packageType];
-  const newReq: DataExportRequest = {
-    id: `exp-req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  return {
+    id: input.id,
     packageType: input.packageType,
-    packageLabel: pkg.title,
-    requestedByUsername: input.requestedByUsername,
-    requestedByFullName: input.requestedByFullName,
-    requestedByRole: input.requestedByRole,
+    packageLabel: DATA_EXPORT_PACKAGE_CATALOG[input.packageType].title,
+    requestedByUserId: input.requestedBy.id,
+    requestedByUsername: input.requestedBy.username,
+    requestedByFullName: input.requestedBy.fullName,
+    requestedByRole: input.requestedBy.role,
     reason: input.reason.trim(),
     dateFrom: input.dateFrom,
     dateTo: input.dateTo,
     periodLabel: input.periodLabel,
     status: "pending",
-    requestedAt: new Date().toISOString(),
+    requestedAt: input.now,
     reviewedByUsername: null,
     reviewedAt: null,
     reviewNotes: null,
   };
-  const current = readExportRequests();
-  writeExportRequests([newReq, ...current]);
-  return newReq;
 }
 
-export function reviewDataExportRequest(input: {
-  requestId: string;
-  decision: "approved" | "rejected";
-  reviewerRole: UserRole;
-  reviewerUsername: string;
-  reviewNotes?: string;
-}): DataExportRequest {
-  if (!canApproveDataExports(input.reviewerRole)) {
-    throw new Error("Only Admin can approve or reject data export requests.");
+/** Applies an Admin decision. Only pending requests can be decided. */
+export function applyDataExportDecision(
+  request: DataExportRequest,
+  input: { decision: "approved" | "rejected"; reviewerUsername: string; reviewNotes?: string | null; now: string },
+): { ok: true; request: DataExportRequest } | { ok: false; message: string } {
+  if (request.status !== "pending") {
+    return { ok: false, message: `This request was already ${request.status}.` };
   }
-  const current = readExportRequests();
-  const idx = current.findIndex((r) => r.id === input.requestId);
-  if (idx < 0) {
-    throw new Error("Export request not found.");
-  }
-  const updated: DataExportRequest = {
-    ...current[idx],
-    status: input.decision,
-    reviewedByUsername: input.reviewerUsername,
-    reviewedAt: new Date().toISOString(),
-    reviewNotes: input.reviewNotes?.trim() || null,
+  return {
+    ok: true,
+    request: {
+      ...request,
+      status: input.decision,
+      reviewedByUsername: input.reviewerUsername,
+      reviewedAt: input.now,
+      reviewNotes: input.reviewNotes?.trim() || null,
+    },
   };
-  const next = [...current];
-  next[idx] = updated;
-  writeExportRequests(next);
-  return updated;
 }
 
 export function buildScopedExportPayload(input: {
@@ -711,480 +609,6 @@ export function generateDatabaseSqlDump(payload: ScopedExportPayload): string {
   lines.push("");
   lines.push("COMMIT;");
   return lines.join("\n");
-}
-
-export function generateWorkingWebsiteHtml(payload: ScopedExportPayload): string {
-  const safeJson = JSON.stringify(payload).replace(/</g, "\\u003c");
-  return `<!DOCTYPE html>
-<html lang="en" data-theme="light">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RouteX Working Website Snapshot · ${payload.periodLabel}</title>
-  <style>
-    :root {
-      --bg: #f6f7f9;
-      --surface: #ffffff;
-      --surface-subtle: #f8fafc;
-      --text: #15201d;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #b45309;
-      --accent-soft: #fffbeb;
-      --success: #059669;
-      --warning: #d97706;
-      --danger: #dc2626;
-    }
-    html[data-theme="dark"] {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-subtle: #1a2333;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --border: #263246;
-      --accent: #f59e0b;
-      --accent-soft: rgba(245, 158, 11, 0.14);
-      --success: #10b981;
-      --warning: #fbbf24;
-      --danger: #f87171;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Readex Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      min-height: 100vh;
-    }
-    .sidebar {
-      width: 240px;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      padding: 20px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .brand {
-      padding: 8px 10px 16px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 10px;
-    }
-    .brand strong { display: block; font-size: 16px; color: var(--accent); letter-spacing: -0.02em; }
-    .brand small { font-size: 11px; color: var(--muted); }
-    .nav-btn {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding: 10px 12px;
-      border: none;
-      border-radius: 8px;
-      background: transparent;
-      color: var(--text);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-    }
-    .nav-btn:hover { background: var(--surface-subtle); }
-    .nav-btn.active { background: var(--accent-soft); color: var(--accent); }
-    .main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-    .topbar {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 28px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .period-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .theme-btn {
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .content { padding: 24px 28px; max-width: 1280px; width: 100%; margin: 0 auto; }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px;
-      margin-bottom: 22px;
-    }
-    .kpi-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-    }
-    .kpi-card span { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-    .kpi-card strong { display: block; font-size: 22px; margin: 6px 0 4px; }
-    .kpi-card small { font-size: 11.5px; color: var(--muted); }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px 20px;
-      margin-bottom: 20px;
-    }
-    .toolbar {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-    .search-input, .select-input {
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
-      color: var(--text);
-      font-size: 13px;
-    }
-    .search-input { min-width: 260px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-    tr.clickable-row { cursor: pointer; }
-    tr.clickable-row:hover { background: var(--surface-subtle); }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .badge.success { background: rgba(16, 185, 129, 0.14); color: var(--success); }
-    .badge.warning { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.55);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      max-width: 720px;
-      width: 100%;
-      max-height: 85vh;
-      overflow-y: auto;
-      padding: 22px;
-    }
-    .view-section { display: none; }
-    .view-section.active { display: block; }
-  </style>
-</head>
-<body>
-  <aside class="sidebar">
-    <div class="brand">
-      <strong>RouteX Snapshot</strong>
-      <small>Redeemed Route Logistics Inc.</small>
-    </div>
-    <button class="nav-btn active" onclick="switchView('dashboard', this)">Dashboard</button>
-    <button class="nav-btn" onclick="switchView('deliveries', this)">Deliveries (<span id="nav-deliv-count">0</span>)</button>
-    <button class="nav-btn" onclick="switchView('trucks', this)">Trucks & Crew</button>
-    <button class="nav-btn" onclick="switchView('finance', this)">Company Finance</button>
-    <button class="nav-btn" onclick="switchView('pods', this)">POD Documents</button>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <div>
-        <strong>Interactive Website Recreation</strong>
-        <span style="color: var(--muted); font-size: 12px; margin-left: 8px;">Exported by @${payload.generatedBy}</span>
-      </div>
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <span class="period-pill">Date Filter: ${payload.periodLabel}</span>
-        <button class="theme-btn" onclick="toggleTheme()">Toggle Dark / Light</button>
-      </div>
-    </header>
-
-    <div class="content">
-      <!-- DASHBOARD VIEW -->
-      <section id="view-dashboard" class="view-section active">
-        <h2 style="margin-top: 0;">Executive Overview (${payload.periodLabel})</h2>
-        <div class="kpi-grid" id="dashboard-kpis"></div>
-        <div class="card">
-          <h3 style="margin-top: 0;">Recent Deliveries in Period</h3>
-          <div style="overflow-x: auto;">
-            <table id="dashboard-recent-table">
-              <thead>
-                <tr>
-                  <th>Waybill</th>
-                  <th>Date</th>
-                  <th>Client</th>
-                  <th>Truck</th>
-                  <th>Drop-offs</th>
-                  <th>Revenue</th>
-                  <th>Expenses</th>
-                  <th>Net Profit</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- DELIVERIES VIEW -->
-      <section id="view-deliveries" class="view-section">
-        <h2 style="margin-top: 0;">Deliveries Ledger (${payload.periodLabel})</h2>
-        <div class="card">
-          <div class="toolbar">
-            <input type="text" id="deliv-search" class="search-input" placeholder="Search waybill, client, truck, driver, store…" oninput="renderDeliveries()" />
-            <select id="deliv-status" class="select-input" onchange="renderDeliveries()">
-              <option value="all">All Statuses</option>
-              <option value="finalized">Finalized Only</option>
-              <option value="incomplete">Incomplete Only</option>
-            </select>
-          </div>
-          <div style="overflow-x: auto;">
-            <table id="deliveries-table">
-              <thead>
-                <tr>
-                  <th>Waybill</th>
-                  <th>Date</th>
-                  <th>Client</th>
-                  <th>Truck</th>
-                  <th>Driver / Helper</th>
-                  <th>Drop-offs</th>
-                  <th>Revenue</th>
-                  <th>Expenses</th>
-                  <th>Net Profit</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- TRUCKS VIEW -->
-      <section id="view-trucks" class="view-section">
-        <h2 style="margin-top: 0;">Truck Profitability (${payload.periodLabel})</h2>
-        <div class="card">
-          <div style="overflow-x: auto;">
-            <table id="trucks-table">
-              <thead>
-                <tr>
-                  <th>Plate Number</th>
-                  <th>Finalized Trips</th>
-                  <th>Revenue</th>
-                  <th>Delivery Expenses</th>
-                  <th>Net Profit</th>
-                  <th>Margin</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- FINANCE VIEW -->
-      <section id="view-finance" class="view-section">
-        <h2 style="margin-top: 0;">Company Operating Expenses (${payload.periodLabel})</h2>
-        <div class="card">
-          <div style="overflow-x: auto;">
-            <table id="finance-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th>Notes</th>
-                  <th>Recorded By</th>
-                  <th>Amount</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- PODS VIEW -->
-      <section id="view-pods" class="view-section">
-        <h2 style="margin-top: 0;">Store Drop-offs & POD Status (${payload.periodLabel})</h2>
-        <div class="card">
-          <div style="overflow-x: auto;">
-            <table id="pods-table">
-              <thead>
-                <tr>
-                  <th>Waybill</th>
-                  <th>Date</th>
-                  <th>Stop #</th>
-                  <th>Store Name</th>
-                  <th>Destination Area</th>
-                  <th>Entry Fee</th>
-                  <th>POD Status</th>
-                  <th>Document Ref</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
-
-  <!-- DELIVERY DETAIL MODAL -->
-  <div id="detail-modal-backdrop" class="modal-backdrop" onclick="closeModal(event)">
-    <div class="modal" onclick="event.stopPropagation()">
-      <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 14px;">
-        <div>
-          <h3 id="modal-title" style="margin: 0;">Delivery Details</h3>
-          <small id="modal-subtitle" style="color: var(--muted);"></small>
-        </div>
-        <button class="theme-btn" onclick="document.getElementById('detail-modal-backdrop').classList.remove('open')">Close ×</button>
-      </div>
-      <div id="modal-body"></div>
-    </div>
-  </div>
-
-  <script>
-    const SNAPSHOT = ${safeJson};
-    const peso = (n) => n == null ? "—" : "₱" + Number(n).toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-
-    function toggleTheme() {
-      const html = document.documentElement;
-      html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    }
-
-    function switchView(viewId, btn) {
-      document.querySelectorAll(".view-section").forEach((el) => el.classList.remove("active"));
-      document.getElementById("view-" + viewId).classList.add("active");
-      document.querySelectorAll(".nav-btn").forEach((el) => el.classList.remove("active"));
-      if (btn) btn.classList.add("active");
-    }
-
-    function openDeliveryModal(id) {
-      const d = SNAPSHOT.deliveries.find((item) => item.id === id);
-      if (!d) return;
-      document.getElementById("modal-title").textContent = d.waybillNumber + " · " + d.clientName;
-      document.getElementById("modal-subtitle").textContent = d.deliveryDate + " · Truck " + d.plateNumber + " (" + d.truckType + ", " + d.truckTemperature + ")";
-      const stopsHtml = d.dropoffs.map((s) =>
-        "<li><strong>#" + s.sequence + " " + s.storeName + "</strong> (" + s.destinationArea + ") — Entry Fee: " + peso(s.entryFee || 0) + " · POD: " + (s.podSubmitted ? s.documentRef : "Missing") + "</li>"
-      ).join("");
-      document.getElementById("modal-body").innerHTML =
-        "<p><strong>Origin:</strong> " + d.origin + " (" + d.distanceKm + " km · Fuel Rate: " + peso(d.fuelRate) + "/L)</p>" +
-        "<p><strong>Crew:</strong> Driver: " + (d.driverName || "—") + " · Helper: " + (d.helperName || "—") + "</p>" +
-        "<p><strong>Financials:</strong> Revenue: " + peso(d.deliveryRate) + " · Total Expenses: " + peso(d.totalExpenses) + " · Net Profit: <strong>" + peso(d.netIncome) + "</strong></p>" +
-        "<p><strong>Expense Breakdown:</strong> Diesel: " + peso(d.expenses.dieselExpenses) + ", Tolls: " + peso(d.expenses.tollGateExpenses) + ", Entry Fees: " + peso(d.expenses.entryFees) + ", Driver: " + peso((d.expenses.driverDailyRate || 0) + (d.expenses.driverAllowance || 0)) + ", Helper: " + peso((d.expenses.helperDailyRate || 0) + (d.expenses.helperAllowance || 0)) + ", Other: " + peso(d.expenses.otherExpenses) + "</p>" +
-        "<h4>Store Drop-offs (" + d.dropoffs.length + ")</h4><ul>" + stopsHtml + "</ul>";
-      document.getElementById("detail-modal-backdrop").classList.add("open");
-    }
-
-    function closeModal(e) {
-      document.getElementById("detail-modal-backdrop").classList.remove("open");
-    }
-
-    function renderDeliveries() {
-      const q = (document.getElementById("deliv-search").value || "").toLowerCase().trim();
-      const status = document.getElementById("deliv-status").value;
-      const rows = SNAPSHOT.deliveries.filter((d) => {
-        if (status === "finalized" && d.financialState !== "finalized") return false;
-        if (status === "incomplete" && d.financialState === "finalized") return false;
-        if (!q) return true;
-        const hay = [d.waybillNumber, d.clientName, d.plateNumber, d.driverName, d.helperName, ...d.dropoffs.map((s) => s.storeName)].join(" ").toLowerCase();
-        return hay.includes(q);
-      });
-      const tbody = document.querySelector("#deliveries-table tbody");
-      tbody.innerHTML = rows.map((d) =>
-        "<tr class='clickable-row' onclick=\\"openDeliveryModal('" + d.id + "')\\">" +
-        "<td><strong>" + d.waybillNumber + "</strong></td>" +
-        "<td>" + d.deliveryDate + "</td>" +
-        "<td>" + d.clientName + "</td>" +
-        "<td>" + d.plateNumber + "</td>" +
-        "<td>" + (d.driverName || "—") + "<br/><small style='color:var(--muted)'>" + (d.helperName || "—") + "</small></td>" +
-        "<td>" + getTripTotalDropoffs(d.dropoffs) + "</td>" +
-        "<td>" + peso(d.deliveryRate) + "</td>" +
-        "<td>" + peso(d.totalExpenses) + "</td>" +
-        "<td><strong>" + peso(d.netIncome) + "</strong></td>" +
-        "<td><span class='badge " + (d.financialState === "finalized" ? "success" : "warning") + "'>" + d.financialState + "</span></td>" +
-        "</tr>"
-      ).join("");
-    }
-
-    function init() {
-      document.getElementById("nav-deliv-count").textContent = SNAPSHOT.deliveries.length;
-      const s = SNAPSHOT.summary;
-      document.getElementById("dashboard-kpis").innerHTML = [
-        { label: "Delivery Revenue", val: peso(s.deliveryRevenue), sub: s.finalizedDeliveries + " finalized trips · " + s.totalDropoffs + " stops" },
-        { label: "Delivery Expenses", val: peso(s.deliveryExpenses), sub: "Direct trip operating costs" },
-        { label: "Company Expenses", val: peso(s.companyExpenses), sub: SNAPSHOT.companyExpenses.length + " company expense records" },
-        { label: "Company Net Profit", val: peso(s.companyNetProfit), sub: s.companyProfitMargin != null ? s.companyProfitMargin.toFixed(1) + "% net margin" : "—" }
-      ].map((k) => "<div class='kpi-card'><span>" + k.label + "</span><strong>" + k.val + "</strong><small>" + k.sub + "</small></div>").join("");
-
-      document.querySelector("#dashboard-recent-table tbody").innerHTML = SNAPSHOT.deliveries.slice(0, 10).map((d) =>
-        "<tr class='clickable-row' onclick=\\"openDeliveryModal('" + d.id + "')\\">" +
-        "<td><strong>" + d.waybillNumber + "</strong></td><td>" + d.deliveryDate + "</td><td>" + d.clientName + "</td><td>" + d.plateNumber + "</td><td>" + getTripTotalDropoffs(d.dropoffs) + "</td><td>" + peso(d.deliveryRate) + "</td><td>" + peso(d.totalExpenses) + "</td><td><strong>" + peso(d.netIncome) + "</strong></td><td><span class='badge " + (d.financialState === "finalized" ? "success" : "warning") + "'>" + d.financialState + "</span></td></tr>"
-      ).join("");
-
-      renderDeliveries();
-
-      const truckMap = {};
-      SNAPSHOT.deliveries.filter((d) => d.financialState === "finalized").forEach((d) => {
-        if (!truckMap[d.plateNumber]) truckMap[d.plateNumber] = { plate: d.plateNumber, trips: 0, rev: 0, exp: 0 };
-        truckMap[d.plateNumber].trips += 1;
-        truckMap[d.plateNumber].rev += d.deliveryRate || 0;
-        truckMap[d.plateNumber].exp += d.totalExpenses || 0;
-      });
-      document.querySelector("#trucks-table tbody").innerHTML = Object.values(truckMap).map((t) => {
-        const net = t.rev - t.exp;
-        const margin = t.rev > 0 ? ((net / t.rev) * 100).toFixed(1) + "%" : "—";
-        return "<tr><td><strong>" + t.plate + "</strong></td><td>" + t.trips + "</td><td>" + peso(t.rev) + "</td><td>" + peso(t.exp) + "</td><td><strong>" + peso(net) + "</strong></td><td>" + margin + "</td></tr>";
-      }).join("");
-
-      document.querySelector("#finance-table tbody").innerHTML = SNAPSHOT.companyExpenses.map((e) =>
-        "<tr><td>" + e.expenseDate + "</td><td><strong>" + e.description + "</strong></td><td>" + (e.notes || "—") + "</td><td>@" + (e.createdBy || "system") + "</td><td><strong>" + peso(e.amount) + "</strong></td></tr>"
-      ).join("");
-
-      document.querySelector("#pods-table tbody").innerHTML = SNAPSHOT.deliveries.flatMap((d) =>
-        d.dropoffs.map((stop) =>
-          "<tr><td><strong>" + d.waybillNumber + "</strong></td><td>" + d.deliveryDate + "</td><td>#" + stop.sequence + "</td><td>" + stop.storeName + "</td><td>" + stop.destinationArea + "</td><td>" + peso(stop.entryFee || 0) + "</td><td><span class='badge " + (stop.podSubmitted ? "success" : "warning") + "'>" + (stop.podSubmitted ? "Attached" : "Missing") + "</span></td><td>" + (stop.documentRef || "—") + "</td></tr>"
-        )
-      ).join("");
-    }
-    init();
-  </script>
-</body>
-</html>`;
 }
 
 /**
@@ -1882,10 +1306,8 @@ export function triggerExportPackageDownload(
     content = generateDatasetsCsvBundle(payload);
   } else if (packageType === "database_json") {
     content = generateDatabaseJsonDump(payload);
-  } else if (packageType === "database_sql") {
-    content = generateDatabaseSqlDump(payload);
   } else {
-    content = generateWorkingWebsiteHtml(payload);
+    content = generateDatabaseSqlDump(payload);
   }
 
   if (typeof window !== "undefined" && typeof document !== "undefined") {

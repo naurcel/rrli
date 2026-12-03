@@ -9,18 +9,24 @@ import {
   canApproveDataExports,
   canDownloadExportRequest,
   canRequestDataExports,
-  createDataExportRequest,
+  applyDataExportDecision,
+  buildDataExportRequest,
   generateDatabaseJsonDump,
   generateDatabaseSqlDump,
   generateDatasetsCsvBundle,
   generateDatasetsXlsxWorkbook,
-  generateWorkingWebsiteHtml,
-  reviewDataExportRequest,
 } from "./data-export-engine.ts";
 import {
   parseArchiveMachineText,
   parseArchiveMachineWorkbook,
 } from "../archive/archive-machine.ts";
+import {
+  clearDataExportRequestsForTesting,
+  getDataExportRequest,
+  insertDataExportRequest,
+  listDataExportRequests,
+  saveDataExportDecision,
+} from "./server/data-export-request-store.ts";
 
 const allMockDeliveries = listSmallMockDeliveryRecords({ page: 1, pageSize: 100 }).items;
 
@@ -48,7 +54,7 @@ test("buildScopedExportPayload strictly filters deliveries and company expenses 
   assert.ok(octPayload.summary.companyNetProfit > 0);
 });
 
-test("generateDatasetsCsvBundle, generateDatabaseJsonDump, generateDatabaseSqlDump, and generateWorkingWebsiteHtml produce valid date-filtered exports", () => {
+test("generateDatasetsCsvBundle, generateDatabaseJsonDump, and generateDatabaseSqlDump produce valid date-filtered exports", () => {
   const payload = buildScopedExportPayload({
     deliveries: allMockDeliveries,
     companyExpenses: SMALL_MOCK_COMPANY_EXPENSES,
@@ -75,12 +81,6 @@ test("generateDatasetsCsvBundle, generateDatabaseJsonDump, generateDatabaseSqlDu
   assert.ok(sqlDump.includes("INSERT INTO public.delivery_dropoffs"));
   assert.ok(sqlDump.includes("INSERT INTO public.company_expenses"));
 
-  const htmlWebsite = generateWorkingWebsiteHtml(payload);
-  assert.ok(htmlWebsite.includes("<!DOCTYPE html>"));
-  assert.ok(htmlWebsite.includes("Interactive Website Recreation"));
-  assert.ok(htmlWebsite.includes("Nov 1, 2026 - Nov 30, 2026"));
-  assert.ok(htmlWebsite.includes("const SNAPSHOT ="));
-
   const xlsxBytes = generateDatasetsXlsxWorkbook(payload);
   assert.ok(xlsxBytes instanceof Uint8Array);
   assert.ok(xlsxBytes.length > 1000, "Should generate multi-sheet XLSX binary workbook");
@@ -90,11 +90,6 @@ test("generateDatasetsCsvBundle, generateDatabaseJsonDump, generateDatabaseSqlDu
   assert.equal(jsonArchive.archiveYear, 2026);
   assert.equal(jsonArchive.deliveries.length, payload.deliveries.length);
   assert.equal(jsonArchive.companyExpenses.length, payload.companyExpenses.length);
-
-  const htmlArchive = parseArchiveMachineText(htmlWebsite, "archive-2026.html");
-  assert.equal(htmlArchive.archiveYear, 2026);
-  assert.equal(htmlArchive.deliveries.length, payload.deliveries.length);
-  assert.equal(htmlArchive.companyExpenses.length, payload.companyExpenses.length);
 
   const sqlArchive = parseArchiveMachineText(sqlDump, "archive-2026.sql");
   assert.equal(sqlArchive.archiveYear, 2026);
@@ -126,40 +121,79 @@ test("enforces Admin-only approval governance for Operations and Finance export 
   assert.equal(canRequestDataExports("finance"), true);
   assert.equal(canRequestDataExports("admin"), false);
 
-  const req = createDataExportRequest({
-    packageType: "website_recreation",
-    requestedByUsername: "operations",
-    requestedByFullName: "Operations User",
-    requestedByRole: "operations",
-    reason: "Offline field verification for November dispatches.",
+  const opsUser = { id: "usr-ops-1", role: "operations" as const };
+  const otherOpsUser = { id: "usr-ops-2", role: "operations" as const };
+  const financeUser = { id: "usr-fin-1", role: "finance" as const };
+  const adminUser = { id: "usr-adm-1", role: "admin" as const };
+
+  const req = buildDataExportRequest({
+    id: "exp-req-test-1",
+    now: "2026-11-18T08:00:00.000Z",
+    packageType: "datasets_xlsx",
+    requestedBy: { id: opsUser.id, username: "operations", fullName: "Operations User", role: "operations" },
+    reason: "  Offline field verification for November dispatches.  ",
     dateFrom: "2026-11-01",
     dateTo: "2026-11-18",
     periodLabel: "Nov 1, 2026 - Nov 18, 2026",
   });
+  assert.equal(req.status, "pending");
+  assert.equal(req.requestedByUserId, opsUser.id);
+  assert.equal(req.reason, "Offline field verification for November dispatches.");
 
-  // Pending request cannot be downloaded by operations or finance yet
-  assert.equal(canDownloadExportRequest(req, { role: "operations", username: "operations" }), false);
-  assert.equal(canDownloadExportRequest(req, { role: "finance", username: "finance" }), false);
-  assert.equal(canDownloadExportRequest(req, { role: "admin", username: "admin" }), true);
+  // Pending: nobody but an Admin can download
+  assert.equal(canDownloadExportRequest(req, opsUser), false);
+  assert.equal(canDownloadExportRequest(req, financeUser), false);
+  assert.equal(canDownloadExportRequest(req, adminUser), true);
 
-  // Operations or Finance cannot self-approve
-  assert.throws(() =>
-    reviewDataExportRequest({
-      requestId: req.id,
-      decision: "approved",
-      reviewerRole: "operations",
-      reviewerUsername: "operations",
-    }),
-  );
+  const approved = applyDataExportDecision(req, {
+    decision: "approved",
+    reviewerUsername: "admin",
+    reviewNotes: "OK",
+    now: "2026-11-18T09:00:00.000Z",
+  });
+  assert.equal(approved.ok, true);
+  if (!approved.ok) return;
 
-  // Once approved by Admin, requester can download
-  const approvedReq = { ...req, status: "approved" as const, reviewedByUsername: "admin" };
-  assert.equal(
-    canDownloadExportRequest(approvedReq, { role: "operations", username: "operations" }),
-    true,
-  );
-  assert.equal(
-    canDownloadExportRequest(approvedReq, { role: "finance", username: "finance" }),
-    false,
-  );
+  // Approved: only the requester (by account id) can download, not others with the same role
+  assert.equal(canDownloadExportRequest(approved.request, opsUser), true);
+  assert.equal(canDownloadExportRequest(approved.request, otherOpsUser), false);
+  assert.equal(canDownloadExportRequest(approved.request, financeUser), false);
+
+  // A decided request cannot be decided again
+  const again = applyDataExportDecision(approved.request, {
+    decision: "rejected",
+    reviewerUsername: "admin",
+    now: "2026-11-18T10:00:00.000Z",
+  });
+  assert.equal(again.ok, false);
+
+});
+
+test("data export request store is shared server-side, scoped per requester, and decides only once", async () => {
+  clearDataExportRequestsForTesting();
+  const base = {
+    packageType: "database_json" as const,
+    reason: "Month-end archive",
+    dateFrom: "2026-11-01",
+    dateTo: "2026-11-30",
+    periodLabel: "Nov 2026",
+  };
+  const a = buildDataExportRequest({ ...base, id: "exp-a", now: "2026-11-30T01:00:00.000Z", requestedBy: { id: "u-ops", username: "operations", fullName: "Ops", role: "operations" } });
+  const b = buildDataExportRequest({ ...base, id: "exp-b", now: "2026-11-30T02:00:00.000Z", requestedBy: { id: "u-fin", username: "finance", fullName: "Fin", role: "finance" } });
+  await insertDataExportRequest(a);
+  await insertDataExportRequest(b);
+
+  // Admin view: everything, newest first. Requester view: only their own.
+  assert.deepEqual((await listDataExportRequests()).map((r) => r.id), ["exp-b", "exp-a"]);
+  assert.deepEqual((await listDataExportRequests({ requestedByUserId: "u-ops" })).map((r) => r.id), ["exp-a"]);
+
+  const decided = applyDataExportDecision(a, { decision: "approved", reviewerUsername: "admin", now: "2026-11-30T03:00:00.000Z" });
+  assert.equal(decided.ok, true);
+  if (!decided.ok) return;
+  assert.equal(await saveDataExportDecision(decided.request), true);
+  // Second save of a decision for the same request is refused (already decided)
+  assert.equal(await saveDataExportDecision({ ...decided.request, status: "rejected" }), false);
+  assert.equal((await getDataExportRequest("exp-a"))?.status, "approved");
+  assert.equal(await getDataExportRequest("missing"), null);
+  clearDataExportRequestsForTesting();
 });

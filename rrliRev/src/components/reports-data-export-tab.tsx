@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Table, FileSpreadsheet, FileCode2, Database, Globe, Download, Send, Check, X, RotateCcw, Archive, Upload } from "lucide-react";
+import { Table, FileSpreadsheet, FileCode2, Database, Download, Send, Check, X, RotateCcw, Archive, Upload } from "lucide-react";
 
 import { useSearchBuffer } from "@/components/search-buffer";
 import {
@@ -29,9 +29,8 @@ import {
   canApproveDataExports,
   canDownloadExportRequest,
   canRequestDataExports,
-  createDataExportRequest,
-  readExportRequests,
-  reviewDataExportRequest,
+  DATA_EXPORT_REASON_MIN_LENGTH,
+  LEGACY_EXPORT_REQUESTS_STORAGE_KEY,
   ROUTEX_EXPORT_REQUESTS_CHANGED,
   triggerExportPackageDownload,
   type DataExportPackageType,
@@ -53,7 +52,6 @@ const PACKAGE_ORDER: readonly DataExportPackageType[] = [
   "datasets_csv",
   "database_json",
   "database_sql",
-  "website_recreation",
 ];
 
 const SIMPLIFIED_PACKAGES: Record<
@@ -89,12 +87,6 @@ const SIMPLIFIED_PACKAGES: Record<
     ext: "sql",
     icon: (size = 18) => <Database size={size} strokeWidth={1.8} aria-hidden="true" />,
   },
-  website_recreation: {
-    title: "Offline Web App",
-    description: "Standalone interactive dashboard with preloaded data.",
-    ext: "html",
-    icon: (size = 18) => <Globe size={size} strokeWidth={1.8} aria-hidden="true" />,
-  },
 };
 
 export function ReportsDataExportTab({
@@ -108,7 +100,10 @@ export function ReportsDataExportTab({
 }: ReportsDataExportTabProps) {
   const router = useRouter();
   const { setRange } = useGlobalDateRange();
-  const [requests, setRequests] = useState<DataExportRequest[]>(() => readExportRequests());
+  const [requests, setRequests] = useState<DataExportRequest[]>([]);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [submittingRequest, setSubmittingRequest] = useState(false);
   const [archiveSnapshot, setArchiveSnapshot] = useState<ArchiveMachineSnapshot | null>(() =>
     readArchiveMachineSnapshot(),
   );
@@ -127,20 +122,42 @@ export function ReportsDataExportTab({
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [reviewNoteDrafts, setReviewNoteDrafts] = useState<Record<string, string>>({});
 
+  async function loadRequests() {
+    try {
+      const res = await fetch("/api/reports/export-requests", { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: true; requests: DataExportRequest[] }
+        | { ok: false; message?: string }
+        | null;
+      if (!res.ok || !data || !data.ok) {
+        setRequestsError((data && !data.ok && data.message) || "Could not load export requests.");
+        return;
+      }
+      setRequests(data.requests);
+      setRequestsError(null);
+    } catch {
+      setRequestsError("Could not load export requests.");
+    }
+  }
+
   useEffect(() => {
-    setRequests(readExportRequests());
+    // Requests used to live only in this browser; remove that stale copy (and its demo entries).
+    try {
+      window.localStorage.removeItem(LEGACY_EXPORT_REQUESTS_STORAGE_KEY);
+    } catch {
+      // Storage unavailable
+    }
+    void loadRequests();
     setArchiveSnapshot(readArchiveMachineSnapshot());
-    const sync = () => {
-      setRequests(readExportRequests());
-      setArchiveSnapshot(readArchiveMachineSnapshot());
-    };
-    window.addEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, sync);
-    window.addEventListener(ROUTEX_ARCHIVE_MACHINE_CHANGED, sync);
-    window.addEventListener("storage", sync);
+    const syncArchive = () => setArchiveSnapshot(readArchiveMachineSnapshot());
+    const syncRequests = () => void loadRequests();
+    window.addEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, syncRequests);
+    window.addEventListener(ROUTEX_ARCHIVE_MACHINE_CHANGED, syncArchive);
+    window.addEventListener("storage", syncArchive);
     return () => {
-      window.removeEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, sync);
-      window.removeEventListener(ROUTEX_ARCHIVE_MACHINE_CHANGED, sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener(ROUTEX_EXPORT_REQUESTS_CHANGED, syncRequests);
+      window.removeEventListener(ROUTEX_ARCHIVE_MACHINE_CHANGED, syncArchive);
+      window.removeEventListener("storage", syncArchive);
     };
   }, []);
 
@@ -212,9 +229,9 @@ export function ReportsDataExportTab({
     toast.info("Returned to Live Workspace");
   }
 
-  const isAdmin = canApproveDataExports(actor.role);
-  const canRequest = canRequestDataExports(actor.role);
-  const hasAccess = canAccessDataExportTab(actor.role);
+  const isAdmin = canApproveDataExports(actor);
+  const canRequest = canRequestDataExports(actor);
+  const hasAccess = canAccessDataExportTab(actor);
 
   const activeScopedPayload = useMemo(
     () =>
@@ -230,13 +247,8 @@ export function ReportsDataExportTab({
   );
 
   const visibleRequests = useMemo(() => {
-    const base = isAdmin
-      ? requests
-      : requests.filter(
-          (r) =>
-            r.requestedByRole === actor.role ||
-            r.requestedByUsername.toLowerCase() === actor.username.toLowerCase(),
-        );
+    // The server returns only the actor's own requests unless the actor is an Admin.
+    const base = requests;
     const filteredByStatus = statusFilter === "all" ? base : base.filter((r) => r.status === statusFilter);
     const q = debouncedExportSearch.trim().toLowerCase();
     if (!q) return filteredByStatus;
@@ -249,23 +261,17 @@ export function ReportsDataExportTab({
       (r.reviewNotes && r.reviewNotes.toLowerCase().includes(q)) ||
       r.status.toLowerCase().includes(q)
     );
-  }, [requests, isAdmin, actor.role, actor.username, statusFilter, debouncedExportSearch]);
+  }, [requests, statusFilter, debouncedExportSearch]);
 
   const counts = useMemo(() => {
-    const base = isAdmin
-      ? requests
-      : requests.filter(
-          (r) =>
-            r.requestedByRole === actor.role ||
-            r.requestedByUsername.toLowerCase() === actor.username.toLowerCase(),
-        );
+    const base = requests;
     return {
       all: base.length,
       pending: base.filter((r) => r.status === "pending").length,
       approved: base.filter((r) => r.status === "approved").length,
       rejected: base.filter((r) => r.status === "rejected").length,
     };
-  }, [requests, isAdmin, actor.role, actor.username]);
+  }, [requests]);
 
   function handleDirectDownload(packageType: DataExportPackageType) {
     const filename = triggerExportPackageDownload(packageType, activeScopedPayload);
@@ -276,9 +282,28 @@ export function ReportsDataExportTab({
     });
   }
 
-  function handleDownloadApprovedRequest(req: DataExportRequest) {
-    if (!canDownloadExportRequest(req, { role: actor.role, username: actor.username })) {
+  async function handleDownloadApprovedRequest(req: DataExportRequest) {
+    if (!canDownloadExportRequest(req, actor)) {
       return;
+    }
+    setBusyRequestId(req.id);
+    try {
+      // The server re-checks ownership and approval, and records the download in the audit log.
+      const res = await fetch("/api/reports/export-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "download", requestId: req.id }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+      if (!res.ok || !data?.ok) {
+        toast.error(data?.message || "This export cannot be downloaded.");
+        return;
+      }
+    } catch {
+      toast.error("Could not reach the server to authorize this download.");
+      return;
+    } finally {
+      setBusyRequestId(null);
     }
     const payload = buildScopedExportPayload({
       deliveries: allDeliveries,
@@ -296,33 +321,58 @@ export function ReportsDataExportTab({
     });
   }
 
-  function handleSubmitExportRequest(e: React.FormEvent) {
+  async function handleSubmitExportRequest(e: React.FormEvent) {
     e.preventDefault();
-    if (!requestingPackage) return;
+    if (!requestingPackage || submittingRequest) return;
     if (!canRequest) {
       const err = "Only Operations and Finance accounts can request data exports.";
       setRequestError(err);
       toast.error(err);
       return;
     }
-    if (requestReason.trim().length < 5) {
-      const err = "Please enter a reason of at least 5 characters.";
+    if (requestReason.trim().length < DATA_EXPORT_REASON_MIN_LENGTH) {
+      const err = `Please enter a reason of at least ${DATA_EXPORT_REASON_MIN_LENGTH} characters.`;
       setRequestError(err);
       toast.error(err);
       return;
     }
 
-    const created = createDataExportRequest({
-      packageType: requestingPackage,
-      requestedByUsername: actor.username,
-      requestedByFullName: actor.fullName,
-      requestedByRole: actor.role as "operations" | "finance",
-      reason: requestReason.trim(),
-      dateFrom,
-      dateTo,
-      periodLabel,
-    });
-    setRequests(readExportRequests());
+    setSubmittingRequest(true);
+    let created: DataExportRequest;
+    try {
+      const res = await fetch("/api/reports/export-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          packageType: requestingPackage,
+          reason: requestReason.trim(),
+          dateFrom,
+          dateTo,
+          periodLabel,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: true; request: DataExportRequest }
+        | { ok: false; message?: string }
+        | null;
+      if (!res.ok || !data || !data.ok) {
+        const err = (data && !data.ok && data.message) || "Could not submit the export request.";
+        setRequestError(err);
+        toast.error(err);
+        return;
+      }
+      created = data.request;
+    } catch {
+      const err = "Could not reach the server. Please try again.";
+      setRequestError(err);
+      toast.error(err);
+      return;
+    } finally {
+      setSubmittingRequest(false);
+    }
+    await loadRequests();
+    window.dispatchEvent(new CustomEvent(ROUTEX_EXPORT_REQUESTS_CHANGED));
     setRequestingPackage(null);
     setRequestReason("");
     setRequestError(null);
@@ -333,21 +383,34 @@ export function ReportsDataExportTab({
     });
   }
 
-  function handleAdminDecision(req: DataExportRequest, decision: "approved" | "rejected") {
-    if (!isAdmin) return;
+  async function handleAdminDecision(req: DataExportRequest, decision: "approved" | "rejected") {
+    if (!isAdmin || busyRequestId) return;
     const note =
       reviewNoteDrafts[req.id]?.trim() ||
       (decision === "approved"
         ? "Approved by Admin."
         : "Declined by Admin.");
-    reviewDataExportRequest({
-      requestId: req.id,
-      decision,
-      reviewerRole: actor.role,
-      reviewerUsername: actor.username,
-      reviewNotes: note,
-    });
-    setRequests(readExportRequests());
+    setBusyRequestId(req.id);
+    try {
+      const res = await fetch("/api/reports/export-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "decide", requestId: req.id, decision, reviewNotes: note }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+      if (!res.ok || !data?.ok) {
+        toast.error(data?.message || "Could not save the decision.");
+        await loadRequests();
+        return;
+      }
+    } catch {
+      toast.error("Could not reach the server. Please try again.");
+      return;
+    } finally {
+      setBusyRequestId(null);
+    }
+    await loadRequests();
+    window.dispatchEvent(new CustomEvent(ROUTEX_EXPORT_REQUESTS_CHANGED));
     const meta = SIMPLIFIED_PACKAGES[req.packageType];
     const label = meta?.title ?? req.packageLabel;
     setFeedbackMessage(
@@ -454,7 +517,7 @@ export function ReportsDataExportTab({
                     r.dateFrom === dateFrom &&
                     r.dateTo === dateTo &&
                     r.status === "approved" &&
-                    canDownloadExportRequest(r, { role: actor.role, username: actor.username }),
+                    canDownloadExportRequest(r, actor),
                 )
               : null;
             const matchingPendingReq = !isAdmin
@@ -464,8 +527,7 @@ export function ReportsDataExportTab({
                     r.dateFrom === dateFrom &&
                     r.dateTo === dateTo &&
                     r.status === "pending" &&
-                    (r.requestedByRole === actor.role ||
-                      r.requestedByUsername.toLowerCase() === actor.username.toLowerCase()),
+                    r.requestedByUserId === actor.id,
                 )
               : null;
 
@@ -642,7 +704,7 @@ export function ReportsDataExportTab({
               Archive Machine
             </h2>
             <p>
-              Import any exported RouteX file (.xlsx, .csv, .json, .sql, or .html) to browse the entire website as if you were in that year and period.
+              Import any exported RouteX file (.xlsx, .csv, .json, or .sql) to browse the entire website as if you were in that year and period.
             </p>
           </div>
 
@@ -650,7 +712,7 @@ export function ReportsDataExportTab({
             <input
               ref={archiveFileInputRef}
               type="file"
-              accept=".xlsx,.xls,.csv,.json,.sql,.html"
+              accept=".xlsx,.xls,.csv,.json,.sql"
               style={{ display: "none" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -734,11 +796,11 @@ export function ReportsDataExportTab({
                       Time-Travel Snapshot Loader
                     </span>
                     <span className="export-package-ext">
-                      .xlsx · .csv · .json · .sql · .html
+                      .xlsx · .csv · .json · .sql
                     </span>
                   </div>
                   <p className="export-package-desc">
-                    Upload any previously exported Excel workbook, CSV dataset bundle, JSON database snapshot, SQL dump, or Offline Web App HTML file. RouteX will set the workspace calendar to that archive&apos;s year and populate Dashboard, Deliveries, Trucks, Finance, and Reports with the archived records without overwriting your live database.
+                    Upload any previously exported Excel workbook, CSV dataset bundle, JSON database snapshot, or SQL dump. RouteX will set the workspace calendar to that archive&apos;s year and populate Dashboard, Deliveries, Trucks, Finance, and Reports with the archived records without overwriting your live database.
                   </p>
                 </div>
               </div>
@@ -854,10 +916,7 @@ export function ReportsDataExportTab({
               ) : (
                 visibleRequests.map((req) => {
                   const meta = SIMPLIFIED_PACKAGES[req.packageType];
-                  const canDownloadThis = canDownloadExportRequest(req, {
-                    role: actor.role,
-                    username: actor.username,
-                  });
+                  const canDownloadThis = canDownloadExportRequest(req, actor);
                   return (
                     <tr key={req.id} style={{ borderBottom: "1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.06))", transition: "background-color 0.15s ease" }}>
                       <td className="export-td-requester" style={{ padding: "16px 12px", paddingLeft: "24px", verticalAlign: "middle", whiteSpace: "normal", overflowWrap: "break-word" }}>
