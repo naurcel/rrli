@@ -57,7 +57,7 @@ test("incomplete delivery detection rules: required core items vs optional suppo
   assert.equal(isDeliveryFinanciallyComplete(completeTrip), true);
   assert.deepEqual(getDeliveryIncompleteIssues(completeTrip), []);
 
-  // 1. Strict POD Rule: Absence of POD makes delivery incomplete operationally while finances remain complete
+  // 1. Strict POD Rule: Absence of POD makes delivery incomplete and excludes it from calculations
   const pendingPodTrip: typeof completeTrip = {
     ...completeTrip,
     id: "test-trip-pending-pod",
@@ -70,7 +70,7 @@ test("incomplete delivery detection rules: required core items vs optional suppo
     ],
   };
   assert.equal(isDeliveryIncomplete(pendingPodTrip), true, "Missing POD must flag delivery as incomplete");
-  assert.equal(isDeliveryFinanciallyComplete(pendingPodTrip), true, "Finances remain complete when expenses are confirmed");
+  assert.equal(isDeliveryFinanciallyComplete(pendingPodTrip), false, "Incomplete deliveries (including missing POD) must be excluded from calculations");
   const podIssues = getDeliveryIncompleteIssues(pendingPodTrip);
   assert.equal(podIssues.some((issue) => issue.toLowerCase().includes("pod")), true);
 

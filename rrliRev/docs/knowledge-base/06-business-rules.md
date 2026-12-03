@@ -158,7 +158,7 @@ RouteX enforces standard business language across all UI elements, database colu
 
 1. **Strict POD Requirement:**
    - Every non-cancelled delivery must have an uploaded Proof of Delivery (POD) on all location stops (or `podStatus === "Verified"` when no drop-offs exist).
-   - Missing PODs flag the delivery as operationally incomplete (`Missing Proof of Delivery (POD)`), while financial completeness (`isDeliveryFinanciallyComplete`) remains strictly governed by financial fields.
+   - Any incomplete delivery — whether due to missing POD or missing/unknown finances — is excluded from aggregate financial calculations until fully completed.
 2. **Two-Tier Association:**
    - **Delivery-Level Documents:** Attached to the overall trip (Master Waybill, Fuel Slip).
    - **Location-Level Documents:** Attached to a specific Location (Store POD, stamped invoice).

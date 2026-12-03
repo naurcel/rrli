@@ -51,7 +51,7 @@ test("mock profitability honors dates and excludes financially incomplete trips"
     dateFrom: "2026-10-27",
     dateTo: "2026-11-02",
   });
-  assert.equal(full.deliveries, 14);
+  assert.equal(full.deliveries, 13);
   assert.equal(full.deliveryIds.length, full.deliveries);
   assert.equal(new Set(full.deliveryIds).size, full.deliveries);
   assert.equal(full.trucks.length, 7);

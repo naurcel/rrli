@@ -113,7 +113,7 @@ const MOCK_DELIVERIES: readonly DeliveryTripRecord[] = [
     financialState: "finalized",
     financialIntegrityIssues: [],
     version: 1,
-    podStatus: "Incomplete",
+    podStatus: "Verified",
     dropoffs: [
       {
         id: "drop-03",
@@ -122,9 +122,9 @@ const MOCK_DELIVERIES: readonly DeliveryTripRecord[] = [
         destinationArea: "Festival Mall Alabang",
         entryFee: 200,
         entryFeeStatus: "confirmed",
-        podSubmitted: false,
+        podSubmitted: true,
         supportingDocsComplete: false,
-        documentRef: "",
+        documentRef: "SAMPLE-POD-03.pdf",
       },
     ],
     expenses: {

@@ -300,11 +300,13 @@ export function isDeliveryIncomplete(delivery: DeliveryTripRecord): boolean {
 }
 
 /**
- * Checks whether a delivery's finances are 100% complete and confirmed.
- * Once finances are complete, the record's revenue, expenses, and net profit are included in calculations.
+ * Checks whether a delivery is eligible for aggregate financial calculations.
+ * Cancelled trips are included; any incomplete delivery (including missing POD or
+ * incomplete/missing finances) is excluded until fully resolved.
  */
 export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
   if (isDeliveryCancelled(delivery)) return true;
+  if (isDeliveryIncomplete(delivery)) return false;
 
   if (delivery.deliveryRate == null || delivery.deliveryRate <= 0) return false;
   if (delivery.totalExpenses == null || !Number.isFinite(delivery.totalExpenses)) return false;
