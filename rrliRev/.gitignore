@@ -9,6 +9,8 @@ coverage/
 .env*
 !.env.example
 .mock-storage.json
+.routex-runtime/
+data/
 .obsidian/workspace.json
 .vscode/
 
