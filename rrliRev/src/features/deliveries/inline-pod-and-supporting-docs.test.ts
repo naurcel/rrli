@@ -254,3 +254,16 @@ test("POD upload writes a document status the delivery_documents table accepts",
   assert.ok(allowed, "the delivery_documents status check is defined in the migrations");
   assert.ok(allowed.includes(`'${written}'`), `status "${written}" must be one of ${allowed}`);
 });
+
+test("DR-010: POD files are PDF/JPG/PNG/WEBP up to 10 MB, supporting documents the same types up to 15 MB", async () => {
+  const { readFileSync } = await import("node:fs");
+  const pod = readFileSync(new URL("../../app/api/deliveries/documents/route.ts", import.meta.url), "utf8");
+  const supporting = readFileSync(new URL("../../app/api/deliveries/supporting-documents/route.ts", import.meta.url), "utf8");
+  assert.match(pod, /MAX_FILE_SIZE_BYTES = 10 \* 1024 \* 1024/);
+  assert.match(supporting, /file\.size > 15 \* 1024 \* 1024/);
+  for (const source of [pod, supporting]) {
+    for (const type of ["application/pdf", "image/jpeg", "image/png", "image/webp"]) assert.ok(source.includes(`"${type}"`), type);
+    assert.ok(!/text\/csv|spreadsheetml|ms-excel/.test(source), "spreadsheets are not allowed uploads");
+  }
+  assert.match(supporting, /\/\\.\(pdf\|jpe\?g\|png\|webp\)\$\/i/);
+});

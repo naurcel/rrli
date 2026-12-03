@@ -1329,13 +1329,23 @@ export async function PATCH(request: Request) {
   }
 
   if (mutation.action === "correct_financials" && typeof mutation.changes.deliveryStatus === "string" && mutation.changes.deliveryStatus.trim()) {
-    try {
-      await supabase
-        .from("deliveries")
-        .update({ delivery_status: mutation.changes.deliveryStatus.trim() })
-        .eq("id", mutation.deliveryId);
-    } catch {
-      // ignore
+    // FR-019: a delivery is either Completed or Cancelled; cancelling is a status change, never a deletion.
+    const nextStatus = mutation.changes.deliveryStatus.trim();
+    if (nextStatus !== "Completed" && nextStatus !== "Cancelled") {
+      return NextResponse.json(
+        { ok: false, code: "INVALID_DELIVERY_STATUS", message: "Delivery status must be Completed or Cancelled." },
+        { status: 400 },
+      );
+    }
+    const { error: statusError } = await supabase
+      .from("deliveries")
+      .update({ delivery_status: nextStatus })
+      .eq("id", mutation.deliveryId);
+    if (statusError) {
+      return NextResponse.json(
+        { ok: false, code: "DELIVERY_STATUS_UPDATE_FAILED", message: `Could not change the delivery status: ${statusError.message}` },
+        { status: 500 },
+      );
     }
   }
 

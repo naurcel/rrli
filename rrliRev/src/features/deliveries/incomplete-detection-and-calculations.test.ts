@@ -236,3 +236,19 @@ test("an unknown diesel amount makes the delivery incomplete like any other amou
   assert.equal(unknownDiesel.totalExpenses, null, "Unknown diesel is never counted as zero");
   assert.ok(getDeliveryIncompleteIssues(unknownDiesel).includes("Pending diesel expense"));
 });
+
+test("FR-019: the database and API accept Cancelled as a delivery status and report a failed change", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const migrationsDir = new URL("../../../supabase/migrations/", import.meta.url);
+  const migrations = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+  const lastStatusRule = migrations
+    .map((f) => readFileSync(new URL(f, migrationsDir), "utf8"))
+    .filter((sql) => sql.includes("deliveries_delivery_status_check"))
+    .at(-1);
+  assert.ok(lastStatusRule, "a migration must define deliveries_delivery_status_check");
+  assert.match(lastStatusRule, /check \(delivery_status in \('Completed', 'Cancelled'\)\)/);
+
+  const route = readFileSync(new URL("../../app/api/deliveries/route.ts", import.meta.url), "utf8");
+  assert.match(route, /DELIVERY_STATUS_UPDATE_FAILED/);
+  assert.match(route, /nextStatus !== "Completed" && nextStatus !== "Cancelled"/);
+});

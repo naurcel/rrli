@@ -104,19 +104,16 @@ export async function POST(request: Request) {
     "image/jpg",
     "image/png",
     "image/webp",
-    "text/csv",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.ms-excel",
   ]);
-  // Some browsers send no type for CSV/Excel files; then the file extension decides.
-  // A file with neither an allowed type nor an allowed extension is rejected.
-  const allowedSupportingExtensions = /.(pdf|jpe?g|png|webp|csv|xlsx?)$/i;
+  // DR-010: supporting documents are PDF, JPG, PNG or WEBP files of up to 15 MB.
+  // A file sent without a type is judged by its extension; anything else is rejected.
+  const allowedSupportingExtensions = /\.(pdf|jpe?g|png|webp)$/i;
   const typeAllowed = file.type
     ? allowedSupportingMimeTypes.has(file.type.toLowerCase())
     : allowedSupportingExtensions.test(file.name ?? "");
   if (!typeAllowed) {
     return NextResponse.json(
-      { ok: false, code: "INVALID_FILE_TYPE", message: "Unsupported supporting document file type. Allowed: PDF, JPG, PNG, WEBP, CSV, XLS, XLSX." },
+      { ok: false, code: "INVALID_FILE_TYPE", message: "Unsupported supporting document file type. Allowed: PDF, JPG, PNG, WEBP." },
       { status: 400 },
     );
   }
