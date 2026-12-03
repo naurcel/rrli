@@ -373,11 +373,17 @@ export async function getDeliveryRecordById(id: string): Promise<DeliveryLedgerI
   if (!row) return null;
 
   const deliveryId = asString(row.id);
-  const { data: dropoffRows } = await supabase
+  const { data: dropoffRows, error: dropoffError } = await supabase
     .from("delivery_dropoffs")
     .select("*")
     .eq("delivery_id", deliveryId)
-    .order("sequence", { ascending: true });
+    .order("sequence_number", { ascending: true });
+
+  // Never return a delivery without its Locations because their query failed: the edit form
+  // would show none, and saving it could overwrite them.
+  if (dropoffError) {
+    throw new Error(`Unable to load delivery stores: ${dropoffError.message}`);
+  }
 
   const dropoffs = (dropoffRows ?? []).map((raw) => mapDropoff(raw as Record<string, unknown>));
   return mapLedgerRow(row as Record<string, unknown>, dropoffs);

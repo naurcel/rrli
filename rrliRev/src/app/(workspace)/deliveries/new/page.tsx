@@ -696,9 +696,10 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       issues.push("Missing delivery rate");
     }
 
-    // Driver & Driver Rate
+    // Driver & Driver Rate. Subcontracted trucks bring their own crew, so no driver is required
+    // (the saved-delivery rule in getDeliveryIncompleteIssues skips them too).
     const dName = driverName.trim();
-    if (!dName) {
+    if (!dName && !isSubcontracted) {
       issues.push("No driver assigned");
     }
     if (!isSubcontracted) {
@@ -748,16 +749,18 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
       }
     }
 
-    // Fuel expenses
-    const dieselVal = numberValue(values.dieselExpenses);
-    if (dieselVal == null || dieselVal < 0) {
-      issues.push("Pending diesel expenses");
-    }
+    // Fuel and toll expenses. A subcontracted trip has one total expense instead, and
+    // diesel and toll are saved as not applicable, so they are not pending.
+    if (!isSubcontracted) {
+      const dieselVal = numberValue(values.dieselExpenses);
+      if (dieselVal == null || dieselVal < 0) {
+        issues.push("Pending diesel expenses");
+      }
 
-    // Toll fees
-    const tollVal = numberValue(values.tollGateExpenses);
-    if (tollVal == null || tollVal < 0) {
-      issues.push("Pending toll expenses");
+      const tollVal = numberValue(values.tollGateExpenses);
+      if (tollVal == null || tollVal < 0) {
+        issues.push("Pending toll expenses");
+      }
     }
 
     // Note: Proof of Delivery (POD) is not required to record a daily trip.
