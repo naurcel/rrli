@@ -9965,11 +9965,9 @@ html[data-theme="dark"] .sign-in-button:active:not(:disabled) {
 
 
 /* ==========================================================================
-   Customizable Company Report Formats & Layouts
+   Report Formats & Layouts
    ========================================================================== */
 
-.report-customize-action,
-.report-new-action,
 .report-export-action {
   display: inline-flex;
   align-items: center;
@@ -9989,8 +9987,6 @@ html[data-theme="dark"] .sign-in-button:active:not(:disabled) {
   transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
 }
 
-.report-customize-action:hover,
-.report-new-action:hover,
 .report-export-action:hover {
   background: color-mix(in srgb, var(--color-accent-soft) 40%, var(--glass-surface));
   border-color: var(--color-accent);
@@ -16637,9 +16633,8 @@ html[data-theme="dark"] .drawer-dropoff-linked-doc {
 }
 
 .finance-type-toggle-btn.active.expense {
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  box-shadow: var(--shadow-soft, 0 1px 3px rgba(0, 0, 0, 0.1));
+  background: #dc2626;
+  color: #ffffff;
 }
 
 .finance-ledger-tabs {

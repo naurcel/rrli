@@ -1688,6 +1688,11 @@ html[data-theme="dark"] .delivery-import-page-size-select {
   z-index: 2200 !important;
 }
 
+/* 18.5b Global tooltip floats above dialogs (2000–2200) and portaled dropdowns (99999) */
+.routex-global-tooltip {
+  z-index: 100000 !important;
+}
+
 body:has(> .routex-dialog-layer) .topbar {
   z-index: 100 !important;
 }
