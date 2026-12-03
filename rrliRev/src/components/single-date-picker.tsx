@@ -111,9 +111,9 @@ export function SingleDatePicker({
       let left = right ? rect.right - POPOVER_WIDTH : rect.left;
       left = Math.max(MARGIN, Math.min(left, window.innerWidth - POPOVER_WIDTH - MARGIN));
 
-      setOpensAbove(above);
-      setAlignRight(right);
-      setPopoverPos({ top, left });
+      setOpensAbove((prev) => (prev === above ? prev : above));
+      setAlignRight((prev) => (prev === right ? prev : right));
+      setPopoverPos((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
     };
 
     updatePosition();
@@ -261,6 +261,8 @@ export function SingleDatePicker({
             margin: 0,
             zIndex: 99999,
             visibility: popoverPos ? "visible" : "hidden",
+            animation: popoverPos ? undefined : "none",
+            pointerEvents: popoverPos ? "auto" : "none",
             transformOrigin: `${opensAbove ? "bottom" : "top"} ${alignRight ? "right" : "left"}`,
           }}
         >

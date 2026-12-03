@@ -348,7 +348,7 @@ export function GlobalDateRangePicker() {
         dialogRef.current?.querySelector<HTMLButtonElement>(
           ".date-picker-grid button.selected",
         );
-      (selectedDate ?? dialogRef.current)?.focus();
+      (selectedDate ?? dialogRef.current)?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [open]);

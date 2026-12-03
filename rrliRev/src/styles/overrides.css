@@ -1661,6 +1661,7 @@ html[data-theme="dark"] .delivery-import-page-size-select {
   right: auto !important;
   width: max-content !important;
   margin: 0 !important;
+  transition: none !important;
 }
 
 .rounded-select-portal-wrapper {

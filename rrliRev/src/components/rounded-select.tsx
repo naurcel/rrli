@@ -144,6 +144,15 @@ export function RoundedSelect({
       }
 
       const menuEl = menuRef.current;
+      const minWidth = rect.width;
+      const maxWidth = Math.max(rect.width, Math.min(380, window.innerWidth - MARGIN * 2));
+
+      // Apply width bounds synchronously before measuring so pass-1 and rAF measurements match exactly
+      if (menuEl) {
+        menuEl.style.minWidth = `${minWidth}px`;
+        menuEl.style.maxWidth = `${maxWidth}px`;
+      }
+
       const estimatedHeight = Math.min(320, normalizedOptions.length * 38 + (searchable ? 52 : 20));
       const menuHeight = menuEl?.offsetHeight || estimatedHeight;
       const spaceBelow = window.innerHeight - rect.bottom;
@@ -153,8 +162,6 @@ export function RoundedSelect({
       let top = above ? rect.top - menuHeight - GAP : rect.bottom + GAP;
       top = Math.max(MARGIN, Math.min(top, window.innerHeight - menuHeight - MARGIN));
 
-      const minWidth = rect.width;
-      const maxWidth = Math.max(rect.width, Math.min(380, window.innerWidth - MARGIN * 2));
       const menuWidth = menuEl?.offsetWidth || rect.width;
 
       let left = rect.left;
@@ -164,9 +171,17 @@ export function RoundedSelect({
       }
       left = Math.max(MARGIN, Math.min(left, window.innerWidth - menuWidth - MARGIN));
 
-      setOpensAbove(above);
-      setAlignRight(right);
-      setMenuPos({ top, left, minWidth, maxWidth });
+      setOpensAbove((prev) => (prev === above ? prev : above));
+      setAlignRight((prev) => (prev === right ? prev : right));
+      setMenuPos((prev) =>
+        prev &&
+        prev.top === top &&
+        prev.left === left &&
+        prev.minWidth === minWidth &&
+        prev.maxWidth === maxWidth
+          ? prev
+          : { top, left, minWidth, maxWidth },
+      );
     };
 
     updatePosition();
@@ -220,7 +235,8 @@ export function RoundedSelect({
             margin: 0,
             zIndex: 99999,
             visibility: menuPos ? "visible" : "hidden",
-            pointerEvents: "auto",
+            animation: menuPos ? undefined : "none",
+            pointerEvents: menuPos ? "auto" : "none",
             transformOrigin: `${opensAbove ? "bottom" : "top"} ${alignRight ? "right" : "left"}`,
           }}
         >
