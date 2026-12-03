@@ -9,6 +9,7 @@ import {
   getTripTotalDropoffs,
   INITIAL_DELIVERY_TRIP_RECORDS,
   summarizeTruckProfitability,
+  isDeliveryFinanciallyComplete,
 } from "./delivery-domain.ts";
 
 const expenses = {
@@ -139,7 +140,12 @@ test("computes multi-store delivery expenses, net income, and POD verification s
 
 test("aggregates truck profitability summaries across completed deliveries", () => {
   const summaries = summarizeTruckProfitability(INITIAL_DELIVERY_TRIP_RECORDS);
-  assert.ok(summaries.length >= 5);
+  // One seeded trip is missing a POD, so it (and its truck) is left out of profitability.
+  assert.ok(summaries.length >= 4);
+  assert.equal(
+    summaries.reduce((count, truck) => count + truck.completedTrips, 0),
+    INITIAL_DELIVERY_TRIP_RECORDS.filter(isDeliveryFinanciallyComplete).length,
+  );
 
   for (const truck of summaries) {
     assert.equal(truck.netProfit, truck.totalEarnings - truck.totalExpenses);

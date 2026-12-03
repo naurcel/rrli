@@ -104,7 +104,8 @@ test("excludes the incomplete trips from confirmed truck profitability", () => {
   const summaries = summarizeTruckProfitability(records);
 
   assert.equal(summaries.length, 7);
-  assert.equal(summaries.reduce((count, truck) => count + truck.completedTrips, 0), 17);
+  // 17 trips are financially finalized, but WB-261029 has a Location without a POD, so 16 count.
+  assert.equal(summaries.reduce((count, truck) => count + truck.completedTrips, 0), 16);
   for (const summary of summaries) {
     assert.equal(summary.netProfit, summary.totalEarnings - summary.totalExpenses);
     assert.ok(summary.netProfit > 0, `Truck ${summary.plateNumber} should have positive net profit`);

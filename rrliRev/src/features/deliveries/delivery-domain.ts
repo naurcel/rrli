@@ -245,9 +245,9 @@ export function getDeliveryIncompleteIssues(delivery: DeliveryTripRecord): strin
     issues.push("Missing Proof of Delivery (POD)");
   }
 
-  // 1. Pending or unconfirmed expenses (excluding diesel, which can be delayed across daily trips)
+  // 1. Pending or unconfirmed expenses (every expense, diesel included)
   const unknownKeys = Object.entries(delivery.expenseStates ?? {})
-    .filter(([key, status]) => status === "unknown" && key !== "dieselExpenses")
+    .filter(([, status]) => status === "unknown")
     .map(([key]) => key);
 
   if (unknownKeys.length > 0) {
@@ -271,10 +271,9 @@ export function getDeliveryIncompleteIssues(delivery: DeliveryTripRecord): strin
     issues.push("Missing delivery rate");
   }
 
-  // 4. Explicit financial integrity issues (sanitized into clean operational text, excluding diesel)
+  // 4. Explicit financial integrity issues (sanitized into clean operational text)
   if (delivery.financialIntegrityIssues && delivery.financialIntegrityIssues.length > 0) {
     for (const rawIssue of delivery.financialIntegrityIssues) {
-      if (rawIssue.toLowerCase().includes("diesel")) continue;
       const clean = formatFinancialIntegrityIssue(rawIssue);
       if (!issues.includes(clean)) {
         issues.push(clean);
@@ -300,12 +299,26 @@ export function isDeliveryIncomplete(delivery: DeliveryTripRecord): boolean {
 }
 
 /**
+ * A cancelled trip still incurred its recorded revenue and expenses, so it counts in
+ * totals, but only once those amounts are known. It needs no POD, and its revenue may
+ * be zero. An unknown amount keeps it out of totals; it is never counted as zero.
+ */
+function isCancelledDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
+  if (delivery.deliveryRate == null || !Number.isFinite(delivery.deliveryRate) || delivery.deliveryRate < 0) return false;
+  if (delivery.totalExpenses == null || !Number.isFinite(delivery.totalExpenses)) return false;
+  if (delivery.netIncome == null || !Number.isFinite(delivery.netIncome)) return false;
+  if (Object.values(delivery.expenseStates ?? {}).some((s) => s === "unknown")) return false;
+  if ((delivery.dropoffs ?? []).some((d) => d.entryFeeStatus === "unknown")) return false;
+  return true;
+}
+
+/**
  * Checks whether a delivery is eligible for aggregate financial calculations.
- * Cancelled trips are included; any incomplete delivery (including missing POD or
- * incomplete/missing finances) is excluded until fully resolved.
+ * Cancelled trips are included once their amounts are known; any incomplete delivery
+ * (including missing POD or incomplete/missing finances) is excluded until fully resolved.
  */
 export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
-  if (isDeliveryCancelled(delivery)) return true;
+  if (isDeliveryCancelled(delivery)) return isCancelledDeliveryFinanciallyComplete(delivery);
   if (isDeliveryIncomplete(delivery)) return false;
 
   if (delivery.deliveryRate == null || delivery.deliveryRate <= 0) return false;
@@ -402,7 +415,6 @@ export function buildDeliveryTripRecord(input: {
   const netIncome = totalExpenses == null ? null : input.deliveryRate - totalExpenses;
   const marginPercent = calculateProfitMargin(input.deliveryRate, netIncome);
   const financialIntegrityIssues = EXPENSE_KEYS.flatMap((key) => {
-    if (key === "dieselExpenses") return [];
     if (expenseStates[key] === "unknown") return [`${key} is unknown`];
     if (expenseStates[key] === "confirmed" && fullExpenses[key] == null) {
       return [`${key} has no confirmed amount`];
@@ -689,14 +701,9 @@ export function summarizeTruckProfitability(
   const byPlate = new Map<string, TruckProfitabilitySummary>();
 
   for (const trip of deliveries) {
-    const cancelled = isDeliveryCancelled(trip);
-    if (
-      !cancelled &&
-      (trip.financialState !== "finalized" ||
-        trip.deliveryRate == null ||
-        trip.totalExpenses == null ||
-        trip.netIncome == null)
-    ) {
+    // Same rule as every other total: no unknown amount and a POD on every Location
+    // (cancelled trips need only known amounts).
+    if (!isDeliveryFinanciallyComplete(trip)) {
       continue;
     }
     const plateKey = trip.plateNumber.trim().toUpperCase();

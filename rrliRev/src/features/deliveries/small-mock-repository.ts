@@ -626,7 +626,6 @@ export function correctSmallMockDelivery(input: {
     "otherExpenses",
   ] as const;
   rec.financialIntegrityIssues = expenseKeys.flatMap((key) => {
-    if (key === "dieselExpenses") return [];
     if (rec.expenseStates[key] === "unknown") return [`${key} is unknown`];
     if (rec.expenseStates[key] === "confirmed" && rec.expenses[key] == null) {
       return [`${key} has no confirmed amount`];

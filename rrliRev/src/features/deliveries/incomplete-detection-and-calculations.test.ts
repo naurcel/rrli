@@ -6,6 +6,7 @@ import {
   getDeliveryIncompleteIssues,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
+  summarizeTruckProfitability,
 } from "./delivery-domain.ts";
 import { parseDeliveryListQuery } from "./delivery-query.ts";
 import {
@@ -132,7 +133,7 @@ test("financial inclusion rule: only financially complete deliveries are include
 
 test("editing incomplete delivery: filling missing fields automatically resolves to financially complete", () => {
   const allTrips = listSmallMockDeliveryRecords({ pageSize: 50 }).items;
-  const incompleteTrip = allTrips.find((t) => isDeliveryIncomplete(t));
+  const incompleteTrip = allTrips.find((t) => t.waybillNumber === "WB-261102");
   assert.ok(incompleteTrip, "There must be an incomplete trip in mock data");
 
   assert.equal(isDeliveryFinanciallyComplete(incompleteTrip), false);
@@ -163,4 +164,85 @@ test("editing incomplete delivery: filling missing fields automatically resolves
   assert.deepEqual(updatedTrip.financialIntegrityIssues, []);
   assert.equal(isDeliveryIncomplete(updatedTrip), false, "Delivery must no longer be incomplete");
   assert.equal(isDeliveryFinanciallyComplete(updatedTrip), true, "Delivery must now be financially complete");
+});
+
+function buildTwoLocationTrip(overrides: { dieselUnknown?: boolean } = {}) {
+  return buildDeliveryTripRecord({
+    expenseStates: overrides.dieselUnknown ? { dieselExpenses: "unknown" } : undefined,
+    id: "test-trip-two-locations",
+    waybillNumber: "WB-TEST-TWO-LOC",
+    deliveryDate: "2026-11-02",
+    clientName: "Test Client",
+    plateNumber: "ABC 1234",
+    truckType: "6-Wheeler",
+    truckTemperature: "4°C",
+    origin: "Laguna Hub",
+    distanceKm: 50,
+    fuelRate: 85,
+    deliveryRate: 12000,
+    expenses: {
+      dieselExpenses: overrides.dieselUnknown ? null : 2000,
+      tollGateExpenses: 500,
+      tollGateBreakdown: "NLEX round trip",
+      driverDailyRate: 800,
+      driverAllowance: 200,
+      helperDailyRate: 600,
+      helperAllowance: 200,
+      otherExpenses: 100,
+    },
+    dropoffs: [
+      { id: "loc-1", sequence: 1, storeName: "Store A", destinationArea: "Pasig", entryFee: 100, podSubmitted: true, supportingDocsComplete: false, documentRef: "POD-A.pdf" },
+      { id: "loc-2", sequence: 2, storeName: "Store B", destinationArea: "Makati", entryFee: 100, podSubmitted: true, supportingDocsComplete: false, documentRef: "POD-B.pdf" },
+    ],
+  });
+}
+
+test("every Location needs its own POD before the delivery is complete", () => {
+  const trip = buildTwoLocationTrip();
+  assert.equal(isDeliveryIncomplete(trip), false);
+  assert.equal(isDeliveryFinanciallyComplete(trip), true);
+
+  const oneMissing = {
+    ...trip,
+    dropoffs: [trip.dropoffs[0], { ...trip.dropoffs[1], podSubmitted: false }],
+  };
+  assert.equal(isDeliveryIncomplete(oneMissing), true, "A POD on one Location does not cover the others");
+  assert.equal(isDeliveryFinanciallyComplete(oneMissing), false);
+});
+
+test("cancelled trips count in totals once their amounts are known, never as zero", () => {
+  const trip = buildTwoLocationTrip();
+  const cancelled = {
+    ...trip,
+    deliveryStatus: "Cancelled",
+    // A cancelled trip usually has no POD; that must not keep it out of totals.
+    dropoffs: trip.dropoffs.map((d) => ({ ...d, podSubmitted: false })),
+  } as typeof trip;
+  assert.deepEqual(getDeliveryIncompleteIssues(cancelled), [], "Cancelled trips are not flagged incomplete");
+  assert.equal(isDeliveryFinanciallyComplete(cancelled), true, "Known amounts of a cancelled trip are counted");
+
+  const cancelledNoRevenue = { ...cancelled, deliveryRate: 0, netIncome: -(cancelled.totalExpenses ?? 0) } as typeof trip;
+  assert.equal(isDeliveryFinanciallyComplete(cancelledNoRevenue), true, "A cancelled trip may earn no revenue but still has expenses");
+
+  const cancelledUnknownToll = {
+    ...cancelled,
+    expenses: { ...cancelled.expenses, tollGateExpenses: null },
+    expenseStates: { ...cancelled.expenseStates, tollGateExpenses: "unknown" },
+    totalExpenses: null,
+    netIncome: null,
+  } as typeof trip;
+  assert.equal(isDeliveryFinanciallyComplete(cancelledUnknownToll), false, "An unknown amount must not be counted as zero");
+
+  const truckTotals = summarizeTruckProfitability([cancelled, cancelledUnknownToll]);
+  assert.equal(truckTotals.length, 1);
+  assert.equal(truckTotals[0].completedTrips, 1, "Only the cancelled trip with known amounts is counted");
+  assert.equal(truckTotals[0].totalExpenses, cancelled.totalExpenses);
+});
+
+test("an unknown diesel amount makes the delivery incomplete like any other amount", () => {
+  const unknownDiesel = buildTwoLocationTrip({ dieselUnknown: true });
+  assert.equal(isDeliveryIncomplete(unknownDiesel), true, "Unknown diesel must flag the delivery incomplete");
+  assert.equal(isDeliveryFinanciallyComplete(unknownDiesel), false);
+  assert.equal(unknownDiesel.totalExpenses, null, "Unknown diesel is never counted as zero");
+  assert.ok(getDeliveryIncompleteIssues(unknownDiesel).includes("Pending diesel expense"));
 });

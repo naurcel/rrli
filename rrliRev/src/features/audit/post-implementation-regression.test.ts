@@ -21,6 +21,7 @@ import {
   getAllMockDeliveries,
   listSmallMockDeliveryRecords,
 } from "../deliveries/small-mock-repository.ts";
+import { isDeliveryFinanciallyComplete } from "../deliveries/delivery-domain.ts";
 import { processReport } from "../reports/report-engine.ts";
 import { DEFAULT_DAILY_TRIP_TEMPLATE } from "../reports/report-template-types.ts";
 
@@ -127,8 +128,9 @@ test("POST-REGRESSION: Automatic financial resolution without manual finalize bu
 test("POST-REGRESSION: Incomplete deliveries are excluded from revenue & profit totals", () => {
   // Query all deliveries
   const allTrips = getAllMockDeliveries().map((d) => d.record);
-  const incompleteItems = allTrips.filter((item) => item.financialState === "incomplete");
-  const finalizedItems = allTrips.filter((item) => item.financialState === "finalized");
+  // Finalized = no unknown amount and a POD on every Location (the dashboard and report rule).
+  const incompleteItems = allTrips.filter((item) => !isDeliveryFinanciallyComplete(item));
+  const finalizedItems = allTrips.filter(isDeliveryFinanciallyComplete);
 
   assert.ok(incompleteItems.length > 0, "There must be seeded incomplete items (e.g. WB-261102)");
 
