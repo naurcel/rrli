@@ -1,91 +1,82 @@
-# Knowledge Base: 14 — Deployment, Maintenance & Documentation Conventions
+# Knowledge Base: 14 — Development Setup, Deployment & Maintenance
 
-> **Document Status:** `[Authoritative Operations Specification]`  
-> **Authority Level:** Authoritative Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/14-deployment-and-maintenance.md`
+> **Last verified against code:** 2026-12-03
 
 ---
 
-## 1. Environment Configuration
+## 1. Local Development
 
-RouteX is configured via environment variables. Copy `.env.example` to `.env.local` for local development:
+Requirements: Node.js 22 or later (CI uses 22) and npm.
 
-```bash
-# ==============================================================================
-# ROUTEX APPLICATION ENVIRONMENT CONFIGURATION
-# ==============================================================================
-
-# Session Secret (Mandatory in production; minimum 32 random characters)
-ROUTEX_SESSION_SECRET=your-32-char-random-hmac-secret-key-here
-
-# Supabase PostgreSQL & Storage Connection (Planned Backend; Optional for Browser Preview Mode)
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-publishable-anon-key
-
-# Service Role Key (Server-side administrative tasks only; NEVER expose to client!)
-# SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-
-# Node Environment
-NODE_ENV=production
+```powershell
+cd rrliRev
+npm install
+copy .env.example .env.local   # optional; omit Supabase values for preview mode
+npm run dev                    # http://localhost:3000/login
 ```
 
+- **No Supabase variables:** the app runs in database-free preview mode with local accounts (§5).
+- **Supabase variables set:** the app uses that Supabase project for data and sign-in, even on `localhost`. Point `.env.local` at a local or disposable project, not production, when experimenting.
+
+## 2. Environment Variables
+
+| Variable | Required | Used by |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | For Supabase mode | `src/lib/config/env.ts`, Supabase clients |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | For Supabase mode | Same. A service-role key here is rejected (`isServiceRoleKey`), and Supabase mode stays off. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side admin operations (user management, audit log, backdating tickets, storage); seed and refresh scripts | `createAdminSupabaseClient()`. **Never** prefix with `NEXT_PUBLIC_`. |
+| `ROUTEX_SESSION_SECRET` | Recommended everywhere; required in non-Vercel production | HMAC signing of `routex_verified_session` (`src/lib/auth/session-token.ts`) |
+| `ROUTEX_SEED_ENV=test` | Only to seed a hosted disposable project | `scripts/seed-small-mock-database.ts` |
+| `NEXT_DIST_DIR` | Optional | `next.config.ts` build output directory |
+| `NODE_ENV`, `VERCEL` | Set by the platform | Production checks; Vercel session-secret fallback |
+
+`.env.example` lists the variables to copy. Real `.env*` files are git-ignored.
+
+## 3. Database (Supabase)
+
+1. Install the Supabase CLI (CI uses `v3.3.0`).
+2. Local database: from `rrliRev/`, run `supabase start` and then `supabase db reset`. This applies everything in `supabase/migrations/` (CI does the same, creating `supabase/config.toml` with `supabase init` if it is missing).
+3. Hosted project: `supabase link --project-ref <ref>`, then `supabase db push`.
+4. Add schema changes as **new** migration files; never edit or delete applied ones. `supabase/migrations_archive/` is history only.
+5. `supabase/seed_baseline.sql` holds baseline seed SQL.
+6. Optional fixture seeding: `npm run seed:small-mock`. See [`../SMALL_MOCK_DATABASE.md`](../SMALL_MOCK_DATABASE.md) and its known issue.
+
 > [!CAUTION]
-> The `SUPABASE_SERVICE_ROLE_KEY` bypasses all Row-Level Security policies. It must never be prefixed with `NEXT_PUBLIC_` or exposed to browser bundles. RouteX includes an automated test (`src/lib/config/env.test.ts`) that asserts service role keys are never leaked to public variables.
+> `npm run db:refresh` deletes all deliveries, drop-offs, delivery documents, and company finance rows in whatever Supabase project `.env.local` / `.env` points to. Use it only against local or disposable databases.
 
----
+## 4. Deployment (Vercel)
 
-## 2. Dual-Mode Deployment Architecture
+The repository contains no `vercel.json`. The expected project settings, which are not verifiable from the repository, are:
 
-### A. Browser Preview Mode (`[Frontend Implemented]` · `[Mock-Only]`)
-- When Supabase credentials are not provided or placeholder values are detected, RouteX deploys automatically in Browser Preview Mode.
-- Runs entirely on verified in-memory fixtures (`small-mock-database.ts`) and client `localStorage`.
-- Ideal for instant Vercel previews, design validation, and functional testing without external database dependencies.
+- **Root Directory:** `rrliRev`. Framework preset Next.js; build command `npm run build`; install command `npm install`.
+- **Environment:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ROUTEX_SESSION_SECRET`.
+- Without Supabase variables a production deployment cannot sign anyone in (`503 AUTH_UNAVAILABLE`), because local accounts are disabled when `NODE_ENV=production`.
 
-### B. Supabase Connected Mode (`[Planned Backend]`)
-When ready for production database deployment:
-1. Link remote Supabase project from `rrliRev/` (the authoritative `supabase/migrations/` directory):
-   ```bash
-   cd rrliRev
-   supabase link --project-ref your-project-ref
-   ```
-2. Apply versioned migrations in sequential order from `rrliRev/supabase/migrations/` (including `20261130000000_harden_rls_and_user_profiles.sql` for RLS & `user_profiles` hardening):
-   ```bash
-   supabase db push
-   ```
-3. Configure `ROUTEX_SESSION_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `SUPABASE_SERVICE_ROLE_KEY` in the hosting environment (e.g., Vercel). Local/mock authentication is automatically disabled in `production`.
+Apply new migrations to the hosted database before (or together with) deploying code that depends on them.
 
----
+## 5. Preview-Mode Sign-In (local development only)
 
-## 3. Production Deployment Guide (Vercel)
+Seeded in `src/lib/auth/server-account-store.ts`. Each account can be reached by its role alias:
 
-1. **Root Directory Configuration:** Set Root Directory to `rrliRev` in Vercel project settings.
-2. **Build Settings:**
-   - Framework Preset: `Next.js`
-   - Build Command: `npm run build`
-   - Output Directory: `.next`
-   - Install Command: `npm install`
-3. **Environment Variables:** Configure `ROUTEX_SESSION_SECRET`.
+| Sign in as | Password | Role |
+| :--- | :--- | :--- |
+| `admin` | `admin` | Admin |
+| `operations` | `operations` | Operations |
+| `finance` | `finance` | Finance |
+| `hr` | `humanresources` | HR |
+| `secretary` | `secretary` | Secretary |
+| `customerrep` | `customerrep` | Customer Representative |
 
----
+A Superadmin seed account also exists (see `INITIAL_SERVER_ACCOUNTS`). These accounts work only when Supabase is not configured and `NODE_ENV` is not `production`. Login is rate limited to 5 attempts per 5 minutes per identifier.
 
-## 4. Documentation Maintenance Conventions
+## 6. Recurring Maintenance
 
-To maintain consistency and prevent documentation drift:
+- **Philippine holidays:** `PHILIPPINE_HOLIDAYS` in `src/features/deliveries/philippine-calendar.ts` lists holidays for 2024–2027 only. Add each new year before it starts, or working-day windows will treat that year's holidays as working days.
+- **Preview runtime files:** `.routex-runtime/` (backdating requests, data export requests) and `data/truck-photos/` are local runtime state and are git-ignored; delete them to reset preview data.
+- **Dependencies:** keep `package-lock.json` in sync (`npm install <pkg>` / `npm uninstall <pkg>`), then run all three verification gates ([13](./13-testing-and-quality-assurance.md)).
 
-### A. Status Tag Taxonomy
-Every document must declare its authority and implementation state:
-- `[Confirmed Requirement]`: Agreed system rule.
-- `[Frontend Implemented]`: Functional in UI.
-- `[Mock-Only]`: Powered by local mock storage.
-- `[Planned Backend]`: Designed for future Supabase implementation.
-- `[Implemented Backend]`: Server logic verified in repo.
-- `[Superseded]`: Retained for historical reference only.
+## 7. Keeping Documentation Current
 
-### B. Updating Documentation Upon Requirements or Code Changes
-Whenever requirements or UI behaviors evolve:
-1. Update [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md) as the primary source of truth.
-2. Update the relevant Knowledge Base documents in `rrliRev/docs/knowledge-base/`.
-3. Update [`../README.md`](../README.md) and [`../../AGENTS.md`](../../AGENTS.md).
-4. Run verification gates (`npm test`, `npm run typecheck`, `npm run build`).
+1. The code is the source of truth. When behavior changes, update the affected knowledge-base page in the same change and refresh its "Last verified against code" date.
+2. Update [`../README.md`](../README.md) if pages are added or removed, and `AGENTS.md` / `CLAUDE.md` if a rule for contributors changes.
+3. Move superseded documents to [`../../archive/`](../../archive/README.md) instead of deleting them. Never cite archived documents as current.

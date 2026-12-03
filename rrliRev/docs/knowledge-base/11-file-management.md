@@ -1,70 +1,45 @@
 # Knowledge Base: 11 — File Management & POD Documents
 
-> **Document Status:** `[Authoritative Document Specification]`  
-> **Authority Level:** Authoritative Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/11-file-management.md`
+> **Last verified against code:** 2026-12-03
+> Sources: `src/app/api/deliveries/documents/route.ts`, `src/app/api/deliveries/supporting-documents/route.ts`, `src/app/api/trucks/photo/route.ts`, `src/features/deliveries/pod-utils.ts`.
 
 ---
 
-## 1. Document Lifecycle & Proof of Delivery (POD)
+## 1. Two Levels of Documents
 
-In freight logistics, a completed delivery is only billable once signed Proof of Delivery (POD) receipts are acquired. RouteX manages this lifecycle at two distinct levels:
-1. **Delivery-Level Documents:** Trip-wide paperwork covering the entire run (Master Waybill, Fuel Receipts, Weight Certificates, Gate Passes).
-2. **Location-Level Documents:** Proof of delivery receipts and invoices attached to a specific **Location** on the delivery trip.
+1. **Location-level POD documents:** proof of delivery for one location (drop-off row) of a delivery. Uploading one sets that location's `podSubmitted` / `pod_submitted` to true. A delivery with locations is missing POD until every location has one (see [06 — Business Rules](./06-business-rules.md) §6).
+2. **Delivery-level supporting documents:** trip-wide paperwork (waybill copies, fuel and toll receipts). They are optional and do not affect completeness.
 
-> [!IMPORTANT]
-> **No Individual Stop Records for Documents:** Documents are associated with either the Delivery or a Location. The system **does not create individual stop/drop-off records** solely for document association.
+Documents attach to the delivery or to one of its locations; no individual stop records are created.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Missing: Delivery Recorded (pod_status = 'Missing POD')
-    Missing --> Uploading: Driver/Dispatcher Uploads Receipt
-    Uploading --> Attached: Document Saved & Associated (Delivery or Location)
-    Attached --> Verified: All Required Location PODs Attached
-    Verified --> [*]
-```
+## 2. Upload Rules
 
----
+| Kind | Endpoint | Permission | Types | Max size |
+| :--- | :--- | :--- | :--- | :--- |
+| Location POD | `POST /api/deliveries/documents` | `deliveries:edit` | PDF, JPEG, PNG, WebP | 10 MB |
+| Supporting document | `POST /api/deliveries/supporting-documents` | `deliveries:edit` | `allowedSupportingMimeTypes` (PDF, JPEG, PNG, …) | 15 MB |
+| Truck photo | `POST /api/trucks/photo` | `profitability:manage` | `ALLOWED_TRUCK_IMAGE_MIME_TYPES` | 3 MB data URL |
 
-## 2. Supported File Formats & Upload Dropzones
+## 3. Storage
 
-- **Permitted Formats:** Images (`image/jpeg`, `image/png`, `image/webp`) and PDF documents (`application/pdf`).
-- **File Size Constraint:** Maximum 5MB per document.
-- **Location-Level Dropzone:** Dispatchers attach signed receipts to specific locations within `/deliveries/[id]`.
-- **Trip-Level Supporting Dropzone:** General trip documents (highway receipts, diesel receipts) attach to the overall delivery.
+### Supabase mode
 
----
+All files go to the private Storage bucket **`delivery-documents`**:
 
-## 3. Storage Architecture: Preview vs. Planned Connected Mode
+| Kind | Path | How it is served |
+| :--- | :--- | :--- |
+| Location POD | `{deliveryId}/{dropoffId}/{timestamp}_{filename}` | 5-minute signed URL (`createSignedUrl(path, 300)`); metadata in `delivery_documents` |
+| Supporting document | `supporting-docs/{deliveryId}/{timestamp}_{filename}` | Streamed through `GET /api/deliveries/supporting-documents?path=…` (path must start with `supporting-docs/` and contain no `..`) |
+| Truck photo | `truck-photos/{plate}.jpg` | 1-hour signed URL |
 
-### A. Database-Free Preview Mode (`[Frontend Implemented]` · `[Mock-Only]`)
-When running without Supabase credentials:
-- RouteX avoids failing uploads or broken placeholders by generating **instant offline SVG receipt documents**.
-- The SVG embeds the Waybill Number, Location Name, Delivery Date, Driver Name, and digital verification stamp.
-- Rendered as base64 data URIs or downloaded directly as clean vector documents.
+### Preview mode
 
-### B. Supabase Connected Mode (`[Planned Backend]`)
-When configured with Supabase:
-- Files are uploaded directly to the private Supabase Storage bucket: `routex-documents`.
-- File naming pattern:
-  - Trip Documents: `deliveries/{waybillNumber}/trip_{timestamp}.{ext}`
-  - Location Documents: `deliveries/{waybillNumber}/loc_{locationId}_{timestamp}.{ext}`
-- **Security & Pre-Signed URLs:**
-  - The storage bucket is completely private (no public read access).
-  - Documents are retrieved using **5-minute time-limited pre-signed URLs** generated via `supabase.storage.from("routex-documents").createSignedUrl(path, 300)`.
-  - Links expire automatically to prevent unauthorized external distribution.
+- POD views use deterministic SVG receipts generated by `generateMockPodSvgReceipt` (`src/features/deliveries/pod-utils.ts`), with the waybill, location, and date.
+- Truck photos are written to `data/truck-photos/` on the server (git-ignored).
+- Upload state is kept in the in-memory delivery store and the browser.
 
----
+## 4. POD Documents Page (`/pod-documents`)
 
-## 4. Centralized Document Repository (`/pod-documents`)
-
-The dedicated **POD Documents** workspace view provides high-speed document search:
-
-- **Filter Controls:**
-  - Status filter: **"POD Attached"** vs **"Missing POD"** (canonical terminology; never uses "Verified" / "Pending Verification").
-  - Search by Waybill Number or Client Name.
-  - Date range filtering via the global date range picker.
-- **Pagination:** Strictly **10 records per page** via `<TablePagination />`.
-- **Integrated Lightbox Viewer:** Click any document thumbnail to inspect high-resolution images or multi-page PDFs with zoom, rotation, and print controls.
+- One row per delivery location, filtered by **POD Attached** / **Missing POD**, search, and the global date range; 10 per page.
+- Inline viewer and download; users with `deliveries:edit` can upload from the page.
+- Honors an active Archive Machine snapshot.

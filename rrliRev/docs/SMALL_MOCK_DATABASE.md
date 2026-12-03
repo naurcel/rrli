@@ -1,72 +1,71 @@
 # Small Mock Database
 
-RouteX includes a deliberately small, deterministic dataset for local development and disposable test environments. It is designed to exercise delivery, drop-off, POD, and profitability behavior without pretending to be production data.
+> **Last verified against code:** 2026-12-03 (counts produced by loading the fixture)
 
-## Dataset
+RouteX ships a small, deterministic, fictional dataset for local development, tests, and database-free preview mode. It lives in `src/features/deliveries/small-mock-database.ts` and is validated by `validateSmallMockDatabase()` and `small-mock-database.test.ts`.
 
-The canonical fixture lives in `src/features/deliveries/small-mock-database.ts`.
+## How It Is Used
 
-When Supabase is not configured, the delivery list and profitability-summary route handlers read this fixture directly. This makes a Vercel frontend deployment usable without a database. New delivery records in that mode are validated by the route handler and stored in browser-local storage, so they are demo-only and are neither shared nor durable server records. Configuring Supabase automatically selects the persisted repository path.
+- **Preview mode** (Supabase not configured): Route Handlers read the fixture through `src/features/deliveries/small-mock-repository.ts`. Changes made in the app live in server memory and the browser's `localStorage`. They are per-browser and not durable.
+- **Tests:** unit tests load the fixture directly; no network access is needed.
+- **Optional database seeding:** `npm run seed:small-mock` writes the fixture into a Supabase database (see below).
+
+The preview finance store starts with only the first company finance entry outside the test runner (`company-expense-repository.ts`); tests use all 17.
+
+## Contents
 
 | Record type | Count | Notes |
 | --- | ---: | --- |
-| Clients | 3 | Landers, Manila Comisario Central Inc. (MCCI), Vanguard |
-| Trucks | 6 | Two 10-wheelers, three 6-wheelers, and one 4-wheeler |
-| Drivers | 2 | Fictional personnel |
-| Helpers | 2 | Fictional personnel |
-| Completed deliveries | 9 | Exactly three per client |
-| Locations & Drop-offs | 12 | Locations record name/address and numeric drop-off count (derived total stops) |
+| Clients | 3 | Landers; Manila Comisario Central Inc. (MCCI); Vanguard |
+| Trucks | 7 | 6 owned (two 6-wheelers, one 10-wheeler, three 4-wheelers) and 1 subcontracted 4-wheeler |
+| Drivers / Helpers | 2 / 2 | Fictional |
+| Deliveries | 20 | Landers 7, MCCI 7, Vanguard 6; 18 owned, 2 subcontracted |
+| Locations (drop-off rows) | 23 | Each stores a numeric drop-off count |
+| POD documents | 23 | Fictional filenames (`SAMPLE-NOT-SIGNED`) |
+| Company finance entries | 17 | 15 Outgoing, 2 Incoming |
 
-All deliveries occur within the current seven-day window of October 27 through November 2, 2026. Waybills, routes, personnel, storage paths, and filenames are fictional. Sample filenames include `SAMPLE-NOT-SIGNED` so they cannot be mistaken for operational documents.
+Period: `SMALL_MOCK_PERIOD` = 2026-10-27 to 2026-11-16 (deliveries fall between 2026-10-27 and 2026-11-14). Three deliveries are incomplete and are excluded from financial totals.
 
-## Scenarios covered
+## Delivery Scenarios
 
-| Date | Client | Stops | Financial/POD scenario |
-| --- | --- | ---: | --- |
-| October 27 | Landers | 1 | Normal finalized trip; POD verified |
-| October 28 | Landers | 2 | Confirmed zero other expense; POD submitted |
-| October 28 | Landers | 1 | Finalized compact-truck urban trip; POD verified |
-| October 29 | MCCI | 1 | Entry fee explicitly not applicable; POD missing |
-| October 30 | MCCI | 2 | Low but positive margin; POD submitted |
-| October 31 | Vanguard | 1 | Confirmed zero toll; POD verified |
-| November 1 | MCCI | 1 | Finalized frozen delivery; POD submitted |
-| November 1 | Vanguard | 1 | Finalized multi-temperature trip; POD verified |
-| November 2 | Vanguard | 2 | Unknown toll keeps finances incomplete; POD submitted |
+| Date | Client | Truck | Locations | Scenario |
+| --- | --- | --- | ---: | --- |
+| 2026-10-27 | Landers | Owned | 1 | Dry & cold replenishment, Laguna hub → Landers Balintawak |
+| 2026-10-27 | Vanguard | Owned | 1 | Hardware replenishment → Wilcon Depot Kawit |
+| 2026-10-28 | Landers | Owned | 2 | Ambient distribution, Santa Rosa DC → Alabang and Vermosa |
+| 2026-10-28 | Landers | Owned | 1 | Chilled urban delivery with a compact truck → Arcovia |
+| 2026-10-28 | MCCI | Owned | 1 | Chilled commissary → Kuya J SM North EDSA |
+| 2026-10-29 | MCCI | Subcontracted | 1 | Trucker Rate schedule; entry fee not applicable. **Incomplete:** missing POD |
+| 2026-10-29 | Landers | Owned | 1 | Temperature-controlled → Landers Otis |
+| 2026-10-30 | MCCI | Owned | 2 | Two restaurant stops, high tolls, tight margin |
+| 2026-10-30 | Vanguard | Owned | 1 | Retail → S&R Nuvali |
+| 2026-10-31 | Vanguard | Owned | 1 | Arterial roads, confirmed zero toll |
+| 2026-10-31 | Landers | Owned | 1 | Express cold → Landers Uptown BGC |
+| 2026-10-31 | MCCI | Subcontracted | 1 | Dry seasoning → Popeyes Robinsons Galleria |
+| 2026-11-01 | MCCI | Owned | 1 | Frozen commissary, complete financials |
+| 2026-11-01 | Vanguard | Owned | 1 | Frozen wholesale, finalized |
+| 2026-11-02 | Vanguard | Owned | 2 | **Incomplete:** toll receipt pending (unknown toll) |
+| 2026-11-05 | Landers | Owned | 1 | Frozen replenishment → Landers Fairview |
+| 2026-11-08 | MCCI | Owned | 1 | Chilled → Kuya J Greenbelt |
+| 2026-11-10 | Vanguard | Owned | 1 | Commercial supply → Wilcon Depot IT Hub |
+| 2026-11-12 | Landers | Owned | 1 | **Incomplete:** toll marked confirmed without an amount |
+| 2026-11-14 | MCCI | Owned | 1 | Bulk frozen → Popeyes Eastwood / Ortigas |
 
-Revenue remains trip-level. Store entry fees are derived from the delivery's child drop-offs. Total expenses, net income, and profit margin are calculated by the centralized delivery-domain functions and are checked again against database-generated values after seeding. The incomplete trip is excluded from confirmed profitability summaries.
+## Seeding a Supabase Database
 
-## Seed a local or disposable test database
+1. Apply the current migrations to a **local or disposable** database (`supabase db reset` locally; see [14 — Deployment](./knowledge-base/14-deployment-and-maintenance.md) §3).
+2. In `.env.local` set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+3. Run `npm run seed:small-mock`. For a hosted disposable project also set `ROUTEX_SEED_ENV=test`. The script refuses non-local targets without it and always refuses `NODE_ENV=production`.
 
-1. Apply these migrations in order:
-   - `supabase/migrations/20261101000000_routex_revised_foundation.sql`
-   - `supabase/migrations/20261101010000_stage2_delivery_management.sql`
-   - `supabase/migrations/20261102000000_financial_integrity.sql`
-2. Copy `.env.example` to `.env.local`.
-3. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the server-only `SUPABASE_SERVICE_ROLE_KEY`.
-4. For a local Supabase URL, run:
+The seed upserts fixture rows with deterministic IDs. It does not delete existing data, and running it again produces the same records.
 
-   ```powershell
-   npm.cmd run seed:small-mock
-   ```
+> [!WARNING]
+> **Known issue (unverified at runtime):** after inserting, the seed script calls the RPC `delivery_profitability_summary`. That function is defined only in `supabase/migrations_archive/20261102000000_financial_integrity.sql`, not in the current `supabase/migrations/`, so the final verification step is expected to fail on a database built from the current migrations. The script has not been run against a current-schema database during this review.
 
-For a disposable hosted test project only, also set `ROUTEX_SEED_ENV=test`. The command refuses non-local targets without that explicit marker and always refuses `NODE_ENV=production`.
+Do not confuse this script with `npm run db:refresh`, which **deletes** delivery and finance rows in the configured Supabase project before re-inserting data (see [14](./knowledge-base/14-deployment-and-maintenance.md) §3).
 
-Never expose the service-role key through a `NEXT_PUBLIC_*` variable, commit it, or use this seed against production.
+## Preview-Mode Limits
 
-## Safety and repeatability
-
-- The seed uses deterministic IDs and upserts only its own records.
-- It does not delete or truncate existing user data.
-- Re-running it produces the same fixture instead of duplicate records.
-- A dedicated technical auth user is created only to satisfy finalized-record audit foreign keys.
-- The command validates fixture counts, date boundaries, per-client delivery counts, drop-offs, POD states, generated financial totals, and the profitability summary before reporting success.
-
-The seed requires a migrated database and valid credentials, so unit tests validate the fixture without making a network connection. Live seed verification must be run against the intended disposable environment.
-
-## Database-free demo limitations
-
-- Bundled records are reset by a deployment only when the source fixture changes.
-- User-created records belong to one browser profile and are not synchronized.
-- Clearing site data removes browser-created records.
-- POD verification, audited corrections, and other database transactions remain unavailable until Supabase is configured.
-- This mode is appropriate for interface review and demonstrations, not operational data.
+- Data created in the browser belongs to that browser profile; clearing site data removes it.
+- Server-side preview state (in-memory stores, `.routex-runtime/`) resets when the dev server restarts, except files written to `.routex-runtime/` and `data/`.
+- Preview mode is for development and demonstrations, not operational data.

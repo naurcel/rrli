@@ -1,106 +1,96 @@
 # Knowledge Base: 03 — Technology Stack
 
-> **Document Status:** `[Implemented]`  
-> **Authority Level:** Authoritative Specification  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/03-technology-stack.md`
+> **Last verified against code:** 2026-12-03 (versions from `package.json` / installed `node_modules`)
 
 ---
 
-## 1. Core Framework & Runtime Technologies
+## 1. Runtime and Libraries
 
-RouteX is built entirely on modern web standards with strict type safety, zero legacy CSS module dependencies, and built-in testing.
-
-| Layer | Technology | Version | Purpose & Responsibility |
+| Layer | Technology | Version | Used for |
 | :--- | :--- | :--- | :--- |
-| **Application Framework** | **Next.js** | `16.4.2` | Full-stack App Router, React Server Components, Route Handlers, middleware, static site generation. |
-| **UI Library** | **React** | `19.3.0` | Declarative UI rendering, hooks (`useState`, `useMemo`, `useCallback`, `useTransition`), Suspense boundaries. |
-| **Language** | **TypeScript** | `^5.0` | Strict static typechecking (`tsc --noEmit`), zero implicit `any`, exhaustive union pattern matching. |
-| **Styling Foundation** | **Tailwind CSS** | `^4.0` | Baseline utility resets, coupled with RouteX custom semantic CSS design system in `src/app/globals.css`. |
-| **Database** | **PostgreSQL (Supabase)** | `15+` | Relational persistence, Row-Level Security (RLS), foreign key integrity, atomic functions. |
-| **Database Clients** | `@supabase/supabase-js`, `@supabase/ssr` | `^2.118`, `^0.12` | Server-side and browser Supabase communication, cookie-based session extraction. |
-| **Schema Validation** | **Zod** | `^4.6.7` | Input parsing, form validation, runtime payload validation. |
-| **Cryptography** | Node.js `crypto` | Built-in | Argon2id password and security question hashing, HMAC-SHA256 session token signing. |
-| **Test Runner** | Node.js Test Runner | Built-in | Native unit & integration testing via `node --test --experimental-strip-types`. |
+| Framework | Next.js (App Router, Turbopack) | `16.4.6` | Pages, Route Handlers, request proxy (`src/proxy.ts`) |
+| UI | React / React DOM | `19.3.0` | Components |
+| Language | TypeScript | `^5` (5.9 installed) | Strict typechecking (`tsc --noEmit`) |
+| Validation | Zod | `^4.6.7` | Request payload validation in Route Handlers |
+| Database / Auth / Storage | Supabase (`@supabase/supabase-js`, `@supabase/ssr`) | `^2.118.0`, `^0.12.7` | PostgreSQL with RLS, Supabase Auth, private Storage |
+| Spreadsheets | SheetJS `xlsx` | `^0.18.5` | Delivery Excel import, XLSX exports, Archive Machine workbooks |
+| Notifications | `sonner` | `^2.0.8` | Toasts |
+| Icons | `lucide-react` | `^1.77.0` | Icons |
+| Server boundary | `server-only` | `^0.0.1` | Prevents server modules from being bundled for the client |
+| Cryptography | Node.js `crypto` | built-in | Argon2id hashing (`src/lib/auth/argon2id.ts`), HMAC-SHA256 session tokens |
+| Tests | Node.js test runner | built-in | `node --test --experimental-strip-types` |
 
----
+Typography uses **Readex Pro**, loaded from Google Fonts in `src/app/layout.tsx`. Without network access the browser falls back to system fonts; the app itself still runs.
 
-## 2. Directory Structure & Workspace Boundaries
+There is no Tailwind, PostCSS, or ESLint configuration in the project. Styling is plain global CSS.
 
-All active RouteX code lives in `rrliRev/`. The parent directory is an archive.
+CI (`.github/workflows/financial-integrity.yml` at the Git repository root) runs on Node.js 22 and uses Supabase CLI `v3.3.0`.
+
+## 2. Directory Structure
 
 ```
 rrliRev/
-├── .github/                       # CI/CD workflows and automated checks
-├── docs/                          # Comprehensive technical documentation
-│   ├── knowledge-base/            # Authoritative RouteX Knowledge Base (this directory)
-│   ├── design/                    # Design system, tokens, layout specifications
-│   └── reviews/                   # Implementation reports, audits, and checklists
-├── public/                        # Static assets, fonts, icons, truck images
+├── archive/                 # Superseded docs and reference PDFs (not authoritative)
+├── docs/
+│   ├── README.md            # Documentation index
+│   ├── SMALL_MOCK_DATABASE.md
+│   ├── knowledge-base/      # This knowledge base (01–14) + routex-erd.drawio
+│   └── design/              # Design system documentation
+├── public/
+│   ├── branding/            # Logos, emblem, login carousel photos
+│   ├── images/              # RouteX light/dark logos (Settings → About)
+│   ├── profiles/            # Seed profile photo
+│   └── samples/             # Sample import CSV and sample archive JSON
+├── scripts/
+│   ├── seed-small-mock-database.ts   # npm run seed:small-mock
+│   └── refresh-databases.ts          # npm run db:refresh
 ├── src/
-│   ├── app/                       # Next.js App Router routes & API endpoints
-│   │   ├── (workspace)/           # Authenticated application workspace routes
-│   │   │   ├── dashboard/         # Dashboard metrics & attention-needed
-│   │   │   ├── deliveries/        # Delivery ledger, details, record, import
-│   │   │   ├── drivers/           # Drivers & helpers crew registry
-│   │   │   ├── finance/           # Company expenses ledger & net profit
-│   │   │   ├── pod-documents/     # Centralized POD repository & viewer
-│   │   │   ├── reports/           # Daily Trip Report & customizable reports
-│   │   │   ├── settings/          # Profile-centered settings page
-│   │   │   ├── truck-profitability/# Fleet profiles, photos, and performance
-│   │   │   └── user-management/   # Administrative user accounts & audit logs
-│   │   ├── api/                   # Server-side Route Handlers
-│   │   ├── login/                 # Sign-in and authentication portal
-│   │   ├── globals.css            # Canonical global stylesheet (no CSS modules!)
-│   │   └── layout.tsx             # Root layout with theme initialization script
-│   ├── components/                # Reusable presentation and layout components
-│   ├── features/                  # Domain-specific business logic & stores
-│   │   ├── audit/                 # System audit trail formatting & events
-│   │   ├── dashboard/             # Dashboard KPI aggregations & ranking
-│   │   ├── deliveries/            # Delivery calculations, repository, mock database
-│   │   ├── finance/               # Company expense domain & repository
-│   │   ├── reports/               # Multi-template reporting engine & CSV export
-│   │   └── users/                 # Profile photos & account operations
-│   └── lib/                       # Low-level utilities & infrastructure
-│       ├── audit/                 # Server audit logging store
-│       ├── auth/                  # RBAC, password policy, session tokens
-│       ├── config/                # Environment variable parsing & validation
-│       ├── format.ts              # Currency, date, and percentage formatters
-│       └── supabase/              # Supabase server client factory
-├── supabase/                      # PostgreSQL migrations & database seeds
-│   └── migrations/                # Versioned SQL migration files
-├── AGENTS.md                      # AI agent operating manual & strict rules
-├── CLAUDE.md                      # AI assistant quick reference manual
-├── package.json                   # Project manifest & test runner configuration
-├── tsconfig.json                  # TypeScript strict compiler configuration
-└── README.md                      # Developer onboarding & quick start
+│   ├── app/
+│   │   ├── (workspace)/     # Authenticated pages (dashboard, deliveries, drivers→redirect,
+│   │   │                    #   finance, permissions, pod-documents, reports, settings,
+│   │   │                    #   truck-profitability, user-management)
+│   │   ├── api/             # Route Handlers (28)
+│   │   ├── initial-setup/   # First-login setup wizard
+│   │   ├── login/
+│   │   ├── globals.css      # Main global stylesheet
+│   │   └── layout.tsx       # Root layout; imports globals.css and src/styles/*.css
+│   ├── components/          # Shared and page-level components; ui/ holds primitives
+│   ├── features/            # archive, audit, auth, dashboard, deliveries, finance,
+│   │                        #   permissions, reports, ui, users
+│   ├── lib/                 # audit, auth, backdating, config, navigation, supabase, format.ts
+│   ├── styles/              # components, login, initial-setup, delivery-import,
+│   │                        #   permissions, print, overrides (global CSS)
+│   └── proxy.ts             # Request proxy (Next 16 replacement for middleware)
+├── supabase/
+│   ├── migrations/          # Active migration history (applied by `supabase db reset/push`)
+│   ├── migrations_archive/  # Pre-consolidation migrations, kept for history
+│   ├── tests/               # SQL parity and RLS audit scripts run in CI
+│   └── seed_baseline.sql
+├── AGENTS.md, CLAUDE.md     # Instructions for AI coding agents
+├── next.config.ts, tsconfig.json, package.json, package-lock.json
+└── .env.example
 ```
 
----
+## 3. Commands
 
-## 3. Tooling & Development Commands
-
-All npm commands must be executed strictly from the `rrliRev/` directory:
+Run from `rrliRev/`:
 
 ```powershell
-# 1. Run all unit and integration test suites (222+ tests)
-cd rrliRev
-npm test
-
-# 2. Strict TypeScript typechecking (must exit with code 0)
-npm run typecheck
-
-# 3. Compile Next.js production build using Turbopack
-npm run build
-
-# 4. Start local development server on http://localhost:3000
-npm run dev
+npm install          # install dependencies
+npm run dev          # http://localhost:3000
+npm test             # all test suites (see 13 — Testing)
+npm run typecheck    # tsc --noEmit
+npm run build        # production build
+npm run seed:small-mock   # seed the small fixture into a local/disposable Supabase DB
+npm run db:refresh        # DESTRUCTIVE, see warning below
 ```
 
----
+> [!CAUTION]
+> `npm run db:refresh` (`scripts/refresh-databases.ts`) resets the preview-mode store. If `.env.local` or `.env` contains `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, it **deletes every row** in `delivery_documents`, `delivery_dropoffs`, `deliveries`, and `company_expenses` in that Supabase project and re-inserts fixture data. It has no production guard. Run it only when the environment points at a local or disposable database.
 
-## 4. Key Architectural Invariants
+## 4. Conventions Enforced by the Codebase
 
-1. **No CSS Modules:** Next.js 16 Turbopack in this repository requires a single global stylesheet ([`src/app/globals.css`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/app/globals.css)). Never create `*.module.css` files.
-2. **Zero Button Shadows:** Buttons rely on clean semantic background colors, borders, and subtle upward hover translation, rather than dropshadows.
-3. **No External Network Dependencies for Preview:** RouteX must always start cleanly without internet access, third-party CDNs, or live database connections.
+1. **Global CSS only.** Styles live in `src/app/globals.css` and `src/styles/*.css` (all imported once in `src/app/layout.tsx`). Do not add `*.module.css` files.
+2. **No button shadows.** Buttons use backgrounds, borders, and a small hover lift.
+3. **Preview mode must keep working.** Every Route Handler needs a path that works when Supabase is not configured.
+4. **`next.config.ts`** sets `cleanDistDir: false`, honours `NEXT_DIST_DIR`, and pre-creates some `.next` route directories during `next build`.

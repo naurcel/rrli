@@ -28,22 +28,10 @@ RouteX standardizes all status pills using the compact `.routex-badge` component
 
 ## 2. Attention Needed & Operational Alerts
 
-Displayed in the scrollable **Attention Needed** section on `/dashboard` and banner notices:
+Displayed in the scrollable **Attention Needed** card on `/dashboard`:
 
-- **Missing POD Alert:**
-  - Identifies trips completed with missing signed receipts.
-  - Border: Soft amber `#fef3c7`. Text: Deep amber `#92400e`.
-  - Action link: One-click jump to `/pod-documents` filtered by that waybill.
-- **Unresolved Financials Alert:**
-  - Highlights deliveries with `unknown` expenses.
-  - Action: "Edit financials" to prompt dispatchers to confirm numbers.
-- **Schedule Conflict Warnings:**
-  - Displayed inline during crew assignment when an employee is already booked on another waybill on the same date:
-    ```tsx
-    <div className="schedule-conflict-warning">
-      ⚠️ Schedule Conflict: Danilo Cruz [DRV-01] is already assigned to Waybill #WB-2026-004 on this date.
-    </div>
-    ```
+- **Attention items** (`src/features/dashboard/components/DashboardAttentionNeeded.tsx`): one row per delivery with integrity issues (missing POD, pending or unconfirmed expenses, missing revenue, unresolved entry fees, missing driver; diesel is excluded). Expanding a row shows each issue as a `warning` badge and a **Review delivery details →** button that opens the delivery page.
+- **Crew scheduling:** there is no same-date schedule-conflict warning. Assigning one employee to several deliveries on the same day is allowed; only duplicate roles within one delivery are rejected (see `docs/knowledge-base/06-business-rules.md`).
 
 ---
 

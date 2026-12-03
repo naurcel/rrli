@@ -1,176 +1,131 @@
 # RouteX: AI Agent & Developer Operating Manual
 
-> **FOR ALL AI AGENTS & DEVELOPERS:**  
-> This file is the primary, self-contained operational specification for RouteX. Read this before writing, modifying, or testing code in `rrliRev/`.
+> **For all AI agents and developers.** Read this before writing, modifying, or testing code in `rrliRev/`. The code is the source of truth; the [knowledge base](./docs/knowledge-base/) documents it in detail. Last verified against code: 2026-12-03.
 
 ---
 
-## 1. Project Overview & Primary Workspace
+## 1. Project and Working Directory
 
-RouteX is the internal **Delivery Operations, Multi-Store Drop-offs, POD Documents, and Truck Profitability** system for **Redeemed Route Logistics Inc. (RRLI)**.
+RouteX is the internal delivery operations, POD document, truck profitability, and company finance system for Redeemed Route Logistics Inc. (RRLI).
 
-- **Primary Working Directory:** All active application code, tests, and documentation live inside [`rrliRev/`](file:///c:/Users/suchi/Documents/rrli/rrliRev).
-- **Independent Project:** Never depend on parent `rrli/` root files or create parallel directories at the root. `rrliRev/` is fully independent.
-- **Command Working Directory:** Execute all commands from `rrliRev/`:
+- All application code, tests, and current documentation live in `rrliRev/`. The parent folder only holds a pointer README; do not create parallel directories there.
+- Run every command from `rrliRev/`:
   ```powershell
-  cd rrliRev
   npm test
   npm run typecheck
   npm run build
   npm run dev
   ```
+- **Never run `npm run db:refresh` against a real project.** It deletes deliveries, drop-offs, documents, and finance rows in whatever Supabase project `.env.local` points to.
 
----
+## 2. Verification Gates
 
-## 2. Verification Gates (Strict Requirements)
+Before considering a change done, all three must pass:
 
-Before submitting any turn or code change, run and verify all three gates:
+1. `npm test`: Node's built-in runner (`node --test --experimental-strip-types`). 404 tests in 35 suites currently pass, none skipped. New `*.test.ts` files must be added to the explicit list in `package.json`.
+2. `npm run typecheck`: `tsc --noEmit` exits 0.
+3. `npm run build`: the Next.js (Turbopack) production build succeeds (47 routes).
 
-1. **Unit & Integration Tests (100% Pass Rate Required):**
-   ```powershell
-   npm test
-   ```
-   Uses Node's built-in test runner (`node --test --experimental-strip-types`). All 407+ tests across 35+ suites must pass with zero failures or skipped tests.
-2. **TypeScript Strict Typecheck (Zero Errors Required):**
-   ```powershell
-   npm run typecheck
-   ```
-   Must exit with code 0 (`tsc --noEmit`).
-3. **Next.js Production Build:**
-   ```powershell
-   npm run build
-   ```
-   Next.js Turbopack must compile all 33+ routes cleanly without errors.
+There is no ESLint configuration, so there is no lint gate.
 
----
+## 3. Business Rules (summary; full rules in [06](./docs/knowledge-base/06-business-rules.md))
 
-## 3. Core Business Rules & Invariants
+### A. Terminology
+- **Revenue** (never "rate", "billing", or "sales"); **Expenses**; **Net Profit**; **Profit Margin** (`Net Profit ÷ Revenue × 100`).
+- **Locations** with a numeric **drop-off count**; total drop-offs are derived (Σ `max(1, dropoffCount)`). No individual stop records.
+- **POD Attached** / **Missing POD** (never "Verified" / "Pending Verification").
+- **Requests** for backdating requests (never "Tickets" in the UI).
 
-Always uphold these domain invariants:
+### B. Deliveries, Trucks, and Crew
+- One delivery = one trip with one or more locations.
+- Importing an unregistered plate registers the truck automatically; the import is not blocked.
+- **Expenses** are eight fields (diesel, tolls, entry fees, driver daily rate and allowance, helper daily rate and allowance, other). Each is known, `unknown`, or `not_applicable`.
+- **Subcontracted trucks** record their single subcontracted total in `otherExpenses`; the same formulas apply.
+- **Crew:** a unique `employeeCode` per person, shown as `Name [Employee ID] · Role`.
+  - Exactly 1 driver and 1–2 helpers; drivers may also serve as helpers.
+  - The same person cannot hold two roles on one delivery.
+  - Assigning the same person to deliveries on the same day is allowed (no conflict check in the UI).
+  - Daily rates and allowances are entered manually.
+  - Deleting an employee keeps historical attribution.
 
-### A. Canonical Terminology
-- **"Revenue"** (or "Delivery Revenue" in formal contexts; never use "rate", "billing", "gross revenue", or "sales").
-- **"Expenses"** (or "Trip Expenses"; never use "operational costs" or "fleet overhead").
-- **"Locations"** and **"Number of Stops / Drop-offs"** (locations store name/address and numeric drop-off count; total drop-offs derived as sum across locations; never create individual stop records).
-- **"Net Profit"** & **"Profit Margin"** (`(Net Profit / Revenue) * 100`).
-- **"POD Attached"** vs. **"Missing POD"** (never use "Verified" / "Pending Verification").
-- **"Requests"** (Backdating Requests queue and modal; never "Tickets").
+### C. Financial Integrity
+- **Never silently zero an unknown expense.** An `unknown` expense makes the total `null` and the delivery `incomplete`.
+- Incomplete deliveries (including missing POD) are excluded from revenue, expense, and profit totals (`isDeliveryFinanciallyComplete`).
+- `not_applicable` counts as 0 and does not block finalization.
+- There is no "Finalize" button: resolving all unknowns finalizes the delivery automatically.
+- Truck profitability uses only that truck's finalized trips and never includes company finance entries. Unfinalized revenue is shown separately as "+ ₱X pending".
+- Dashboard: Revenue = complete delivery revenue + Incoming finance entries; Expenses = complete delivery expenses + Outgoing finance entries ([12](./docs/knowledge-base/12-reporting-and-calculations.md)).
+- **Company finance** (`/finance`): each entry is a single amount with a date, a direction (Incoming/Outgoing), and an optional note. There is no finance spreadsheet import.
 
-### B. Core Delivery & Fleet Invariants
-- **Delivery & Locations:** A Delivery represents one delivery trip. It contains one or more Locations (Name, Address, numeric `dropoffCount`). Individual stop/drop-off records are NOT created. Total drop-offs are derived as the sum across locations.
-- **Truck Registration on Import:** Unregistered truck plates found during delivery import automatically create a new truck record with available data and defaults, without blocking the import or requiring pre-registration.
-- **Owned vs. Subcontracted Expenses:**
-  - **Owned Trucks:** Itemized expense entries (Description + Amount) with Add/Remove rows, plus one general delivery notes field (`notes`).
-  - **Subcontracted Trucks:** One total subcontractor expense amount (`subcontractorExpense`). No itemized fuel/tolls or crew wage rates.
-- **Crew Assignments:**
-  - Unique Employee ID (`employeeCode`, e.g., `DRV-01`, `HLP-01`) for every driver and helper.
-  - Dropdown display format: `Name [Employee ID] · Role`.
-  - Drivers can also be selected as helpers.
-  - Exactly 1 driver and 1–2 helpers per delivery.
-  - Disallow duplicate assignment of the same employee to multiple roles on the trip.
-  - Detect and flag same-date schedule conflicts if an employee is already assigned on that date.
-  - Daily wage rates and allowances are entered manually (no automated labor calculations).
-  - Permanent employee deletion preserves historical attribution in delivery records and audit logs.
-- **Documents & POD:** Two-tier attachment: Delivery-level documents (trip-wide) and Location-level documents (store PODs). No individual stop records created for document association.
-- **Finance Spreadsheet Import:** Ingests all 6 legacy sheets as completed historical activity (Incoming or Outgoing). Cross-sheet matching duplicates are flagged for manual review with 3 actions: `Combine Records`, `Keep Records Separate`, or `Exclude Record`.
+### D. Recording Windows and Roles
+- Nothing may be dated before `2024-01-01`.
+- Deliveries: 3 Philippine working days (`deliveries:edit`). Finance: 1 working day (`finance:manage`). Older dates need an Admin-approved backdating request (`/api/deliveries/backdating-tickets`, `/api/finance/backdating-tickets`). View-only roles get `403` from both.
+- Delivery edits and deletes send `expectedVersion`; a stale version returns `409 VERSION_CONFLICT`.
+- Roles: `admin`, `operations`, `finance`, `hr`, `secretary`, `customer_representative`, plus a single Superadmin. The exact permission matrix is in [07](./docs/knowledge-base/07-user-roles-and-permissions.md). Do not restate it from memory.
 
-### C. Financial Integrity & Zero-Tolerance for Silent Zeroes
-- **Deliveries with `unknown` expenses are marked `incomplete`.**
-- Deliveries in the `incomplete` financial state **MUST BE EXCLUDED** from aggregate revenue, expense, and profit KPI totals until finalized.
-- **NEVER SILENTLY ZERO AN UNKNOWN EXPENSE.**
-- `not_applicable` expenses evaluate to confirmed `null` with `0.00` impact and do not block finalization.
-- Under Truck Profitability, unfinalized delivery revenue may be displayed as a distinct `+ ₱X pending` indicator, but must remain separate from finalized revenue.
-- **Automatic Financial Resolution:** No separate "Finalize Financials" button. Dispatchers edit the delivery to resolve unknown values; once all are resolved, the trip automatically becomes `finalized`.
-- **Company Expenses Entry:** The company's overall expenses are entered at `/finance` as a **single total amount**, date, and optional note.
+### E. Pagination
+- Tables use `<TablePagination />` (`src/components/table-pagination.tsx`) with 10 rows per page.
+- The dashboard's recent-deliveries list is not paginated. It shows 5, 8, or 12 rows depending on the dashboard layout.
 
-### D. Profitability Calculation Rules
-- **Owned Delivery Net Profit:** $\text{Delivery Revenue} - \sum \text{Itemized Expenses}$
-- **Subcontracted Delivery Net Profit:** $\text{Delivery Revenue} - \text{Subcontractor Expense}$
-- **Truck Profitability:** Strictly isolated from company-wide expenses. Evaluates solely trips attributable to that specific truck plate.
-- **Company Net Profit:** $\text{Total Delivery Revenue} - \text{Total Delivery Expenses} - \text{Total Company Expenses}$
+## 4. Architecture and Frontend Conventions
 
-### E. Recording Windows, Concurrency & RBAC Boundaries
-- **Company Foundation Boundary (2024):** No operational deliveries, expenses, reports, or spreadsheet imports may precede `2024-01-01`.
-- **Deliveries — Rolling 3-Working-Day Window:** Operations staff (`deliveries:create` + `deliveries:edit`) recording or editing past 3 Philippine working days must submit a Delivery Backdating Request via the **Requests** modal (`/api/deliveries/backdating-tickets`) for Admin approval.
-- **Finance — Rolling 1-Working-Day Window:** Finance staff (`finance:manage`) recording or editing past 1 Philippine working day (today + previous working day) must submit a Finance Backdating Request via the **Requests** modal (`/api/finance/backdating-tickets`) for Admin approval.
-- **Strict Requests Visibility:** Only users who can edit Deliveries see/query Deliveries Requests; only users who can edit Finance see/query Finance Requests. View-only roles receive `403 Forbidden` on both APIs.
-- **Optimistic Concurrency:** Delivery edits and `DELETE /api/deliveries` check `expectedVersion` and return `409 VERSION_CONFLICT` if another user modified the record first.
-- **Admin:** Can do EVERYTHING: full mutation authority across deliveries, trucks, crew, PODs, Excel import, company expenses, and exclusive additional admin features (user management, audited deletion, audit logs, custom templates, request approvals, and unlimited 2024+ recording).
-- **Finance:** Can ONLY edit whatever is on the Finance page (`/finance` — record, edit, delete company operating expenses within the 1-working-day window or approved request, and import finance workbooks). View-only across all other modules.
-- **Operations:** Dispatch and execution authority (record/edit deliveries within the 3-working-day window or approved request, locations, POD files, truck specs, Excel import), but view-only on Finance and excluded from additional admin features.
-- **View-Only Roles** (`hr`, `secretary`, `customer_representative`): Can browse and view records, export reports, but cannot mutate deliveries, expenses, trucks, or users. Server-side route guards enforce this.
+### A. Dual-Mode Storage
+1. **Preview mode** (Supabase not configured):
+   - Data comes from `small-mock-database.ts`, in-memory stores, `localStorage`, and `.routex-runtime/`.
+   - Changes are broadcast with window events such as `BROWSER_PREVIEW_DELIVERIES_CHANGED` and `ROUTEX_COMPANY_EXPENSES_CHANGED`.
+   - Sign-in uses local accounts, and only when `NODE_ENV` is not production.
+   - **Do not break this mode.** New server features need a preview fallback.
+2. **Supabase mode** (URL and publishable key set): Postgres with RLS, the private Storage bucket `delivery-documents`, and Supabase Auth.
 
-### E. Pagination & Limit Standards
-- Use `<TablePagination />` ([`src/components/table-pagination.tsx`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/components/table-pagination.tsx)).
-- **Dashboard Recent Deliveries:** Strictly **5 records**, fixed without pagination.
-- **All Other Tables:** Strictly **10 records per page** (`/deliveries`, `/reports`, `/truck-profitability`, `/pod-documents`, `/drivers`, `/finance`, `/user-management`).
+### B. Styling
+- Global stylesheets only: `src/app/globals.css`, then `src/styles/*.css`, imported once in `src/app/layout.tsx`.
+- Never use CSS Modules (`*.module.css`).
+- Buttons have no box-shadows.
+- Style both light and dark themes (`html[data-theme="dark"]`).
+- Design references: [`docs/design/`](./docs/design/README.md).
 
----
+### C. Layout Shell
+- `src/app/(workspace)/layout.tsx` is the only provider of `<OperationalSidebar />` and `.app-shell`. Pages render `<OperationalTopbar />` and `<div className="content-wrap">`.
+- Delivery details live on their own page, `/deliveries/[id]`, with `<DeliveryNavigator />`.
 
-## 4. Architectural & Frontend Conventions
+## 5. Guardrails
 
-### A. Dual-Mode Storage Architecture
-1. **Database-Free Preview Mode (Default):**
-   - Active when Supabase credentials are absent.
-   - Uses `small-mock-database.ts`, in-memory caches, and `localStorage` with custom window events (`ROUTEX_DELIVERIES_CHANGED`, `ROUTEX_COMPANY_EXPENSES_CHANGED`, etc.).
-   - Generates deterministic SVG document previews for PODs.
-   - **Crucial:** Never break this mode. Any new backend feature or endpoint must provide a clean browser-preview fallback!
-2. **Supabase Mode:**
-   - Active when `NEXT_PUBLIC_SUPABASE_URL` is set.
-   - Connects to PostgreSQL with Row-Level Security (RLS) and private Storage signed URLs.
+- Read the existing code and tests before changing anything. Preserve working features and keep changes minimal.
+- Do not invent business rules; check the code and the [knowledge base](./docs/knowledge-base/).
+- Files in [`archive/`](./archive/README.md) are historical and not authoritative.
+- **Never run `git commit`, `git push`, or deploy without explicit user authorization.**
 
-### B. Styling & Cascade Rules
-- **Single Global Stylesheet:** All styles belong in [`src/app/globals.css`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/app/globals.css).
-- **NEVER use CSS Modules (`*.module.css`):** They fail under Next.js 16 Turbopack in this repository.
-- **Zero Button Shadows:** Buttons rely on clear semantic backgrounds, borders, and subtle upward hover translation (`translateY(-1.5px)`), never box-shadows.
-- Ensure light and dark mode (`html[data-theme="dark"]`) are properly styled.
+## 6. Knowledge Base
 
-### C. Layout Shell & Dedicated Pages
-- Workspace shell layout (`src/app/(workspace)/layout.tsx`) is the **sole provider** of `<OperationalSidebar />` and `.app-shell`. Child pages should only render `<OperationalTopbar />` and `<div className="content-wrap">`.
-- Delivery details view lives on its own dedicated page at [`/deliveries/[id]`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/app/(workspace)/deliveries/[id]/page.tsx) with a compact `<DeliveryNavigator />`.
+| Page | Topic |
+| :--- | :--- |
+| [01](./docs/knowledge-base/01-project-overview.md) | Project overview |
+| [02](./docs/knowledge-base/02-system-architecture.md) | Architecture, dual mode, data flow |
+| [03](./docs/knowledge-base/03-technology-stack.md) | Stack, versions, directory map |
+| [04](./docs/knowledge-base/04-system-modules.md) | Modules and routes |
+| [05](./docs/knowledge-base/05-database-documentation.md) | Database schema, migrations, RLS |
+| [06](./docs/knowledge-base/06-business-rules.md) | Business rules |
+| [07](./docs/knowledge-base/07-user-roles-and-permissions.md) | Roles and permissions |
+| [08](./docs/knowledge-base/08-authentication-and-security.md) | Authentication and security |
+| [09](./docs/knowledge-base/09-ui-ux-guidelines.md) | UI guidelines |
+| [10](./docs/knowledge-base/10-api-and-server-logic.md) | API catalog |
+| [11](./docs/knowledge-base/11-file-management.md) | Files and documents |
+| [12](./docs/knowledge-base/12-reporting-and-calculations.md) | Reports and calculations |
+| [13](./docs/knowledge-base/13-testing-and-quality-assurance.md) | Testing |
+| [14](./docs/knowledge-base/14-deployment-and-maintenance.md) | Setup, deployment, maintenance |
 
----
+## 7. Preview-Mode Sign-In
 
-## 5. Strict Agent Instructions & Guardrails
+Only when Supabase is not configured and `NODE_ENV` is not `production` (see [14 §5](./docs/knowledge-base/14-deployment-and-maintenance.md)):
 
-- **Inspect Existing Code First:** Read and understand current implementation files, tests, and domain functions before making changes.
-- **Preserve Existing Functionality:** Do not delete or rewrite working features. Follow the established RouteX design language and conventions.
-- **Avoid Overengineering:** Keep implementations clean, direct, and minimal.
-- **Never Invent Business Rules:** Refer to the authoritative Knowledge Base in [`docs/knowledge-base/`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/).
-- **Strict Git Rule:** **NEVER run `git commit`, `git push`, or deploy without explicit user authorization.**
-
----
-
-## 6. Authoritative Knowledge Base References
-
-For complete deep-dive documentation, consult the Central Knowledge Base:
-
-- [`docs/knowledge-base/01-project-overview.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/01-project-overview.md) — Mission, scope, boundaries, users.
-- [`docs/knowledge-base/02-system-architecture.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/02-system-architecture.md) — Architecture layers & data flows.
-- [`docs/knowledge-base/03-technology-stack.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/03-technology-stack.md) — Tech matrix, directory map, tools.
-- [`docs/knowledge-base/04-system-modules.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/04-system-modules.md) — Detailed specifications for all 11 modules.
-- [`docs/knowledge-base/05-database-documentation.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/05-database-documentation.md) — Schemas, ER diagrams, RLS policies.
-- [`docs/knowledge-base/06-business-rules.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/06-business-rules.md) — Financial calculations & operational invariants.
-- [`docs/knowledge-base/07-user-roles-and-permissions.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/07-user-roles-and-permissions.md) — 6-role RBAC matrix & access levels.
-- [`docs/knowledge-base/08-authentication-and-security.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/08-authentication-and-security.md) — Sessions, Argon2id hashing, recovery.
-- [`docs/knowledge-base/09-ui-ux-guidelines.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/09-ui-ux-guidelines.md) — Typography, tokens, pagination, layouts.
-- [`docs/knowledge-base/10-api-and-server-logic.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/10-api-and-server-logic.md) — Route Handlers, contracts, audit logs.
-- [`docs/knowledge-base/11-file-management.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/11-file-management.md) — Stop-level PODs, private bucket, SVG receipts.
-- [`docs/knowledge-base/12-reporting-and-calculations.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/12-reporting-and-calculations.md) — Daily Trip Report, templates, CSV export.
-- [`docs/knowledge-base/13-testing-and-quality-assurance.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/13-testing-and-quality-assurance.md) — 35+ suites, 407+ tests, test runner.
-- [`docs/knowledge-base/14-deployment-and-maintenance.md`](file:///c:/Users/suchi/Documents/rrli/rrliRev/docs/knowledge-base/14-deployment-and-maintenance.md) — Env variables, migrations, troubleshooting.
-
----
-
-## 7. Test Credentials (Preview Mode)
-
-Sign in at `/login` with password `password123`:
-- **Admin:** `admin` (Full superuser access across all modules & admin features)
-- **Operations:** `operations` (Dispatch execution, 3-day window; view-only on Finance)
-- **Finance:** `finance` (Company expense management on `/finance` only; view-only elsewhere)
-- **HR:** `hr` (View-only fleet crew)
-- **Secretary:** `secretary` (View-only deliveries & PODs)
-- **Customer Rep:** `customerrep` (View-only delivery status)
+| Username | Password | Role |
+| :--- | :--- | :--- |
+| `admin` | `admin` | Admin |
+| `operations` | `operations` | Operations |
+| `finance` | `finance` | Finance |
+| `hr` | `humanresources` | HR |
+| `secretary` | `secretary` | Secretary |
+| `customerrep` | `customerrep` | Customer Representative |
 
 <!-- BEGIN:nextjs-agent-rules -->
 

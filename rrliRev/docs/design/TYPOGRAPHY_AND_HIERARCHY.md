@@ -99,13 +99,12 @@ Because `.page-intro h1` uses `-webkit-background-clip: text` with tight negativ
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Login Form Heading** | `.login-form-wrap h2` | `25px` | `700` | `-0.8px` | Solid `var(--ink)` |
 | **Section Intro Heading** | `.administration-audit .section-intro h2` | `21px` | `700` | `-0.55px` | Solid `var(--color-text-primary)` |
-| **Drawer Title** | `.record-detail-header h2` | `19px` | `700` | `-0.6px` | Solid `var(--color-text-primary)`, `line-height: 1.15` |
 | **Prominent Card Heading** | `.top-trucks-card .records-heading h2`, `.report-document-header h2`, `.section-title-row h2`, `.hr-empty-state strong`, `.truck-profile-visual-copy strong` | `18px` | `700` | `-0.4px` to `-0.5px` | Solid text or static amber gradient clip on `.records-heading h2` |
 | **Standard Card Heading** | `.records-heading h2` | `17px` | `700` | `-0.4px` | Static warm bronze-amber gradient clip (`105deg, #78350f 0%, #92400e 50%, #b45309 100%` in light mode; `#fef3c7 → #fcd34d → #f59e0b` in dark mode) |
 | **Entity Card Title** | `.fleet-card-title h2`, `.truck-profile-neighbor > strong`, `.settings-empty-card p` | `16px` | `700` | `-0.3px` | Solid `var(--color-text-primary)` |
 | **Sub-Table Heading** | `.report-table-heading h3` | `15px` | `700` | `-0.2px` | Solid `var(--color-text-primary)` |
 | **Compact Card Heading** | `.report-card h3`, `.settings-card h3`, `.report-summary strong`, `.chart-legend strong`, `.date-picker-month strong` | `14px` | `700` | `-0.2px` | Solid `var(--color-text-primary)` |
-| **Drawer Section / List Item Lead** | `.record-detail-section h3`, `.attention-item strong`, `.top-truck-link strong`, `.delivery-final-review strong`, `.hr-rules-grid strong` | `13px` | `700` | `-0.15px` | Solid `var(--color-text-primary)` |
+| **List Item Lead** | `.attention-item strong`, `.top-truck-link strong`, `.delivery-final-review strong`, `.hr-rules-grid strong` | `13px` | `700` | `-0.15px` | Solid `var(--color-text-primary)` |
 
 ### D. KPI Figures & Ranked Numerals
 
@@ -129,7 +128,7 @@ Financial and operational metrics scale dynamically based on container prominenc
 | `14px` | `body`, `.login-form-wrap input`, `.sidebar .brand` | `400` (`700` brand) | `1.4` | `var(--color-text-primary)` |
 | `13px` | `.subtitle`, `.nav-item`, `.truck-create-form input`, `.preview-create-form input`, `.hr-workflow-list p` | `400` (`500` nav) | `1.35` (`.subtitle`) | `var(--muted)` (`#6e7d76`) for subtitles; `var(--color-text-primary)` for inputs |
 | `12px` | `td`, `.secondary-button`, `.filter-button`, `.export-button`, `.rounded-select-trigger`, `.rounded-select-menu button`, `.global-date-filter`, `.search-box input`, `.fleet-card dt/dd`, `.truck-profile-list dt/dd`, `.delivery-final-review dt/dd`, `.hr-tabs button`, `.empty-state span` | `400`–`600` (`700` on `dd` / `.money`) | `1.35`–`1.45` | `#394a43` for table cells (`var(--color-text-secondary)` in dark mode) |
-| `11px` | `.primary-button`, `.stat-meta`, `.pod-status`, `.table-footer`, `.scope-note`, `.preview-pill`, `.back-link`, `.preview-create-form > label`, `.record-detail-section dt/dd/p`, `.report-document th/td`, `.report-tabs button`, `.form-error`, `.login-error` | `500`–`700` | `1.3`–`1.45` | Contextual (`#fff` on primary button, `var(--color-text-secondary)` on labels/meta) |
+| `11px` | `.primary-button`, `.stat-meta`, `.pod-status`, `.table-footer`, `.scope-note`, `.preview-pill`, `.back-link`, `.preview-create-form > label`, `.report-document th/td`, `.report-tabs button`, `.form-error`, `.login-error` | `500`–`700` | `1.3`–`1.45` | Contextual (`#fff` on primary button, `var(--color-text-secondary)` on labels/meta) |
 
 ### F. Eyebrows, Uppercase Labels & Micro Metadata (`9px–10px`)
 
@@ -142,7 +141,7 @@ Uppercase text in RouteX is restricted to structural labels, section eyebrows, t
 | **Popover Section Label** | `.more-filters-popover > span` | `10px` | `800` | `0.08em` | `uppercase` | `var(--color-text-muted)` |
 | **Pill / Segment / Weekday** | `.detail-status`, `.report-status`, `.truck-history-count`, `.metric-tabs button`, `.truck-photo-button`, `.settings-readonly-pill`, `.date-picker-weekdays span` | `10px` | `700` | `0` to `0.04em` | Standard / contextual | Contextual |
 | **Table Column Header** | `th` | `9px` | `700` | `0.7px` | `uppercase` | `#96a19c` / `var(--color-text-muted)` |
-| **Category / Context Label** | `.record-detail-header p`, `.settings-category`, `.top-truck-preview > span`, `.truck-performance-kpis span`, `.report-document-header p` | `9px` | `700` | `0.075em` to `0.14em` | `uppercase` | `var(--color-text-muted)` or `var(--color-accent)` |
+| **Category / Context Label** | `.settings-category`, `.top-truck-preview > span`, `.truck-performance-kpis span`, `.report-document-header p` | `9px` | `700` | `0.075em` to `0.14em` | `uppercase` | `var(--color-text-muted)` or `var(--color-accent)` |
 
 ---
 
@@ -184,7 +183,7 @@ Because RouteX is a financial and logistics tracking system, numeric legibility 
   ```
 - When displaying net profit or variance that can be negative:
   - Positive or zero values use default `var(--color-text-primary)` or `.stat-meta.positive` (`#32906b`).
-  - Negative net profit values (e.g., on Truck Profile KPI strips or drawer detail lists) apply the `.warning` class (`color: var(--color-status-warning)`).
+  - Negative net profit values (e.g., on Truck Profile KPI strips or delivery detail pages) apply the `.warning` class (`color: var(--color-status-warning)`).
 
 ### Tabular Numerals & Identifier Codes
 
@@ -215,5 +214,4 @@ Because RouteX is a financial and logistics tracking system, numeric legibility 
 4. **Prose & Notice Line Lengths:**
    - Subtitles (`.subtitle`): `max-width: 560px` (`420px` on Dashboard welcome).
    - Empty state descriptions (`.empty-state span`, `.hr-empty-state p`): `max-width: 360px–460px`, centered (`text-align: center`).
-   - Drawer audit trail descriptions (`.record-detail-section p`): `font-size: 11px; line-height: 1.45; color: var(--color-text-secondary)`.
 

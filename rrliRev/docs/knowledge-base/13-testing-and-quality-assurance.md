@@ -1,87 +1,67 @@
 # Knowledge Base: 13 — Testing & Quality Assurance
 
-> **Document Status:** `[Implemented]`  
-> **Authority Level:** Authoritative Specification  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/13-testing-and-quality-assurance.md`
+> **Last verified against code:** 2026-12-03 — `npm test`: 404 tests, 35 suites, 54 test files, 0 failures.
 
 ---
 
-## 1. Quality Assurance Philosophy & Gates
+## 1. Verification Gates
 
-RouteX requires a zero-defect standard before any code change is merged. Every update must satisfy three strict verification gates:
-
-```mermaid
-flowchart LR
-    Gate1["Gate 1:\nUnit & Integration Tests\n(100% Pass Required)"] --> Gate2["Gate 2:\nTypeScript Strict Typecheck\n(Zero Errors, Exit 0)"]
-    Gate2 --> Gate3["Gate 3:\nNext.js Turbopack Build\n(All 33 Routes Compiled)"]
-```
-
----
-
-## 2. Test Runner Architecture
-
-RouteX uses the **native Node.js Test Runner** (`node:test` and `node:assert/strict`) via Node's experimental TypeScript stripping:
+Run from `rrliRev/` before considering a change done:
 
 ```powershell
-node --test --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON <test_files>
+npm test            # all tests must pass, none skipped
+npm run typecheck   # tsc --noEmit must exit 0
+npm run build       # Next.js production build must succeed
 ```
 
-This delivers ultra-fast execution (~4.5 seconds for 222 tests) without Jest or Vitest dependencies.
+There is no ESLint configuration in the project, so there is no lint gate.
 
----
+CI (`.github/workflows/financial-integrity.yml` at the Git repository root) runs on every push and pull request:
 
-## 3. Test Suite Inventory (35 Suites, 418 Tests)
+1. **`verify` job (Node 22):** `npm install --ignore-scripts`, `npm run typecheck`, `npm test`, `npm run build`.
+2. **`postgres-parity` job:** `supabase start` and `supabase db reset` (applies `supabase/migrations/`), then `psql` runs `supabase/tests/financial_integrity_parity.sql` (SQL vs TypeScript financial parity) and `supabase/tests/rls_security_audit.sql` (RLS and privilege isolation).
 
-| Suite File | Tests | Focus Area & Verified Invariants |
-| :--- | :---: | :--- |
-| `src/lib/auth/rbac.test.ts` | 6 | 6-role permission matrix, access level mappings, navigation items. |
-| `src/lib/auth/route-policy.test.ts` | 5 | Route access rules, unauthorized redirects, open redirect defense. |
-| `src/lib/auth/session-guard.test.ts` | 4 | HMAC-SHA256 token signing, secret requirement, token tamper rejection. |
-| `src/lib/auth/username-auth.test.ts` | 11 | Argon2id hashing, RFC 9106 password criteria, case-insensitive usernames, password recovery. |
-| `src/lib/config/env.test.ts` | 3 | Supabase environment variable validation, service_role key leak defense. |
-| `src/features/deliveries/delivery-domain.test.ts` | 7 | Trip calculation, unknown expense handling, N/A evaluation, truck profitability. |
-| `src/features/deliveries/delivery-query.test.ts` | 8 | Paging, search filtering, client/truck filters, status counts. |
-| `src/features/deliveries/delivery-recording-policy.test.ts` | 6 | Founding year (2024) boundary, 3-day Operations window, Admin exemption. |
-| `src/features/deliveries/small-mock-database.test.ts` | 4 | Mock fixture integrity, unique waybill numbers, valid plate relationships. |
-| `src/features/deliveries/small-mock-repository.test.ts` | 7 | Upsert, retrieval, deletion, drop-off sequence, pagination. |
-| `src/features/deliveries/delivery-workflow.test.ts` | 6 | End-to-end trip creation, edit, document upload, status transitions. |
-| `src/features/deliveries/truck-management.test.ts` | 6 | Fleet CRUD, truck type validation, plate format enforcement. |
-| `src/features/deliveries/driver-management.test.ts` | 5 | Driver/helper registry, name format validation, role distinction, no employee code. |
-| `src/features/reports/report-customization.test.ts` | 10 | Template engine, column visibility, Excel CSV export, daily trip report. |
-| `src/components/global-date-range-picker.test.ts` | 11 | "All Time" default, presets, boundary clamping to 2024, date formatting. |
-| `src/features/audit/post-implementation-regression.test.ts` | 5 | Automated regression gate testing 2024 boundary, auto-resolution, incomplete exclusion. |
-| `src/features/audit/system-integrity-audit.test.ts` | 23 | Comprehensive multi-system security and audit verification. |
-| `src/features/finance/company-expense-domain.test.ts` | 8 | Company expense validation, date filtering, single total input verification. |
-| `src/features/finance/company-profitability-integration.test.ts` | 8 | Consolidated net profit, negative margins, truck isolation, RBAC. |
-| `src/features/dashboard/dashboard-kpi.test.ts` | 6 | Revenue, Expenses, Profit, Top Client ranking (revenue-based, tie handling). |
-| `src/features/deliveries/delivery-details-navigation.test.ts` | 7 | Dedicated details page navigator, sorting consistency, bound clamping, filter preservation. |
-| `src/features/users/settings-profile-photo.test.ts` | 7 | Profile photo storage, initials extraction, remove photo, avatar isolation. |
+## 2. Test Runner
 
----
-
-## 4. Verification Execution Commands
-
-To execute the verification pipeline:
+Tests use Node's built-in runner with type stripping, without Jest or Vitest:
 
 ```powershell
-cd rrliRev
-
-# Step 1: Execute all unit & integration tests
-npm test
-
-# Step 2: Strict TypeScript check (must output 0 errors)
-npm run typecheck
-
-# Step 3: Production compilation check
-npm run build
+node --test --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON <files>
 ```
 
----
+`npm test` runs an explicit list of files in `package.json`. **A new `*.test.ts` file only runs once it is added to that list.**
 
-## 5. Regression Safeguards & Continuous Assurance
+Some tests are "contract" tests that read source files as text (for example `multi-user-concurrency.test.ts` reads `src/components/edit-delivery-modal.tsx`; `shared-components.test.ts` reads `globals.css`). Renaming or deleting such files breaks those tests.
 
-- **Never Silently Zero Unknown Expenses:** Verified in `delivery-domain.test.ts` and `post-implementation-regression.test.ts`.
-- **Exclusion of Incomplete Trips:** Automated assertion that incomplete trips do not inflate dashboard KPI totals.
-- **Company Foundation Boundary (2024):** Verified in `delivery-recording-policy.test.ts` and `global-date-range-picker.test.ts`.
-- **Truck Profitability Isolation:** Verified in `company-profitability-integration.test.ts`.
+## 3. What Is Covered
+
+| Area | Test files (under `src/`) |
+| :--- | :--- |
+| Auth, RBAC, sessions, security | `lib/auth/rbac`, `route-policy`, `session-guard`, `username-auth`, `security-adversarial`, `security-hardening`; `features/auth/backup-key-recovery`; `features/users/superadmin-authority` |
+| Configuration and formatting | `lib/config/env`, `lib/format`, `lib/navigation/return-context` |
+| Delivery domain and rules | `features/deliveries/delivery-domain`, `delivery-operational-rules`, `incomplete-detection-and-calculations`, `delivery-recording-policy`, `delivery-workflow`, `multi-user-concurrency`, `deletion-decisions` |
+| Delivery data and UI contracts | `delivery-query`, `small-mock-database`, `small-mock-repository`, `delivery-form`, `delivery-layout`, `deliveries-page-improvements`, `delivery-details-navigation`, `delivery-breakdown-visualization`, `delivery-truck-picture`, `pod-display`, `inline-pod-and-supporting-docs` |
+| Import | `delivery-import-parser`, `features/archive/archive-import` |
+| Trucks and crew | `truck-management`, `truck-management-filtering`, `driver-management` |
+| Finance | `features/finance/company-expense-domain`, `company-expense-repository`, `company-profitability-integration`, `finance-transaction-integrity`, `finance-recording-policy` |
+| Dashboard and reports | `features/dashboard/dashboard-kpi`, `dashboard-header-actions`; `features/reports/report-customization`, `data-export-engine` |
+| Audit | `features/audit/audit-ui`, `audit-security-and-sanitization`, `system-integrity-audit`, `post-implementation-regression` |
+| UI components and styling | `components/global-date-range-picker`, `design-preferences`, `search-buffer`, `table-pagination`, `ui/shared-components`; `features/ui/ui-styling-and-layout-contracts`; `features/users/settings-profile-photo` |
+
+## 4. Invariants with Regression Tests
+
+- Unknown expenses are never treated as zero (`delivery-domain`, `incomplete-detection-and-calculations`, `post-implementation-regression`).
+- Incomplete deliveries are excluded from totals (`dashboard-kpi`, `incomplete-detection-and-calculations`).
+- 2024-01-01 foundation boundary and working-day windows (`delivery-recording-policy`, `finance-recording-policy`, `global-date-range-picker`).
+- Truck profitability is isolated from company finance (`company-profitability-integration`).
+- Crew composition and version conflicts (`multi-user-concurrency`, `delivery-workflow`).
+
+## 5. Manual Smoke Test (preview mode)
+
+To exercise every role against a local server without touching any Supabase project:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= SUPABASE_SERVICE_ROLE_KEY= npx next dev -p 3100
+```
+
+Then sign in with the preview accounts in [14](./14-deployment-and-maintenance.md) §5. Empty values override `.env.local`, because Next.js does not replace variables that are already set.

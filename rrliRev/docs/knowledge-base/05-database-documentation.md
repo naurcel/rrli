@@ -1,16 +1,41 @@
 # Knowledge Base: 05 — Database Documentation
 
-> **Document Status:** `[Implemented Schema & Hardened RLS]`  
-> **Authority Level:** Authoritative Database Specification  
-> **Authoritative Migrations:** [`rrliRev/supabase/migrations/`](../../supabase/migrations/)  
-> **Last Verified:** November 30, 2026  
-> **Location:** `rrliRev/docs/knowledge-base/05-database-documentation.md`
+> **Last verified against code:** 2026-12-03
+> **Source of truth:** the SQL in [`rrliRev/supabase/migrations/`](../../supabase/migrations/). The diagram below is a summary; the ERD file [`routex-erd.drawio`](./routex-erd.drawio) may lag behind the migrations.
 
 ---
 
 ## 1. Relational Database Architecture Overview
 
-RouteX runs on **Supabase PostgreSQL** (`public` schema), managed through the consolidated migration history in `rrliRev/supabase/migrations/` (7 migrations from `20261126000000_routex_clean_baseline.sql` through `20261130000000_harden_rls_and_user_profiles.sql`). Database-free preview mode (`small-mock-database.ts`) mirrors these domain entities in development/test only.
+RouteX runs on **Supabase PostgreSQL** (`public` schema). The schema is defined by 12 migrations in `rrliRev/supabase/migrations/`, applied in filename order:
+
+| Migration | Purpose |
+| :--- | :--- |
+| `20261126000000_routex_clean_baseline.sql` | Consolidated baseline: all core tables, `delivery_ledger` view, RLS helpers, RPCs (`create_delivery_record`, `mutate_delivery_financials`, `auto_reconcile_delivery_financial_state`) |
+| `20261126001000_fix_user_profiles_rls_recursion.sql` | Drop and recreate `user_profiles` policies without recursion |
+| `20261126003000_fix_user_profiles_rls_permanently.sql` | Non-recursive `can_write_operations` / `can_write_finance` |
+| `20261126010000_audit_logs.sql`, `20261126010100_grant_audit_logs.sql` | `audit_logs` table and grants |
+| `20261126010200_relax_delivery_constraints_and_fix_rpc.sql` | Allows delayed fields: `client_id`, `origin`, `waybill_number` nullable; `delivery_rate >= 0` (default 0); fixes `create_delivery_record` |
+| `20261130000000_harden_rls_and_user_profiles.sql` | Revokes `anon`, column-level grants and privileged-column trigger on `user_profiles`, RLS hardening |
+| `20261201000000_restore_financial_parity_functions.sql` | `resolved_expense_amount`, `calculate_delivery_expenses`, `calculate_profit_margin` (checked by `supabase/tests/financial_integrity_parity.sql`) |
+| `20261201010000_fix_security_definer_is_service_role.sql` | `is_service_role()` becomes `SECURITY INVOKER` so RLS sees the caller's role |
+| `20261202000000_backdating_tickets.sql` | `backdating_tickets` table (service-role only) |
+| `20261203000000_single_superadmin_index.sql` | Partial unique index: at most one `is_superadmin = true` profile |
+| `20261204000000_data_export_requests.sql` | `data_export_requests` table (service-role only) |
+
+`supabase/migrations_archive/` holds the 16 pre-consolidation migrations (Nov 1–25, 2026). They are not applied by the CLI; they are kept as history. Do not delete or edit applied migrations; add new ones instead.
+
+Database-free preview mode (`small-mock-database.ts`) mirrors the main entities in development/test only.
+
+### Tables defined but not used by the application code
+
+The following tables exist in the baseline migration, but no code in `src/` or `scripts/` reads or writes them (as of 2026-12-03):
+
+- `excel_import_batches` and `excel_import_rows`: delivery imports are written directly to `deliveries` and `delivery_dropoffs`.
+- `client_document_requirements`.
+- `custom_roles` and `user_department_memberships`: custom roles and departments are held in server memory (`src/lib/auth/custom-role-store.ts`, `src/lib/auth/department-store.ts`) in **both** modes, so they reset when the server restarts and are not shared between serverless instances.
+
+They are kept because dropping database objects is outside a repository cleanup.
 
 ```mermaid
 erDiagram
@@ -271,7 +296,7 @@ erDiagram
 
 ### Deliveries, Drop-offs & Documents
 
-- **`deliveries`**: Central trip ledger (`waybill_number` unique, `delivery_date`, FKs to `clients`, `trucks` [`ON DELETE RESTRICT`], `driver_id`, `helper_id` [`ON DELETE SET NULL`], truck snapshots, `origin`, `distance_km`, `fuel_rate`, itemized expense amounts + `*_status` fields, `delivery_rate > 0`, `pod_status`, `delivery_status`, `version`, `financial_state` `'incomplete' | 'finalized'`, `recording_delayed`, `notes`).
+- **`deliveries`**: Central trip ledger (`waybill_number` unique, `delivery_date`, FKs to `clients`, `trucks` [`ON DELETE RESTRICT`], `driver_id`, `helper_id` [`ON DELETE SET NULL`], truck snapshots, `origin`, `distance_km`, `fuel_rate`, itemized expense amounts + `*_status` fields, `delivery_rate >= 0` (default 0; relaxed in `20261126010200`), nullable `client_id` / `waybill_number` / `origin` for delayed recording, `pod_status`, `delivery_status`, `version`, `financial_state` `'incomplete' | 'finalized'`, `recording_delayed`, `notes`).
   - **Generated Stored Columns:** `total_expenses`, `net_income`, and `profit_margin` are computed automatically by PostgreSQL from `delivery_rate` and the itemized expense columns.
 - **`delivery_dropoffs`**: Ordered store stops (`delivery_id`, `sequence_number`, `store_name`, `destination_area`, `dropoff_count`, `entry_fee`, `entry_fee_status`, `pod_submitted`, `supporting_docs_complete`, `remarks`, `delivery_status`, `document_ref`; unique `(delivery_id, sequence_number)`).
 - **`delivery_documents`**: Trip-level or dropoff-level attachments (`delivery_id`, nullable `dropoff_id`, `requirement_key`, `label`, `status`, `storage_path`, `original_filename`, `mime_type`, `size_bytes`, `verification_notes`, `uploaded_by`, `verified_by`).
@@ -281,12 +306,16 @@ erDiagram
 ### Finance & Imports
 
 - **`company_expenses`**: Non-trip operating income & expenses (`description`, `amount > 0`, `expense_date`, `category`, `transaction_type` `'Incoming' | 'Outgoing'`, `source_sheet`, `source_row`, `source_ref`, `notes`, `created_by`).
-- **`excel_import_batches`** & **`excel_import_rows`**: Staged Excel import batches and per-row validation/review state (`raw_values`, `normalized_values`, `validation_errors`, `review_status`).
+- **`excel_import_batches`** & **`excel_import_rows`**: Staged import batch tables (`raw_values`, `normalized_values`, `validation_errors`, `review_status`). Not used by the current import flow (see §1).
+- **`backdating_tickets`**: Delivery and finance backdating requests (`id`, `domain` `delivery|finance`, `status` `pending|approved|rejected`, `requested_by_username`, `payload` JSONB, timestamps). RLS allows only `service_role`; the API reads and writes it with the service-role client (`src/lib/backdating/supabase-ticket-sync.ts`).
+- **`data_export_requests`**: Settings → Export Data requests (`id`, `status` `pending|approved|rejected`, `package_type`, `requested_by_user_id`, `requested_by_username`, `payload` JSONB, timestamps). RLS allows only `service_role`; `anon` and `authenticated` have no grants. Used by `/api/reports/export-requests`.
 
 ### Views & RPCs
 
 - **`public.delivery_ledger`**: Unified read view joining `deliveries` with `clients`, `trucks`, `employees`, and aggregated `delivery_dropoffs`.
 - **Business Logic RPCs:** `create_delivery_record(...)` and `mutate_delivery_financials(...)` handle atomic trip creation, financial state resolution, and optimistic-concurrency version checks.
+- **Financial parity functions:** `resolved_expense_amount`, `calculate_delivery_expenses`, `calculate_profit_margin` mirror the TypeScript rules; CI runs `supabase/tests/financial_integrity_parity.sql` against them.
+- **Indexes of note:** `idx_user_profiles_single_superadmin` (unique partial index on `is_superadmin` where true).
 
 ---
 
@@ -295,10 +324,7 @@ erDiagram
 Hardened in [`20261130000000_harden_rls_and_user_profiles.sql`](../../supabase/migrations/20261130000000_harden_rls_and_user_profiles.sql) and verified by [`supabase/tests/rls_security_audit.sql`](../../supabase/tests/rls_security_audit.sql):
 
 - **Anonymous (`anon`) Access Eliminated:** All `anon` privileges on tables, sequences, and functions in `public` (including default privileges) are revoked.
-- **Non-Recursive Security Helpers (`SECURITY DEFINER`, `search_path = public`):**
-  - `is_service_role()`
-  - `is_active_routex_user()`
-  - `is_admin_or_superadmin()`
+- **Non-Recursive Security Helpers (`search_path = public`):** `is_active_routex_user()` and `is_admin_or_superadmin()` are `SECURITY DEFINER`; `is_service_role()` is `SECURITY INVOKER` since `20261201010000`.
 - **`user_profiles` Protection:**
   - `SELECT` restricted to `service_role` or the authenticated user's own active, non-deleted row (`id = auth.uid()`).
   - Column-level `SELECT` grant excludes `security_answer_hash`, `backup_key_hash`, `recovery_token_hash`, `recovery_expires_at`, `recovery_authorized_at`, `recovery_authorized_by`, `deleted_at`, `deleted_reason`, `deleted_by`, `password_changed_at`, `backup_key_generated_at`, and `backup_key_used_at`.
@@ -306,4 +332,4 @@ Hardened in [`20261130000000_harden_rls_and_user_profiles.sql`](../../supabase/m
   - `BEFORE UPDATE` trigger `protect_user_profiles_privileged_columns()` blocks any non-`service_role` attempt to modify 26 privileged or auth-secret columns (`role`, `roles`, `is_superadmin`, `is_active`, `is_permanently_deleted`, `custom_grants`, `custom_restrictions`, `security_answer_hash`, `backup_key_hash`, etc.).
 - **`audit_logs`:** `SELECT` restricted to `service_role` and `is_admin_or_superadmin()`; all writes restricted to `service_role`.
 - **Operational Tables:** All `SELECT` policies require `is_active_routex_user()` (never `using (true)`); writes are enforced through role-checked server routes / RPCs.
-- **Private Document Storage:** Trip and POD files are stored privately and accessed only via authorized server routes with MIME type and size validation.
+- **Private Document Storage:** POD files, supporting documents, and truck photos are stored in the private Storage bucket `delivery-documents` and served only through authorized Route Handlers as signed URLs (5 minutes for POD documents, 1 hour for truck photos), with MIME type and size validation.

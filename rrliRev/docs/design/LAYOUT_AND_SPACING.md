@@ -37,7 +37,7 @@ RouteX uses a **fixed-viewport workspace shell**:
 
 ## 2. Sidebar Dimensions & States
 
-Implemented in [`OperationalSidebar`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/components/operational-sidebar.tsx) and [`SidebarStateProvider`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/components/sidebar-state.tsx):
+Implemented in [`OperationalSidebar`](../../src/components/operational-sidebar.tsx) and [`SidebarStateProvider`](../../src/components/sidebar-state.tsx):
 
 | State / Viewport | Width | Behavior & Content |
 | :--- | :--- | :--- |

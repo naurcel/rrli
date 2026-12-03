@@ -14,5 +14,5 @@ This directory contains the authoritative frontend, UI, UX, and visual design do
 | [4. `COMPONENT_DESIGN.md`](./COMPONENT_DESIGN.md) | Specifications for action buttons, `.routex-badge`, `.routex-dialog` modals, `SearchBuffer`, `GlobalDateRangePicker`, data tables, and `<TablePagination />`. |
 | [5. `INTERACTION_AND_MOTION.md`](./INTERACTION_AND_MOTION.md) | Hover/focus/active states, keyboard navigation, transitions, keyframes, and reduced-motion rules. |
 | [6. `TYPOGRAPHY_AND_HIERARCHY.md`](./TYPOGRAPHY_AND_HIERARCHY.md) | `Readex Pro` typeface configuration, monospace data codes, heading scale, KPI numbers, and currency alignment. |
-| [7. `UI_STATES_AND_FEEDBACK.md`](./UI_STATES_AND_FEEDBACK.md) | Semantic status indicators (`.routex-badge`), attention-needed cards, schedule conflict chips, empty states, and loading feedback. |
-| [8. `FRONTEND_CONVENTIONS.md`](./FRONTEND_CONVENTIONS.md) | Next.js App Router architecture, single global `globals.css` rule, `withReturnContext()` navigation, and browser preview state sync. |
+| [7. `UI_STATES_AND_FEEDBACK.md`](./UI_STATES_AND_FEEDBACK.md) | Semantic status indicators (`.routex-badge`), attention-needed cards, empty states, and loading feedback. |
+| [8. `FRONTEND_CONVENTIONS.md`](./FRONTEND_CONVENTIONS.md) | Next.js App Router architecture, global stylesheet rules (`globals.css` + `src/styles`), `withReturnContext()` navigation, and browser preview state sync. |

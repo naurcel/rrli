@@ -1,191 +1,119 @@
 # Knowledge Base: 06 — Business Rules & Financial Integrity
 
-> **Document Status:** `[Authoritative Rules]`  
-> **Authority Level:** Authoritative Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/06-business-rules.md`
+> **Last verified against code:** 2026-12-03
+> Main sources: `src/features/deliveries/delivery-domain.ts`, `driver-registry.ts`, `delivery-recording-policy.ts`, `philippine-calendar.ts`, `truck-classification.ts`, `delivery-import-parser.ts`, `src/features/finance/*`, `src/app/(workspace)/dashboard/page.tsx`.
 
 ---
 
-## 1. Canonical Terminology Standards
+## 1. Terminology
 
-RouteX enforces standard business language across all UI elements, database columns, and reports:
+| Use | Instead of |
+| :--- | :--- |
+| **Revenue** (formal: Delivery Revenue) | rate, billing, sales, gross revenue |
+| **Expenses** (formal: Trip Expenses) | operational costs, fleet overhead |
+| **Locations** and **Stops / Drop-offs** (numeric count per location) | waypoints, stop records |
+| **Net Profit**, **Profit Margin** | net income, markup |
+| **POD Attached** / **Missing POD** | Verified / Pending Verification |
+| **Requests** (backdating requests) | Tickets |
 
-| Canonical Term | Acceptable Context | Strictly Prohibited Synonyms |
-| :--- | :--- | :--- |
-| **"Revenue"** | Standard UI (cards, table headers, badges) | "rate", "billing", "sales", "gross revenue" |
-| **"Delivery Revenue"** | Formal reports, legal documents, contracts | "billing amount", "gross sales" |
-| **"Expenses"** | Standard UI (cards, table headers, badges) | "operational costs", "fleet overhead" |
-| **"Trip Expenses"** | Formal breakdown (Diesel + Tolls + Crew + Other) | "delivery overhead", "stop costs" |
-| **"Locations"** | Stores, branches, or depots visited | "waypoints", "deliveries" |
-| **"Stops / Drop-offs"** | Numeric count of drop-offs at a location | "stopovers", "deliveries" |
-| **"Net Profit"** | Profit after all attributable expenses | "net income", "margin value" |
-| **"Profit Margin"** | Net profit percentage of revenue | "margin", "markup", "profit percent" |
-| **"POD Attached"** | Document uploaded and attached | "Verified", "Confirmed" |
-| **"Missing POD"** | Document outstanding | "Pending Verification", "Unverified" |
-| **"Requests"** | Backdating request queue and modal | "Tickets", "Backdating Tickets" |
+Internal identifiers still use older names (`deliveryRate`, `netIncome`, `backdating-tickets`); user-facing text should use the terms above.
 
----
+## 2. Deliveries
 
-## 2. Delivery & Trip Architecture Invariants
+1. **One delivery = one trip.** Revenue and expenses belong to the trip and are never multiplied by location.
+2. **Identification:**
+   - Owned trucks need a waybill number and truck.
+   - Subcontracted trucks need only the truck; a missing waybill becomes a provisional `WB-SUBCON-XXXXXXXX` (`POST /api/deliveries`).
+3. **Progressive entry:** client, crew, origin, locations, revenue, and expenses may be filled in later. The database allows `client_id`, `waybill_number`, and `origin` to be null and `delivery_rate` to be 0.
+4. **Locations:** each location stores a name, an address/area, and a numeric `dropoffCount` (minimum 1). Total drop-offs = Σ `dropoffCount` (`getTripTotalDropoffs`). No individual stop records are created.
+5. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete and are included in totals.
 
-1. **One Delivery Equals One Trip Record:**
-   - A delivery record in RouteX represents a vehicular run.
-   - **Owned Trucks:** Identified by **Waybill Number** (`waybillNumber`), **Delivery Date**, and **Truck Plate** (`plateNumber`). Both Waybill and Truck are strictly required.
-   - **Subcontracted Trucks (Subcons):** Identified primarily by **Truck Plate** (`plateNumber`). Only the Truck is strictly required upon recording. If the waybill is not yet issued or known, the system automatically assigns a provisional identifier (e.g., `WB-SUBCON-XXXX`), which can be updated later.
-2. **Daily Trip Records & Delayed Operational Fields:**
-   - Deliveries may be recorded during initial vehicle rollout for daily trip tracking (before the trip has finished) or before final accounting paperwork is returned.
-   - **Delayed / Pending Fields:**
-     - Client name
-     - Driver and Helper(s) assignment
-     - Origin depot / warehouse
-     - Route locations & store drop-offs
-     - Delivery revenue rate (defaults to ₱0 until confirmed)
-     - Trip expenses (diesel, toll gate receipts, allowances, entry fees, and other expenses)
-   - Any delivery with missing rates, unresolved/unknown expenses, or unsubmitted PODs is classified with `financialState = 'incomplete'`.
-   - **Zero Financial Distortion Guarantee:** Deliveries in the `incomplete` financial state **MUST BE STRICTLY EXCLUDED** from aggregate revenue, expense, and net profit KPI totals across the Dashboard, Truck Profitability, and Finance overviews until dispatchers or accounting confirm all outstanding receipts and rates, promoting the trip to `finalized`.
-3. **Locations and Numeric Stop Counts (No Individual Stop Records):**
-   - A delivery can have one or more **Locations**.
-   - Each Location stores:
-     - Location Name
-     - Location Address
-     - Numeric count of stops/drop-offs (`dropoffCount`)
-   - **Do not create individual stop/drop-off records**, forms, or database rows.
-   - The total stop/drop-off count is derived as the sum across locations:
-     $$\text{Total Stops / Drop-offs} = \sum_{i=1}^{N} \text{Location}_i.\text{dropoffCount}$$
-4. **No Revenue/Expense Duplication Across Locations:**
-   - Trip Revenue and Trip Expenses belong to the overall delivery trip. They must **never** be multiplied across locations.
-5. **Operational Window & Progressive Finalization:**
-   - RouteX supports progressive data entry: operations can record the daily trip rollouts with minimal fields, and then edit the record as drivers return receipts, waybills, and POD documents.
+## 3. Trucks
 
----
+1. Deliveries are matched to trucks by normalized plate number (trimmed, case-insensitive).
+2. Importing an unknown plate registers the truck automatically with whatever data the sheet provides; the import is not blocked.
+3. **Ownership on import:** plate cell highlighted **yellow** = Owned, **blue** = Subcontracted. Unhighlighted plates of unknown trucks are flagged for manual confirmation rather than defaulted. Registered trucks keep their ownership.
+4. **Storage classification** (`TRUCK_TEMPERATURE_THRESHOLDS`): Freezer −25 °C to −15 °C, Chilled 0 °C to 8 °C, Dry 15 °C to 25 °C. Keywords (`freezer`, `chilled`, `dry`, `ambient`) are accepted. Anything else is **Unknown** and flagged. Registered trucks keep their classification.
 
-## 3. Fleet & Truck Registration Rules
+## 4. Crew
 
-1. **Plate Matching:** Every delivery is attributed to a registered truck by plate number.
-2. **Automatic Truck Registration on Import:**
-   - If an imported spreadsheet contains a plate number not present in the truck registry, the system **automatically registers the truck** using available spreadsheet details.
-   - Missing fields remain blank or use appropriate defaults.
-   - The import does not require additional truck information or pre-registration to proceed.
-3. **Ownership Differentiation:**
-   - **Owned Trucks:** Complete operational tracking (diesel, tolls, crew pay, itemized expenses). Detected via **Yellow** plate cell highlight, explicit labels, or itemized owned expense context.
-   - **Subcontracted Trucks:** Simplified financial structure (single subcontractor expense amount). Detected via **Blue** plate cell highlight, explicit labels, or subcontractor expense context.
-   - **Uncertain Ownership:** Unhighlighted and unidentified trucks are never silently defaulted to `Owned`; they are flagged for manual confirmation in the import preview, while existing registered trucks preserve their established ownership.
-4. **Temperature-Based Storage Classification:**
-   - Centralized thresholds classify trucks without interpolation: **Freezer** (`-25°C` to `-15°C`), **Chilled** (`0°C` to `8°C`), **Dry** (`15°C` to `25°C`).
-   - Missing, invalid, or out-of-range temperatures resolve to `Unknown` and are flagged for manual review; existing registered trucks retain their established classification unless explicitly changed.
+1. Every driver and helper has a unique employee code (`employeeCode`, e.g. `DRV-01`, `HLP-01`). Dropdowns show `Name [Employee ID] · Role`.
+2. Drivers may be selected as helpers.
+3. **Per delivery** (`validateDeliveryCrewAssignment`, enforced by the API): exactly 1 driver, 1–2 helpers, and no person in two roles on the same delivery.
+4. **Same day:** one person may be assigned to several deliveries on the same date (multi-trip days). There is no same-date conflict warning. (`checkCrewDateAvailability` still exists in `driver-registry.ts` but is not called by the application.)
+5. Daily rates and allowances are typed in manually; nothing is computed automatically.
+6. Deleting an employee removes them from the roster and dropdowns. Delivery records keep the stored crew names.
 
----
+## 5. Expenses
 
-## 4. Employee Identification & Crew Assignment Rules
+### A. Expense fields
 
-1. **Unique Employee ID/Code:**
-   - Every driver and helper has a unique, non-null Employee ID (`employeeCode`, e.g., `DRV-01`, `HLP-01`).
-2. **Crew Dropdown Display Format:**
-   - Dropdown options display: `Name [Employee ID] · Role`.
-3. **Cross-Role Flexibility:**
-   - Drivers are selectable as helpers on delivery trips.
-4. **Crew Quotas per Delivery:**
-   - Exactly **one (1) Driver** per delivery.
-   - **One to two (1–2) Helpers** per delivery (minimum 1, maximum 2).
-5. **Conflict Prevention:**
-   - **Same Delivery:** An employee cannot be assigned to multiple roles on the same trip.
-   - **Same Date:** An employee cannot be assigned to multiple delivery trips on the same calendar date. The UI surfaces a schedule conflict warning if an employee is already booked.
-6. **Manual Daily Rates:**
-   - Daily rates and allowances are entered manually per trip. No automated labor cost calculations.
-7. **Permanent Deletion & Historical Integrity:**
-   - Deleting an employee removes them from active lists and future dropdowns, but **preserves their name and attribution in all historical deliveries and audit logs**.
+Every delivery has the same eight expense fields (`EXPENSE_KEYS`): `dieselExpenses`, `tollGateExpenses`, `entryFees`, `driverAllowance`, `driverDailyRate`, `helperAllowance`, `helperDailyRate`, `otherExpenses`. Each has a status: `confirmed`, `not_applicable`, or `unknown`.
 
----
+- **Owned trucks:** the form shows diesel, tolls, crew rates and allowances, other expenses, and per-location entry fees, plus one general notes field. Driver daily rate and allowance are required. (There are no free-form "description + amount" rows.)
+- **Subcontracted trucks:** the form shows one **Total Subcontracted Expense**, stored in `otherExpenses`; crew rates are not entered and count as not applicable.
+- **Entry fees** are summed from the locations' fees. If any location fee is `unknown`, `entryFees` is unknown.
 
-## 5. Expense Tracking & Financial Integrity Invariants
+### B. Unknown is never zero
 
-### A. Owned vs. Subcontracted Expense Interfaces
-- **Owned Trucks:** Itemized expense entries (`description` + `amount`) with Add/Remove rows, plus **one general delivery notes field** (`notes`). No per-expense notes.
-- **Subcontracted Trucks:** **One total subcontractor expense amount** (`subcontractorExpense`). Itemized fuel and crew daily rates are omitted.
+- `calculateTripExpenseTotal` returns `null` (not 0) when any field is `unknown`, or `confirmed` without a valid non-negative amount. `not_applicable` fields count as 0.
+- A null total gives null Net Profit and Margin.
+- `financialState` is `finalized` only when the total is known and there are no integrity issues; otherwise `incomplete`. There is no separate "Finalize" button. Editing a delivery to resolve the unknowns finalizes it automatically.
+- Exception: a pending **diesel** amount is not reported as an incomplete-issue (diesel can be settled across several daily trips), but it still makes the expense total unknown.
 
-### B. The Unknown Expense Invariant (Zero-Tolerance)
-- An expense marked `unknown` represents an unresolved operational liability.
-- **NEVER SILENTLY ZERO AN UNKNOWN EXPENSE.**
-- Deliveries containing one or more `unknown` expenses are marked `financialState = "incomplete"`.
+## 6. Completeness and Inclusion in Totals
 
-### C. Exclusion from Aggregate KPI Totals
-- Deliveries in the `incomplete` financial state **MUST BE STRICTLY EXCLUDED** from aggregate revenue, expense, and profit KPI calculations across the Dashboard, Truck Profitability, and Finance overviews until finalized.
-- Incomplete trips display warning badges indicating that financial resolution is required.
+`getDeliveryIncompleteIssues` (non-cancelled deliveries) reports:
 
-### D. Automatic Financial Resolution
-- There is no separate "Finalize Financials" button. Dispatchers simply edit the delivery to confirm unknown amounts; the system automatically promotes the delivery to `finalized`.
+1. **Missing Proof of Delivery (POD):** any location without a POD; or, with no locations, `podStatus` not `Verified`.
+2. Pending expenses (other than diesel).
+3. Pending store entry fees.
+4. Missing delivery rate (null or ≤ 0).
+5. Stored financial integrity issues (other than diesel).
+6. **No driver assigned** (owned trucks only).
 
----
+Supporting documents are optional.
 
-## 6. Operational Recording Windows & Backdating Requests
+A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are always counted.
 
-1. **Company Foundation Boundary (2024):**
-   - RRLI was founded on **January 1, 2024**. No records may precede `2024-01-01`.
-2. **Deliveries — Rolling 3-Working-Day Window:**
-   - Operations staff (`deliveries:create` + `deliveries:edit`) can record or edit deliveries within a rolling **3-working-day** Philippine calendar window (`getDeliveryDateWindow(ref, 3)`).
-   - Any trip recorded or edited past 3 working days requires an **Approved Delivery Backdating Ticket**.
-3. **Finance — Rolling 1-Working-Day Window:**
-   - Finance staff (`finance:manage`) can record or edit company finance transactions within a rolling **1-working-day** Philippine calendar window (today + previous working day).
-   - Any transaction recorded or edited past 1 working day requires an **Approved Finance Backdating Ticket**.
-4. **Backdating Requests Queues & "Send Request" Edit Flow:**
-   - **Deliveries & Finance Edit Forms:** When a non-admin user edits (or records, for deliveries) a record that falls outside the rolling window, the primary action button becomes **Send Request** instead of **Save Changes**, requiring a documented justification reason and automatically capturing a `proposedChanges` diff (`from → to`).
-   - **Deliveries Requests:** Visible only to users who can edit deliveries (`admin`, `operations`); view-only roles cannot see or query `/api/deliveries/backdating-tickets`. The **Requests** header button displays a pending count badge and opens the Requests Queue (showing proposed changes and justification reasons).
-   - **Finance Requests:** Visible only to users who can edit finance (`admin`, `finance`); view-only roles and `operations` cannot see or query `/api/finance/backdating-tickets`. The **Requests** header button displays a pending count badge and opens the Requests Queue.
-   - System Admin (including `isSuperadmin`, `role === "admin"`, or `roles.includes("admin")`) reviews and approves or rejects requests and is exempt from both backdating window restrictions.
+## 7. Recording Windows and Backdating Requests
 
----
+Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/features/deliveries/philippine-calendar.ts`, which lists holidays for 2024–2027.
 
-## 6B. Delivery Spreadsheet Import & Missing-Waybill Duplicate Rules
+1. **Foundation boundary:** no delivery or finance date before **2024-01-01**.
+2. **Deliveries:** non-admin users may record or edit deliveries dated within the rolling **3-working-day** window (today plus 3 previous working days; weekends and holidays skipped) and not in the future. Older dates require an approved delivery backdating request. Admin and Superadmin may use any date from 2024-01-01.
+3. **Finance:** non-admin users with `finance:manage` may record or edit entries dated within the rolling **1-working-day** window (today plus the previous working day). Older dates require an approved finance backdating request. Edits check both the existing and the new date.
+4. **Requests flow:** outside the window, the form's main button becomes **Send Request**. It submits a reason and the proposed changes. Admins (`users:manage`) approve or reject.
+   - Delivery requests are visible only to users with `deliveries:edit`.
+   - Finance requests are visible only to users with `finance:manage`.
+   - Other roles get `403`.
+5. Request storage: the `backdating_tickets` table in Supabase mode; in-memory plus `.routex-runtime/*.json` in preview mode.
 
-1. **Waybill & Trip-Fingerprint Duplicate Detection:**
-   - Staged rows whose `waybillNumber` already exists in RouteX or earlier in the same batch are flagged as `duplicate` and skipped.
-   - Staged rows with a **missing waybill** are additionally checked by normalized trip fingerprint (`deliveryDate`, `plateNumber`, `clientName`, `deliveryRate`, `tripNumber`, and sorted drop-off `storeName`s) against existing deliveries and earlier batch rows.
-   - Multiple trips on the same truck and date (e.g., `2ND TRIP` indicators) receive distinct `tripNumber` values so second trips are not treated as duplicates of the first trip.
-   - If a matching trip exists, the row is flagged as `duplicate` (referencing the matched waybill when available) and **Auto-Fill Missing Waybills** will **not** generate a waybill for it.
+## 8. Delivery Import Duplicates
 
----
+1. Rows whose waybill already exists, or appears earlier in the same file, are `duplicate` and skipped.
+2. Rows without a waybill are compared by fingerprint (`deliveryDate`, `plateNumber`, `clientName`, `deliveryRate`, `tripNumber`, sorted location names) against existing deliveries and earlier rows.
+3. `2ND TRIP` / `SECOND TRIP` markers give distinct `tripNumber`s, so second trips are not duplicates.
+4. **Auto-Fill Missing Waybills** never generates a waybill for a duplicate row.
 
-## 7. Company Finance Ledger Rules
+## 9. Company Finance
 
-1. **Direct Ledger Entry:** Company-wide operating expenses and income are recorded directly in `/finance` (the legacy `/finance/import` reference importer has been removed).
-2. **Transaction Classification:** Every transaction is strictly classified as **Incoming** (`Company Income`) or **Outgoing** (`Company Expenses`), with no pending state.
+1. Entries are recorded one at a time on `/finance`: amount (> 0), date, description, optional notes, and type.
+2. Type is **Incoming** (category "Company Income") or **Outgoing** (category "Company Expenses"). There is no pending state.
+3. There is no finance spreadsheet import (removed December 2026). The `source_sheet`, `source_row`, and `source_ref` columns remain for previously imported data.
 
----
+## 10. Documents
 
-## 8. Documents & Proof of Delivery (POD)
+1. Location-level POD documents (`POST /api/deliveries/documents`): PDF, JPEG, PNG, WebP, up to 10 MB.
+2. Delivery-level supporting documents (`POST /api/deliveries/supporting-documents`): up to 15 MB. These are optional for completeness.
+3. Documents attach to a delivery or one of its locations, never to individual drop-offs.
 
-1. **Strict POD Requirement:**
-   - Every non-cancelled delivery must have an uploaded Proof of Delivery (POD) on all location stops (or `podStatus === "Verified"` when no drop-offs exist).
-   - Any incomplete delivery — whether due to missing POD or missing/unknown finances — is excluded from aggregate financial calculations until fully completed.
-2. **Two-Tier Association:**
-   - **Delivery-Level Documents:** Attached to the overall trip (Master Waybill, Fuel Slip).
-   - **Location-Level Documents:** Attached to a specific Location (Store POD, stamped invoice).
-   - **No individual stop records** are created solely for document association.
-3. **Storage Architecture (`[Planned Backend]`):**
-   - Private Supabase Storage bucket (`routex-documents`) with 5-minute pre-signed URLs.
+## 11. Profitability Formulas
 
----
-
-## 9. Profitability Formulas
-
-### A. Owned Delivery Profitability
-$$\text{Total Trip Expenses} = \sum \text{Itemized Expenses (Diesel, Tolls, Crew Rates, Allowances, Other)}$$
-$$\text{Delivery Net Profit} = \text{Delivery Revenue} - \text{Total Trip Expenses}$$
-$$\text{Profit Margin (\%)} = \left(\frac{\text{Delivery Net Profit}}{\text{Delivery Revenue}}\right) \times 100$$
-
-### B. Subcontracted Delivery Profitability
-$$\text{Delivery Net Profit} = \text{Delivery Revenue} - \text{Subcontractor Expense}$$
-$$\text{Profit Margin (\%)} = \left(\frac{\text{Delivery Net Profit}}{\text{Delivery Revenue}}\right) \times 100$$
-
-### C. Truck Profitability (Strict Isolation)
-$$\text{Truck Revenue} = \sum \text{Finalized Delivery Revenue for Truck Plate}$$
-$$\text{Truck Expenses} = \sum \text{Finalized Trip Expenses for Truck Plate}$$
-$$\text{Truck Net Profit} = \text{Truck Revenue} - \text{Truck Expenses}$$
-> [!IMPORTANT]
-> Company-wide operating expenses are never allocated to individual trucks.
-
-### D. Consolidated Company Profitability
-$$\text{Company Net Profit} = \sum \text{Delivery Revenue} - \sum \text{Trip Expenses} - \sum \text{Company Operating Expenses}$$
-$$\text{Company Profit Margin (\%)} = \left(\frac{\text{Company Net Profit}}{\sum \text{Delivery Revenue}}\right) \times 100$$
+| Measure | Formula |
+| :--- | :--- |
+| Trip expenses | Σ the eight expense fields, `null` if any is unknown |
+| Delivery net profit | Revenue − trip expenses |
+| Profit margin | Net profit ÷ revenue × 100; `null` when revenue is 0 or net profit is null |
+| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized** (or cancelled) trips. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
+| Dashboard totals | See [12 — Reporting & Calculations](./12-reporting-and-calculations.md) §2. Revenue includes Incoming company finance entries; expenses include Outgoing entries. |

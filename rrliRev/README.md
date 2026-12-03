@@ -1,76 +1,54 @@
-# RouteX (`rrliRev`) — Delivery Operations & Truck Profitability
+# RouteX (`rrliRev`)
 
-RouteX is the internal **Delivery Operations & Truck Profitability** system for **Redeemed Route Logistics Inc. (RRLI)**.
+RouteX is the internal delivery operations system for Redeemed Route Logistics Inc. (RRLI). It covers deliveries and drop-off locations, proof-of-delivery documents, trucks and crew, truck profitability, company finance entries, reports, and user management.
 
----
+## Stack
 
-## Developer & AI Coding Agent Quick Start
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript 5.9 · Zod 4 · Supabase (Postgres, Auth, Storage) · `xlsx` for spreadsheet import/export · Node's built-in test runner. Details: [03 — Technology Stack](./docs/knowledge-base/03-technology-stack.md).
 
-> **Primary Working Project Notice:**  
-> `rrliRev` is the primary, self-contained working project for RouteX. Review [`AGENTS.md`](./AGENTS.md) and [`CLAUDE.md`](./CLAUDE.md) for strict developer instructions, and consult the [Central Knowledge Base (`docs/knowledge-base/`)](./docs/knowledge-base/) for authoritative domain architecture and business rules.
+## Getting Started
 
-### 1. Daily Development Workflow
+Requires Node.js 22+ and npm.
 
 ```powershell
-# Run the complete test suite (222+ tests across 16 suites)
-npm test
-
-# Run strict TypeScript verification (must exit code 0)
-npm run typecheck
-
-# Build the Next.js production bundle with Turbopack (all 33 routes)
-npm run build
-
-# Start local development server on http://localhost:3000
-npm run dev
+npm install
+npm run dev        # http://localhost:3000/login
 ```
 
-Open [http://localhost:3000/login](http://localhost:3000/login).
+Without Supabase variables the app runs in **preview mode**: a built-in fictional dataset ([`docs/SMALL_MOCK_DATABASE.md`](./docs/SMALL_MOCK_DATABASE.md)) and local accounts, for example `admin` / `admin` (all accounts: [14 §5](./docs/knowledge-base/14-deployment-and-maintenance.md)). Preview data is not durable.
 
-### 2. Test Credentials
+To use Supabase, copy `.env.example` to `.env.local` and fill in the values ([14 §2](./docs/knowledge-base/14-deployment-and-maintenance.md)). Never commit `.env*` files.
 
-- **Admin:** `admin` / `password123` (Full system management)
-- **Operations:** `operations` / `password123` (Deliveries, 3-day recording window, fleet, PODs)
-- **Finance:** `finance` / `password123` (View-only financials & reports)
-- **HR:** `hr` / `password123` (View-only fleet crew)
-- **Secretary:** `secretary` / `password123` (View-only deliveries & PODs)
-- **Customer Rep:** `customerrep` / `password123` (View-only delivery status)
+## Commands
 
----
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Development server |
+| `npm test` | All tests (404) |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm run seed:small-mock` | Seed the fixture into a local or disposable Supabase database |
+| `npm run db:refresh` | **Destructive:** deletes and reloads delivery and finance data in the configured Supabase project. Local or disposable databases only. |
 
-## Architecture & Storage Modes
+## Structure
 
-### Database-Free Preview Mode (Default)
-When Supabase environment variables are omitted, RouteX runs entirely in-memory and in-browser:
-- Serves verified fixtures via [`src/features/deliveries/small-mock-database.ts`](./src/features/deliveries/small-mock-database.ts).
-- Client mutations are persisted in `localStorage` and synchronized across tabs via custom window events (`ROUTEX_DELIVERIES_CHANGED`, `BROWSER_PREVIEW_TRUCKS_CHANGED`, `BROWSER_CREW_STATUS_CHANGED`).
-- POD documents generate instant offline SVG receipts with inline viewing and downloading.
-- **Rule:** Never break offline preview mode when implementing backend changes!
+```text
+rrliRev/
+├── src/
+│   ├── app/            # Pages (App Router) and API route handlers
+│   ├── components/     # Shared UI components
+│   ├── features/       # Domain logic, repositories, fixtures, tests
+│   ├── lib/            # Auth/RBAC, config, formatting, Supabase clients
+│   ├── styles/         # Global stylesheets (with src/app/globals.css)
+│   └── proxy.ts        # Request proxy: session and route checks
+├── supabase/           # migrations/, tests/, seed SQL, migrations_archive/ (history)
+├── scripts/            # seed and refresh scripts
+├── docs/               # Current documentation
+└── archive/            # Superseded documents (not authoritative)
+```
 
-### Supabase Connected Mode
-When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are configured:
-- Connects to Supabase PostgreSQL using SQL migrations in [`supabase/migrations/`](./supabase/migrations/).
-- Leverages Row-Level Security (RLS) policies for multi-tenant and role isolation.
-- Uploads binary documents to Supabase Storage with 5-minute pre-signed URLs.
+## Documentation
 
----
-
-## Central Documentation Center (`docs/`)
-
-- [**Master Requirements & System Design (`docs/CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`)**](./docs/CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md) — The single authoritative source of truth for all confirmed requirements, delivery & crew rules, financial invariants, and the planned Supabase backend architecture.
-- [**Master Documentation Index (`docs/README.md`)**](./docs/README.md)
-- [**Central Knowledge Base (`docs/knowledge-base/`)**](./docs/knowledge-base/) — 14 authoritative specification documents covering project overview, architecture, tech stack, database, business rules, RBAC, security, API logic, file management, and QA.
-
----
-
-## Design System Documentation (`docs/design/`)
-
-- [**Design Documentation Index (`docs/design/README.md`)**](./docs/design/README.md)
-  1. [`DESIGN_PHILOSOPHY.md`](./docs/design/DESIGN_PHILOSOPHY.md) — Visual identity, design principles, restraint, consistency, and information presentation.
-  2. [`DESIGN_TOKENS.md`](./docs/design/DESIGN_TOKENS.md) — Colors, light/dark theme tokens, typography foundations, spacing, radii, shadows, surfaces, and icons.
-  3. [`LAYOUT_AND_SPACING.md`](./docs/design/LAYOUT_AND_SPACING.md) — Application shell, collapsible sidebar, topbar, page padding, CSS Grid templates, and responsive breakpoints.
-  4. [`COMPONENT_DESIGN.md`](./docs/design/COMPONENT_DESIGN.md) — Reusable UI components: buttons, inputs, `RoundedSelect`, `TablePagination`, filter dropdowns, timeline, and `RecordDetailDrawer`.
-  5. [`INTERACTION_AND_MOTION.md`](./docs/design/INTERACTION_AND_MOTION.md) — Hover/focus/active states, popover dismissal, portal positioning, transitions, and keyframe animations.
-  6. [`TYPOGRAPHY_AND_HIERARCHY.md`](./docs/design/TYPOGRAPHY_AND_HIERARCHY.md) — `Readex Pro` type scale, heading gradients, KPI numerals, uppercase labels, and currency/tabular alignment.
-  7. [`UI_STATES_AND_FEEDBACK.md`](./docs/design/UI_STATES_AND_FEEDBACK.md) — Semantic status dots and pills, attention-needed alerts, validation errors, notice banners, empty states, and disabled/locked states.
-  8. [`FRONTEND_CONVENTIONS.md`](./docs/design/FRONTEND_CONVENTIONS.md) — Component organization, `globals.css` cascade architecture, browser state synchronization, accessibility rules, and testing standards.
+- [`docs/README.md`](./docs/README.md): documentation index (knowledge base, design system, fixture)
+- [`AGENTS.md`](./AGENTS.md) / [`CLAUDE.md`](./CLAUDE.md): rules for contributors and AI agents
+- [`archive/README.md`](./archive/README.md): what was archived and why

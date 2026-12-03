@@ -1,104 +1,79 @@
 # Knowledge Base: 12 — Reporting & Calculations
 
-> **Document Status:** `[Authoritative Reporting Specification]`  
-> **Authority Level:** Authoritative Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/12-reporting-and-calculations.md`
+> **Last verified against code:** 2026-12-03
+> Sources: `src/features/deliveries/delivery-domain.ts`, `src/app/(workspace)/dashboard/page.tsx`, `src/features/dashboard/dashboard-kpi.ts`, `src/features/finance/company-expense-domain.ts`, `src/features/reports/report-engine.ts`, `report-template-types.ts`, `data-export-engine.ts`.
 
 ---
 
-## 1. Overview of Reporting Capabilities
+## 1. Delivery-Level Formulas
 
-RouteX provides an executive and operational reporting engine located at [`/reports`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/app/(workspace)/reports/page.tsx). It translates raw delivery ledgers and company expenses into auditable management summaries, Excel-compliant CSV files, and print layouts.
+| Measure | Rule |
+| :--- | :--- |
+| Trip expenses | `calculateTripExpenseTotal`: sum of the eight expense fields; `not_applicable` counts as 0; returns `null` if any field is `unknown` or a confirmed amount is missing or negative. |
+| Net profit | Revenue (`deliveryRate`) − trip expenses; `null` if expenses are `null`. |
+| Profit margin | `calculateProfitMargin`: net profit ÷ revenue × 100; `null` when revenue is 0 or net profit is `null`. Negative margins are valid. |
+| Total drop-offs | `getTripTotalDropoffs`: Σ `max(1, dropoffCount)` over locations. |
 
-```mermaid
-flowchart LR
-    Source["Finalized Deliveries & Company Expenses"] --> Engine["Report Engine (report-engine.ts)"]
-    Engine --> Daily["Daily Trip Report\n(Single Date Selector)"]
-    Engine --> Templates["Customizable Templates\n(Client, Truck, Trip Ledger)"]
-    Engine --> CSV["Excel-Compliant CSV Export"]
-    Engine --> Approval["Data Export Approval Queue\n(Admin Authorization)"]
+For subcontracted trucks the single subcontracted expense is stored in `otherExpenses`, so the same formula applies.
+
+The SQL functions `calculate_delivery_expenses`, `resolved_expense_amount`, and `calculate_profit_margin` mirror these rules; CI checks parity with `supabase/tests/financial_integrity_parity.sql`.
+
+## 2. Dashboard Totals (`/dashboard`)
+
+For the active global date range:
+
+```
+Revenue   = Σ deliveryRate   of financially complete deliveries   + Σ Incoming company finance entries
+Expenses  = Σ totalExpenses  of financially complete deliveries   + Σ Outgoing company finance entries
+Profit    = Revenue − Expenses
+Margin    = Profit ÷ Revenue × 100   (null when Revenue = 0)
 ```
 
----
+- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete deliveries are excluded; cancelled ones are included.
+- When the date range contains no deliveries, the delivery part falls back to the server summary (`persistedSummary`).
+- **Top Client:** the client with the highest revenue (`calculateTopClient`).
+- The "total stops" figure on the dashboard counts location rows (`dropoffs.length`), not Σ `dropoffCount`.
 
-## 2. Daily Trip Report Architecture
+> `calculateCompanyProfitability()` in `company-expense-domain.ts` (Revenue = delivery revenue only; Net = revenue − delivery expenses − company expenses) is used only by tests (`src/features/finance/*.test.ts`), not by any page. It does not add Incoming entries to revenue, so its result can differ from the dashboard when Incoming entries exist.
 
-- **Independent Date Selector:** The Daily Trip Report is locked to a **single date selector** (`YYYY-MM-DD`) and operates completely independently of the global date range picker.
-- **Operational Purpose:** Daily reconciliation for dispatchers and fleet supervisors to inspect all vehicles operating on a given business day.
-- **Summary Metrics:**
-  - Active trucks dispatched on date.
-  - Total locations served and total derived drop-offs.
-  - Daily delivery revenue.
-  - Total daily trip expenses (owned itemized fuel/tolls/crew + subcontracted expenses).
-  - Net operating profit for that calendar day.
+## 3. Truck Profitability
 
----
+- `summarizeTruckProfitability` groups trips by normalized plate and includes only **finalized** trips with known revenue, expenses, and net profit, plus cancelled trips.
+- Company finance entries are never allocated to trucks.
+- Revenue of unfinalized trips is shown separately as "+ ₱X pending".
 
-## 3. Customizable Report Templates
+## 4. Reports Page (`/reports`)
 
-RouteX provides six built-in company templates:
+Built-in templates (`BUILTIN_REPORT_TEMPLATES`):
 
-| Template ID | Name | Target Dataset | Primary Grouping |
-| :--- | :--- | :--- | :--- |
-| `client-summary` | **Client Summary Report** | Finalized Deliveries | Grouped by Client Name |
-| `truck-summary` | **Truck Profitability Summary**| Finalized Deliveries | Grouped by Plate Number |
-| `trip-ledger` | **Comprehensive Trip Ledger**| Finalized Deliveries | Itemized by Waybill Number |
-| `financial-summary` | **Executive Financial Overview**| Deliveries & Expenses| High-level Revenue vs Expenses |
-| `daily-operations` | **Daily Operational Log** | Single Date Trips | Itemized by Dispatch Sequence |
-| `audit-export` | **Audit Trail Export** | System Audit Log | Chronological Event Stream |
+| ID | Name | Delivery filter |
+| :--- | :--- | :--- |
+| `default-revenue` | Standard Revenue Report | financially complete only |
+| `default-expenses` | Standard Expense Report | financially complete only |
+| `default-profitability` | Standard Profitability Report (default selection) | financially complete only |
+| `default-activity` | Standard Activity Report | all |
+| `default-trip-ledger` | Delivery Trip Ledger | all |
+| `default-daily-trip` | Daily Trip Report | all, single date |
 
-### Template Customization Rules
-- Default templates cannot be deleted or renamed (`isDefault: true`).
-- Administrators can configure visible columns, column order, and custom column heading labels.
-- Report templates enforce the `finalized_only` filter to prevent incomplete deliveries from skewing reported financial totals.
+- Templates filtered `finalized_only` use `isDeliveryFinanciallyComplete`.
+- The **Daily Trip Report** uses one selected date instead of the global date range.
+- `?tab=` / `?template=` query values select a template (for example `daily`, `ledger`, `revenue`).
+- Tables show 10 rows per page; users with `reports:export` can export CSV/Excel; a print stylesheet is provided (`src/styles/print.css`).
+- Only these six built-in templates exist; users cannot create, edit, or delete templates.
 
----
+## 5. Data Export Packages (Settings → Export Data)
 
-## 4. Mathematical & Profitability Formulas
+| Package (`DataExportPackageType`) | File |
+| :--- | :--- |
+| `datasets_csv` | CSV spreadsheets |
+| `datasets_xlsx` | Excel workbook |
+| `database_json` | JSON dump |
+| `database_sql` | SQL dump |
 
-### A. Delivery Margins
-
-#### 1. Owned Truck Deliveries
-$$\text{Total Trip Expenses} = \sum \text{Itemized Expenses (Diesel, Tolls, Crew Rates, Allowances, Other)}$$
-$$\text{Net Profit} = \text{Delivery Revenue} - \text{Total Trip Expenses}$$
-$$\text{Margin \%} = \begin{cases} 
-\left(\frac{\text{Net Profit}}{\text{Delivery Revenue}}\right) \times 100 & \text{if Revenue} > 0 \\ 
-\text{null} & \text{if Revenue} = 0 
-\end{cases}$$
-
-#### 2. Subcontracted Truck Deliveries
-$$\text{Net Profit} = \text{Delivery Revenue} - \text{Subcontractor Expense}$$
-$$\text{Margin \%} = \begin{cases} 
-\left(\frac{\text{Net Profit}}{\text{Delivery Revenue}}\right) \times 100 & \text{if Revenue} > 0 \\ 
-\text{null} & \text{if Revenue} = 0 
-\end{cases}$$
-
-### B. Truck Profitability (Strict Isolation)
-$$\text{Truck Revenue} = \sum \text{Finalized Delivery Revenue for Truck Plate}$$
-$$\text{Truck Expenses} = \sum \text{Finalized Trip Expenses for Truck Plate}$$
-$$\text{Truck Net Profit} = \text{Truck Revenue} - \text{Truck Expenses}$$
-> [!IMPORTANT]
-> Truck profitability is strictly isolated from company-wide operating expenses. Corporate expenses (hub rent, electricity, management salaries) are **never** allocated to individual trucks.
-
-### C. Company Consolidated Margins
-$$\text{Consolidated Net Profit} = \sum \text{Total Delivery Revenue} - \sum \text{Total Trip Expenses} - \sum \text{Total Company Expenses}$$
-$$\text{Company Margin \%} = \left(\frac{\text{Consolidated Net Profit}}{\sum \text{Total Delivery Revenue}}\right) \times 100$$
-Negative net profit (net operating loss) evaluates to a valid negative profit margin percentage without runtime errors.
-
----
-
-## 5. Data Export Suite & Approval Queue
-
-RouteX provides five standardized export packages:
-1. **Excel Workbook (`.xlsx`)**: Deliveries, locations, drop-off counts, truck profitability, and expenses.
-2. **CSV Spreadsheets (`.csv`)**: Normalized comma-separated tables.
-3. **JSON Database (`.json`)**: Structured database dump.
-4. **SQL Database Dump (`.sql`)**: PostgreSQL schema and INSERT statements.
-5. **Offline Web App (`.html`)**: Interactive offline dashboard snapshot.
-
-### Export Approval Governance
-- System Admin can download packages directly.
-- Operations and Finance roles submit export requests with a mandatory reason.
-- Requests appear in the **Approval Queue** table on `/reports` for Admin review (Approve or Reject with review notes).
+- **Access:** Admin/Superadmin, Operations, Finance, or anyone with `reports:export` (`canAccessDataExportTab`).
+- **Approval:** Admin/Superadmin download directly. Operations and Finance submit a request with a reason; an Admin approves or rejects it (`canApproveDataExports`, `canRequestDataExports`).
+- **Storage:** requests are kept on the server and handled by `/api/reports/export-requests` (`src/features/reports/server/data-export-request-store.ts`): the `data_export_requests` table in Supabase mode, `.routex-runtime/data-export-requests.json` in preview mode. Every Admin sees every request from any computer. Nothing is pre-seeded.
+- **Visibility:** Admins see all requests; anyone else sees only their own.
+- **Download:** an approved request can be downloaded only by the account that submitted it (matched by account id), and every such download is audit-logged (`data_export.downloaded`). Requests, approvals, and rejections are audit-logged too. A request can be decided once.
+- The file is generated in the browser from current data for the requested date range.
+- **Not the same as Reports exports:** the Excel/CSV buttons on `/reports` export the report currently on screen and need only `reports:export`, with no approval step.

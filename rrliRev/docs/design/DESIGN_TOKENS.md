@@ -1,8 +1,8 @@
 # RouteX Design Tokens
 
-> **Document Role:** Canonical reference for all CSS custom properties, colors, surfaces, shadows, border radii, dimensions, and typography tokens implemented in [`src/app/globals.css`](file:///c:/Users/suchi/Documents/rrli/rrliRev/src/app/globals.css).  
+> **Document Role:** Canonical reference for all CSS custom properties, colors, surfaces, shadows, border radii, dimensions, and typography tokens implemented in [`src/app/globals.css`](../../src/app/globals.css).  
 > **Master Philosophy:** [`DESIGN_PHILOSOPHY.md`](./DESIGN_PHILOSOPHY.md)  
-> **Last Verified & Audited:** November 2026
+> **Last verified against code:** 2026-12-03 (values are the effective cascade: `globals.css`, then `src/styles/*.css` in `layout.tsx` import order)
 
 ---
 
@@ -12,22 +12,22 @@ Defined on `:root` and overridden on `html[data-theme="dark"]` in `src/app/globa
 
 | CSS Variable | Semantic Role | Light Mode (`:root`) | Dark Mode (`html[data-theme="dark"]`) |
 | :--- | :--- | :--- | :--- |
-| `--color-page` | Root viewport & app-shell canvas | `#f6f7f9` | `#141a21` |
-| `--color-surface` | Elevated surface (cards, dialogs, popovers) | `#ffffff` | `#1b232c` |
-| `--color-surface-subtle` | Muted surface fill (table headers, badges) | `#fbfcfb` | `#222c37` |
-| `--color-text-primary` | Primary headings, body copy, strong figures | `#15201d` | `#edf3f7` |
-| `--color-text-secondary` | Table cell values, control labels, subtitles | `#586762` | `#aebdc7` |
-| `--color-text-muted` | Column headers, placeholders, secondary metadata | `#74827d` | `#84949f` |
-| `--color-border` | Standard structural divider & card border | `#e6e8ec` | `#34414d` |
-| `--color-border-subtle` | Row dividers (`td` border) & inner hairlines | `#edf1ee` | `#29343e` |
-| `--color-accent` | Primary brand interactive accent (amber) | `#b45309` | `#f3a429` |
-| `--color-accent-deep` | High-contrast hover/selected accent | `#7c2d12` | `#ffd187` |
-| `--color-accent-soft` | Tinted accent surface (pills, active tabs) | `#fffbeb` | `#3a2b12` |
-| `--color-accent-highlight` | Luminous amber highlight (chart strokes, CTAs) | `#f59e0b` | `#e89012` |
+| `--color-page` | Root viewport & app-shell canvas | `#f6f7f9` | `#090a0d` |
+| `--color-surface` | Elevated surface (cards, dialogs, popovers) | `#ffffff` | `#121316` |
+| `--color-surface-subtle` | Muted surface fill (table headers, badges) | `#fbfcfb` | `#18191d` |
+| `--color-text-primary` | Primary headings, body copy, strong figures | `#15201d` | `#f8fafc` |
+| `--color-text-secondary` | Table cell values, control labels, subtitles | `#586762` | `#cbd5e1` |
+| `--color-text-muted` | Column headers, placeholders, secondary metadata | `#74827d` | `#94a3b8` |
+| `--color-border` | Standard structural divider & card border | `#e6e8ec` | `#23252a` |
+| `--color-border-subtle` | Row dividers (`td` border) & inner hairlines | `#edf1ee` | `#1a1b1f` |
+| `--color-accent` | Primary brand interactive accent (amber) | `#b45309` | `#d97706` |
+| `--color-accent-deep` | High-contrast hover/selected accent | `#7c2d12` | `#92400e` |
+| `--color-accent-soft` | Tinted accent surface (pills, active tabs) | `#fffbeb` | `rgba(217, 119, 6, 0.14)` |
+| `--color-accent-highlight` | Luminous amber highlight (chart strokes, CTAs) | `#f59e0b` | `#f59e0b` |
 | `--color-status-success` | Positive metrics, completed/attached text | `#0f8a4f` | `#34d399` |
-| `--color-status-warning` | Follow-up needed, missing POD, incomplete text | `#a86a0c` | `#fbbf24` |
-| `--color-status-danger` | Critical error, rejected request, destructive text | `#dc2626` | `#f87171` |
-| `--color-focus` | Keyboard `:focus-visible` outline color | `#f59e0b` | `#ffd166` |
+| `--color-status-warning` | Follow-up needed, missing POD, incomplete text | `#a86a0c` | `#f59e0b` |
+| `--color-status-danger` | Critical error, rejected request, destructive text | _unset; usages fall back to `#dc2626`_ | `#f87171` |
+| `--color-focus` | Keyboard `:focus-visible` outline color | `#f59e0b` | `rgba(217, 119, 6, 0.45)` |
 
 ---
 
@@ -63,12 +63,12 @@ Defined on `:root` for uniform, minimal, and functional status badges:
 
 | Token | Light Mode Value | Dark Mode Value | Applied To |
 | :--- | :--- | :--- | :--- |
-| `--glass-surface` | `rgba(255, 255, 255, .72)` | `rgba(27, 35, 44, .84)` | `.topbar`, `.notice`, `.stat-card` |
-| `--glass-surface-strong` | `rgba(255, 255, 255, .86)` | `rgba(31, 41, 51, .94)` | `.nav-item.active`, `.secondary-button`, `.filter-button`, `.rounded-select-trigger`, `.global-date-filter` |
-| `--glass-border` | `rgba(255, 255, 255, .86)` | `rgba(145, 164, 178, .2)` | `1px solid` specular border on cards and controls |
-| `--shadow-soft` | `4px 4px 10px rgba(190, 197, 207, .38), -4px -4px 10px rgba(255, 255, 255, .8)` | `5px 6px 14px rgba(0, 0, 0, .3), -3px -3px 10px rgba(55, 69, 81, .12)` | Secondary buttons, dropdown triggers, date filter |
-| `--shadow-inset` | `inset 3px 3px 7px rgba(190, 197, 207, .35), inset -3px -3px 7px rgba(255, 255, 255, .85)` | `inset 3px 3px 8px rgba(0, 0, 0, .38), inset -2px -2px 6px rgba(67, 82, 94, .09)` | Recessed text inputs, search boxes, active button presses |
-| `--glass-shadow-strong` | `10px 14px 30px rgba(148, 158, 173, .28), -8px -8px 22px rgba(255, 255, 255, .9), inset 0 1px 0 rgba(255, 255, 255, .72)` | `10px 14px 30px rgba(0, 0, 0, .34), -5px -5px 18px rgba(57, 71, 83, .1), inset 0 1px 0 rgba(70, 85, 97, .08)` | Modal dialogs, `.records-card`, popover menus |
+| `--glass-surface` | `rgba(255, 255, 255, .72)` | `rgba(18, 19, 22, .94)` | `.topbar`, `.notice`, `.stat-card` |
+| `--glass-surface-strong` | `rgba(255, 255, 255, .86)` | `rgba(24, 25, 29, .96)` | `.nav-item.active`, `.secondary-button`, `.filter-button`, `.rounded-select-trigger`, `.global-date-filter` |
+| `--glass-border` | `rgba(255, 255, 255, .86)` | `rgba(255, 255, 255, .08)` | `1px solid` specular border on cards and controls |
+| `--shadow-soft` | `4px 4px 10px rgba(190, 197, 207, .38), -4px -4px 10px rgba(255, 255, 255, .8)` | `5px 6px 16px rgba(0, 0, 0, .58), -1px -1px 6px rgba(255, 255, 255, .02)` | Secondary buttons, dropdown triggers, date filter |
+| `--shadow-inset` | `inset 3px 3px 7px rgba(190, 197, 207, .35), inset -3px -3px 7px rgba(255, 255, 255, .85)` | `inset 2px 2px 6px rgba(0, 0, 0, .65), inset -1px -1px 4px rgba(255, 255, 255, .03)` | Recessed text inputs, search boxes, active button presses |
+| `--glass-shadow-strong` | `10px 14px 30px rgba(148, 158, 173, .28), -8px -8px 22px rgba(255, 255, 255, .9), inset 0 1px 0 rgba(255, 255, 255, .72)` | `10px 14px 32px rgba(0, 0, 0, .65), -5px -5px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .06)` | Modal dialogs, `.records-card`, popover menus |
 
 ---
 

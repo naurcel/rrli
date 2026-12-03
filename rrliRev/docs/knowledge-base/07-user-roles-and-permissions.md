@@ -1,128 +1,73 @@
 # Knowledge Base: 07 — User Roles & Permissions (RBAC)
 
-> **Document Status:** `[Authoritative RBAC Matrix]`  
-> **Authority Level:** Authoritative Specification  
-> **Master Source of Truth:** [`../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md`](../CENTRAL_REQUIREMENTS_AND_SYSTEM_DESIGN.md)  
-> **Last Verified:** November 2026  
-> **Location:** `rrliRev/docs/knowledge-base/07-user-roles-and-permissions.md`
+> **Last verified against code:** 2026-12-03
+> Sources: `src/lib/auth/rbac.ts`, `permission-engine.ts`, `route-policy.ts`, `server-session.ts`, and the permission checks in `src/app/api/**/route.ts`.
 
 ---
 
-## 1. Access Level Hierarchy & Core Governance Tenets
+## 1. Model
 
-RouteX enforces a clear, unambiguous Role-Based Access Control (RBAC) hierarchy centered around three core governance tenets:
+- **Permissions** (22, `PERMISSIONS` in `rbac.ts`): `dashboard:view`, `deliveries:{view,create,edit,delete,complete}`, `imports:{upload,review_confirm}`, `pod:view`, `profitability:{view,manage,delete}`, `reports:{view,export}`, `finance:{view,manage,delete}`, `users:{view,manage,delete}`, `settings:{view,manage}`.
+- **Built-in roles** (`ROLE_PERMISSIONS`):
 
-1. **The Admin Can Do EVERYTHING:**
-   - The System Administrator (`admin`) holds full, unrestricted access across all operational, financial, and administrative modules.
-   - Admin can record or edit deliveries from company foundation (`2024-01-01`) onward without the 3-day restriction.
-   - Admin reviews and authorizes **Backdating Requests** and **Data Export Requests**.
-   - Admin possesses exclusive authority over **Additional Admin Features**: User Account Management, Audited Record Deletions, Audit Log Inspection, and Custom Report Template Authoring.
+| Role | Permissions |
+| :--- | :--- |
+| `hr`, `secretary`, `customer_representative` | **View-only set:** `dashboard:view`, `deliveries:view`, `pod:view`, `profitability:view`, `finance:view`, `reports:view`, `settings:view` |
+| `finance` | View-only set + `finance:manage`, `reports:export` |
+| `operations` | View-only set + `deliveries:create/edit/delete/complete`, `imports:upload/review_confirm`, `profitability:manage/delete`, `reports:export` |
+| `admin` | Operations set + `finance:manage`, `finance:delete`, `users:view/manage/delete`, `settings:manage` |
 
-2. **Finance Can ONLY Edit Whatever Is on the Finance Page:**
-   - The Finance Officer (`finance`) holds full write authority over the **Company Expense Ledger** (`/finance` -> record, edit, delete company operating expenses, and import 6-sheet workbooks).
-   - In **all other operational modules** (Deliveries, Locations, Fleet Trucks, Drivers & Helpers, POD Documents, User Management, and Report Template Authoring), Finance is strictly **VIEW-ONLY**.
-   - Finance can inspect delivery revenues, trip expenses, and margins to audit profitability, but cannot mutate operational delivery records.
+- **Superadmin:** a single account (`is_superadmin`, enforced by a unique partial index). It has every permission unconditionally and cannot be modified, deactivated, demoted, or deleted by others (`SUPERADMIN_IMMUTABLE`). Only the Superadmin may grant or revoke the `admin` role, edit Admin permissions or departments (`SUPERADMIN_AUTHORITY_REQUIRED`), archive departments, permanently delete user accounts and see the Historical / Deleted users tab, purge audit logs, use Settings → Superadmin Data Management (`/api/admin/clear-data`), and call `/api/admin/override` and `/api/admin/refresh-databases` (the latter is disabled in production). Admin and Superadmin otherwise share the same 22 permissions. These Superadmin-only powers are not grantable permissions; the Permissions page lists them read-only in a **Superadmin Only** section when the Superadmin is selected (`SUPERADMIN_EXCLUSIVE_AUTHORITIES` in `permission-ui-model.ts`). Drop-off locations are edited as part of a delivery, so they fall under `deliveries:edit`; there is no separate drop-off permission.
+- **Effective permissions** (`resolveEffectivePermissions`):
+  1. Superadmin has everything.
+  2. Permissions from all assigned roles (built-in and custom) and active departments are added together; archived departments grant nothing. Accounts with no departments fall back to their role's set.
+  3. Individual **custom grants** add permissions.
+  4. Individual **custom restrictions** remove permissions and override everything above (except Superadmin).
 
-3. **The Rest Are Just View-Only, With Exceptions to Operations Execution:**
-   - **Operations Staff (`operations`):** Daily logistics dispatch coordinator. Can record and edit deliveries (within 3-day window or via approved Backdating Request), manage locations and drop-off counts, upload spreadsheet deliveries, attach PODs, and register trucks. Operations is strictly **View-Only on the Finance Page** and is completely **excluded from additional admin features**.
-   - **Auditing Staff (`hr`, `secretary`, `customer_representative`):** Purely **View-Only** across the entire application. Zero mutation authority anywhere.
-   - **Additional Admin Features (Exclusive to Admin):** User Management, Audited Deletions, System Audit Logs, Custom Report Template Authoring, and Backdating Request Authorizations.
+Custom roles and departments are stored in server memory (`custom-role-store.ts`, `department-store.ts`), even in Supabase mode, so changes to them do not persist across server restarts.
 
-```mermaid
-graph TD
-    subgraph AccessLevels["Access Levels"]
-        AdminLevel["Admin Access Level\n(Can Do EVERYTHING)"]
-        OpsLevel["Operations Access Level\n(Dispatch & Execution Write)"]
-        FinanceLevel["Finance Write Access Level\n(Finance Page ONLY)"]
-        ViewLevel["View-Only Access Level\n(100% Read-Only)"]
-    end
+## 2. Capability Matrix (built-in roles, no custom grants)
 
-    AdminRole["System Admin\n(admin)"] --> AdminLevel
-    OpsRole["Delivery Operations\n(operations)"] --> OpsLevel
-    FinanceRole["Finance Officer\n(finance)"] --> FinanceLevel
-    HRRole["HR Specialist\n(hr)"] --> ViewLevel
-    SecRole["Corporate Secretary\n(secretary)"] --> ViewLevel
-    CustRepRole["Customer Representative\n(customerrep)"] --> ViewLevel
-```
+✓ = allowed, 👁 = view only, ✗ = not allowed.
 
----
+| Capability | Admin | Operations | Finance | HR / Secretary / Customer Rep | Enforced by |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| View dashboard, deliveries, PODs, trucks, finance, reports, settings | ✓ | ✓ | ✓ | ✓ | route policy + `*:view` |
+| Record delivery | ✓ any date ≥ 2024 | ✓ 3-working-day window | ✗ | ✗ | `deliveries:create` |
+| Edit delivery | ✓ | ✓ window / approved request | ✗ | ✗ | `deliveries:edit` |
+| Delete delivery | ✓ | ✗ | ✗ | ✗ | `deliveries:edit` + Admin/Superadmin check |
+| Excel delivery import / undo | ✓ | ✓ | ✗ | ✗ | `imports:upload` |
+| Upload POD / supporting documents | ✓ | ✓ | ✗ | ✗ | `deliveries:edit` |
+| Submit delivery backdating request | ✓ | ✓ | ✗ | ✗ | `deliveries:edit` |
+| Add / edit trucks, truck photos | ✓ | ✓ | ✗ | ✗ | `profitability:manage` |
+| Delete truck | ✓ | ✗ | ✗ | ✗ | `profitability:manage` + Admin/Superadmin check |
+| Add / edit / deactivate / **delete** crew | ✓ | ✓ | ✗ | ✗ | `profitability:manage` (no admin-only check on crew delete) |
+| Record / edit company finance entries | ✓ any date ≥ 2024 | ✗ | ✓ 1-working-day window | ✗ | `finance:manage` |
+| Delete company finance entries | ✓ | ✗ | ✗ (unless granted `finance:delete`) | ✗ | `finance:delete` |
+| Submit finance backdating request | ✓ | ✗ | ✓ | ✗ | `finance:manage` |
+| Approve / reject backdating requests | ✓ | ✗ | ✗ | ✗ | `users:manage` |
+| Export reports | ✓ | ✓ | ✓ | ✗ | `reports:export` |
+| Data Export tab (Settings) | ✓ download directly | ✓ request, needs approval | ✓ request, needs approval | ✗ | `canAccessDataExportTab`, `canRequestDataExports` |
+| Approve data export requests | ✓ | ✗ | ✗ | ✗ | `canApproveDataExports` (Admin/Superadmin) |
+| User management, permissions, audit log | ✓ | ✗ | ✗ | ✗ | `users:manage` |
+| Custom roles (`/api/roles` writes) | ✓ | ✗ | ✗ | ✗ | `settings:manage` |
+| Clear data (`/api/admin/clear-data`) | ✓ | ✗ | ✗ | ✗ | `users:manage` |
+| Own profile, password, security question | ✓ | ✓ | ✓ | ✓ | signed in |
 
-## 2. Complete RBAC Permission Matrix
+## 3. Enforcement Layers
 
-| Functional Capability | Admin (EVERYTHING) | Finance (Finance Page ONLY) | Operations (Dispatch & Execution) | HR (View-Only) | Secretary (View-Only) | Customer Rep (View-Only) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **View Dashboard & KPIs** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **View Delivery Ledger & Details** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Record New Delivery** | ✓ *(Unlimited 2024+)* | ✗ | ✓ *(3-day or Approved Req)* | ✗ | ✗ | ✗ |
-| **Edit Delivery Records** | ✓ *(Unlimited 2024+)* | ✗ | ✓ *(3-day or Approved Req)* | ✗ | ✗ | ✗ |
-| **Submit Backdating Request** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **Approve / Reject Requests** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **Delete Delivery (Audited)** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **Complete / Finalize Delivery** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **Manage Delivery Locations** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **Excel Delivery Bulk Import** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **View POD Documents** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Upload / Replace POD Documents** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **View Trucks & Profitability** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Register / Edit Truck Specs** | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **Delete Fleet Truck (Audited)** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **View Drivers & Helpers** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Register / Edit Drivers & Helpers**| ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| **Delete Employee (Audited)** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **View Company Expense Ledger** | ✓ | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Record / Edit Company Expenses** | ✓ | **✓ (Write)** | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
-| **Finance Workbook Import** | ✓ | **✓ (Write)** | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
-| **Delete Company Expenses (Audited)**| **✓ (Exclusive)** | ✗ *(Requires `finance:delete` grant)* | ✗ *(View-Only)* | ✗ | ✗ | ✗ |
-| **Generate & View Reports** | ✓ | 👁 (Read) | ✓ | 👁 (Read) | 👁 (Read) | 👁 (Read) |
-| **Export Reports to CSV / Excel** | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
-| **Approve Data Export Requests** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **Author Custom Report Templates** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **User Account Management** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **View System Audit Logs** | **✓ (Exclusive)** | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **Self-Service Profile & Password** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+1. **Proxy and route policy:** page requests without the required permission are redirected; API requests without a session get `401`.
+2. **Route Handlers:** `verifyServerPermission()` returns `401` (no session) or `403` (missing permission) before any work is done. Some handlers add Admin/Superadmin checks (deleting deliveries and trucks).
+3. **UI:** buttons and forms are hidden or disabled with the same helpers (`canMutateDeliveryRecords`, `canManageCompanyExpenses`, `canManageTrucks`, …). The UI is not a security boundary.
+4. **Database (Supabase mode):** row-level security; see [05 — Database](./05-database-documentation.md) §3.
 
----
+## 4. Permissions Manager
 
-## 3. Enforcement Mechanisms & Implementation Status
+`DiscordPermissionsManager` (User Management → Permissions; `/permissions` redirects there) shows roles and members on the left and a permission canvas on the right:
 
-- **UI & Client-Side Guards (`[Frontend Implemented]`):** Menus, buttons (including **Requests** buttons on Deliveries and Finance), and mutation forms dynamically hide or disable based on the user's active permissions (`canMutateDeliveryRecords` for Deliveries Requests; `canManageCompanyExpenses` for Finance Requests).
-- **Route Handlers (`[Implemented Backend]` / `[Mock-Only]`):** Server handlers check session tokens and permissions, returning HTTP 403 Forbidden for unauthorized callers (including `GET /api/deliveries/backdating-tickets` requiring `deliveries:edit` and `GET /api/finance/backdating-tickets` requiring `finance:manage`).
-- **PostgreSQL Row-Level Security (RLS) (`[Planned Backend]`):** Database RLS policies are prepared in migrations for future Supabase connection.
+- Department chips.
+- Permissions grouped into plain-language categories.
+- Toggles showing whether each permission is **Granted by Role**, a **Custom Grant**, or **Restricted**.
+- A floating "unsaved changes" bar.
 
-
----
-
-## 4. Discord-Style Permission Management Interface (`[Frontend Implemented]`)
-
-To make configuring permissions user-friendly, transparent, and non-technical, RouteX provides a Discord-inspired role and member permission workspace:
-
-1. **Dedicated Page (`/permissions`) & Settings Left-Tabs Layout**:
-   - Uses the standard RouteX settings layout with vertical navigation tabs on the left:
-     - **Roles & Staff:** Discord-style master-detail configuration canvas.
-     - **Departments:** Additive department groups and member assignments.
-     - **Access Matrix:** Visual cross-role capability reference table.
-   - Also integrated directly into `/settings#permissions` and `/user-management` (under the **Permissions** tab).
-2. **Master List (Left Column)**:
-   - **ROLES Section:** Displays all system roles (Admin, Operations, Finance, HR Specialist, Corporate Secretary, Customer Representative) with their access level badges and active member counts.
-   - **MEMBERS Section:** Roster of all active staff members with avatars, `@username`, role pills, and Superadmin crown indicator.
-   - Real-time search filter to quickly find any role or employee.
-3. **Permission Canvas (Right Column)**:
-   - **Header Banner:** Displays entity avatar, full name, role summary, and quick employee permission cloning tool.
-   - **Superadmin Protection:** Displays permanent executive badge indicating that the President holds unconditional, non-revocable system authority.
-   - **Department Assignment Chips:** Clickable additive department badges (+ / ✓) for quick reassignment.
-   - **Human-Friendly Categorized Permissions:** Organized into 7 plain-language operational categories:
-     - 🚚 *Trip & Delivery Operations* (Record Deliveries, Edit Trips, Finalize Financials, Multi-Store Drops)
-     - 📥 *Excel Spreadsheet Imports* (Upload Dispatch Files, Review & Commit Imports)
-     - 📄 *Proof of Delivery (POD) & Documents* (View Receipts & POD Attachments)
-     - 💵 *Finance & Operational Cashflow* (View Ledgers, Manage Transactions, View Profitability, Manage Rates)
-     - 📊 *Analytics & Data Export* (View Reports, Export to Excel, Manage Templates)
-     - 👥 *Personnel & Access Control* (View Staff Accounts, Manage Staff & Security)
-     - ⚙️ *System Configuration & Security* (View Organization Settings, Manage Global Configuration)
-   - **Intuitive Toggles & Statuses:** Modern toggle switches with status badges:
-     - `Granted by Role` (Inherited baseline)
-     - `+ Custom Grant` (Individual additive override)
-     - `✕ Restricted` (Individual restriction override)
-     - Quick "Reset" link to restore role inheritance.
-   - **Unsaved Changes Bar (Discord-Style Floating Bottom Banner):**
-     - Smoothly slides up when modifications are pending.
-     - One-click "Discard Changes" and "Save Changes" with instant feedback and API synchronization.
+Superadmin rows are shown as protected.

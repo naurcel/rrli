@@ -2,7 +2,7 @@
 
 > **Scope:** Directory organization, component boundaries, CSS authoring rules, state synchronization, return context patterns, and testing conventions for the RouteX frontend.  
 > **Master Philosophy:** [`DESIGN_PHILOSOPHY.md`](./DESIGN_PHILOSOPHY.md)  
-> **Last Verified & Audited:** November 2026
+> **Last verified against code:** 2026-12-03
 
 ---
 
@@ -13,8 +13,8 @@ RouteX uses the **Next.js App Router** (`src/app/`) with **React 19** and **Type
 ```text
 rrliRev/src/
 ├── app/                              # Next.js App Router entrypoints & global styles
-│   ├── (auth)/                       # Unauthenticated route group
-│   │   └── login/                    # Split-screen credentials & recovery route
+│   ├── login/                        # Split-screen sign-in & password recovery (unauthenticated)
+│   ├── initial-setup/                # First-login wizard (password, security question, backup key)
 │   ├── (workspace)/                  # Authenticated operational workspace route group
 │   │   ├── dashboard/                # Executive overview, KPIs, and recent deliveries
 │   │   ├── deliveries/               # Deliveries ledger, filters, and requests queue
@@ -24,29 +24,35 @@ rrliRev/src/
 │   │   │   └── import/               # Excel spreadsheet delivery bulk importer
 │   │   ├── truck-profitability/      # Fleet performance and truck profitability ledger
 │   │   │   └── [plate]/              # Dedicated truck unit-economics profile
-│   │   ├── drivers/                  # Fleet crew registry (drivers and helpers)
-│   │   ├── finance/                  # Company operating expense ledger & 6-sheet import
-│   │   │   └── import/               # Legacy finance workbook importer
+│   │   ├── drivers/                  # Redirects to /truck-profitability (crew is managed there)
+│   │   ├── finance/                  # Company finance ledger (Incoming / Outgoing entries)
+│   │   ├── permissions/              # Redirects to /user-management#permissions
 │   │   ├── pod-documents/            # Proof-of-delivery document compliance inspector
 │   │   ├── reports/                  # Daily trip reports, templates, and export console
 │   │   ├── settings/                 # Account profile, photo, & credentials management
 │   │   └── user-management/          # Staff provisioning & immutable audit logs (Admin)
 │   ├── api/                          # Next.js Server Route Handlers
+│   │   ├── admin/                    # clear-data, override, refresh-databases (non-production)
 │   │   ├── audit/                    # Audit event querying
 │   │   ├── auth/                     # Session, login, logout, password recovery
 │   │   ├── deliveries/               # Delivery CRUD, documents, import, and requests
+│   │   ├── departments/              # Department definitions (in-memory)
 │   │   ├── drivers/                  # Fleet crew status and registration
-│   │   ├── finance/                  # Company expenses CRUD and import
+│   │   ├── finance/                  # Expenses CRUD, summary, and backdating tickets
 │   │   ├── reports/                  # Report templates persistence
+│   │   ├── roles/                    # Custom role definitions (in-memory)
 │   │   ├── trucks/                   # Truck registration and deletion
 │   │   └── users/                    # User account provisioning, roles, and status
-│   └── globals.css                   # Single authoritative stylesheet for tokens & components
+│   └── globals.css                   # Primary stylesheet: tokens, layout, shared components
+├── styles/                           # Further global stylesheets imported by app/layout.tsx after globals.css
+│                                     # (components, overrides, login, initial-setup, permissions,
+│                                     #  delivery-import, print, overrides — in that order)
 ├── components/                       # Shared application shell and reusable UI primitives
 │   ├── operational-sidebar.tsx       # Collapsible navigation rail (expanded/collapsed states)
 │   ├── operational-topbar.tsx        # Top bar with GlobalDateRangePicker & AccountControl
 │   ├── global-date-range-picker.tsx  # Workspace date range filter (presets + calendar)
 │   ├── table-pagination.tsx          # Page-number input pagination primitive
-│   ├── search-buffer.tsx             # Debounced search input with buffering indicator
+│   ├── search-buffer.ts              # Debounced search buffering helper
 │   ├── delivery-filter-dropdown.tsx  # Multi-select client & truck filter dropdown
 │   ├── backdating-tickets-modal.tsx  # Backdating requests queue dialog
 │   ├── rounded-select.tsx            # Custom accessible dropdown select
@@ -58,7 +64,7 @@ rrliRev/src/
 │   │   ├── small-mock-database.ts    # Seeded fixture database for browser preview mode
 │   │   ├── truck-registry.ts         # Truck fleet catalog and capabilities
 │   │   └── driver-registry.ts        # Fleet crew catalog (drivers and helpers)
-│   ├── finance/                      # Company expense models, 6-sheet parser, duplicate review
+│   ├── finance/                      # Company finance entry models, recording policy, repository
 │   ├── reports/                      # Report template definitions, aggregation, and Excel CSV generator
 │   └── users/                        # User profile photo helpers and settings logic
 └── lib/                              # Cross-cutting utilities & infrastructure
@@ -81,7 +87,7 @@ When navigating between ledger tables, detail pages (`/deliveries/[id]`), and cr
 
 ## 3. Styling & Cascade Rules
 
-- **Single Global Stylesheet (`src/app/globals.css`):** All component classes, design tokens, layout grids, and dark theme overrides are authored in `globals.css`.
+- **Global Stylesheets Only (`src/app/globals.css` + `src/styles/*.css`):** Design tokens, layout grids, component classes, and dark theme overrides are authored in `globals.css` and the plain global stylesheets in `src/styles/`, all imported once by `src/app/layout.tsx`. Later imports win in the cascade (`overrides.css` comes after `components.css`).
 - **Prohibition of CSS Modules (`*.module.css`):** CSS Modules are strictly prohibited due to Turbopack bundler requirements in Next.js 16.
 - **Semantic Class Naming:** Use clear, hyphenated class names (`.records-card`, `.stat-card`, `.primary-action-button`, `.secondary-button`, `.routex-badge`).
 
@@ -90,7 +96,7 @@ When navigating between ledger tables, detail pages (`/deliveries/[id]`), and cr
 ## 4. State Synchronization in Preview Mode
 
 In browser preview mode:
-- Local mutations save to `localStorage` and broadcast custom DOM events (`ROUTEX_DELIVERIES_CHANGED`, `ROUTEX_COMPANY_EXPENSES_CHANGED`, `BROWSER_PREVIEW_TRUCKS_CHANGED`).
+- Local mutations save to `localStorage` and broadcast custom DOM events (`BROWSER_PREVIEW_DELIVERIES_CHANGED`, `ROUTEX_COMPANY_EXPENSES_CHANGED`, `BROWSER_PREVIEW_TRUCKS_CHANGED`).
 - Components listen to these events to synchronize state seamlessly across tabs and views without requiring manual page refreshes.
 
 ---
