@@ -234,18 +234,6 @@ export async function listAuditEntriesAsync(): Promise<readonly AuditEntry[]> {
   return entries;
 }
 
-export async function clearAuditEntriesAsync(): Promise<void> {
-  entries.length = 0;
-  try {
-    const client = await getAdminSupabaseClient();
-    if (client) {
-      await client.from("audit_logs").delete().neq("id", "00000000");
-    }
-  } catch {
-    // Silently continue
-  }
-}
-
 export type AuditEntryWithActor = AuditEntry & { actorUsername: string | null };
 
 /**

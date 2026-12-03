@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useAuthenticatedActor } from "@/components/auth-context";
+import { resetGlobalDateRange } from "@/components/global-date-range-picker";
 import {
   applyDesignPreferences,
   applyTheme,
@@ -211,6 +212,7 @@ export function AccountControl({ className = "" }: { className?: string; collaps
         }
       }
 
+      resetGlobalDateRange();
       setIsOpen(false);
       setActiveView("menu");
       window.location.replace("/login");

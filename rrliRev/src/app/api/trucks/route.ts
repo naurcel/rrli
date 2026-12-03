@@ -101,7 +101,7 @@ export async function GET() {
     const supabase = createAdminSupabaseClient();
     const { data: rows, error } = await supabase
       .from("trucks")
-      .select("id, plate_number, truck_type, storage_capability, ownership_type, rate_basis, provider, contact_person, is_active")
+      .select("id, plate_number, truck_type, storage_capability, ownership_type, rate_basis, provider, contact_person, driver_name, helper_name, is_active")
       .eq("is_active", true)
       .order("plate_number");
 
@@ -136,6 +136,8 @@ export async function GET() {
       rateBasis: row.rate_basis === "Trucker Rate" ? "Trucker Rate" : "Redeemed Rate",
       provider: row.provider ?? null,
       contactPerson: row.contact_person ?? null,
+      driverName: row.driver_name ?? null,
+      helperName: row.helper_name ?? null,
     }));
 
     return NextResponse.json({ ok: true, source: "database", trucks });
@@ -265,6 +267,8 @@ export async function POST(request: Request) {
       rate_basis: newTruck.rateBasis,
       provider: newTruck.provider,
       contact_person: newTruck.contactPerson,
+      driver_name: newTruck.driverName,
+      helper_name: newTruck.helperName,
       is_active: true,
     });
 
@@ -632,9 +636,11 @@ export async function PATCH(request: Request) {
         rate_basis: rateBasis,
         provider: parsed.data.ownershipType === "Subcontracted" ? (parsed.data.provider?.trim() ?? null) : null,
         contact_person: parsed.data.ownershipType === "Subcontracted" ? (parsed.data.contactPerson?.trim() ?? resolvedDriver ?? null) : null,
+        driver_name: resolvedDriver,
+        helper_name: resolvedHelper,
       })
       .eq("plate_number", normalizedOriginal)
-      .select("id, plate_number, truck_type, storage_capability, ownership_type, rate_basis, provider, contact_person")
+      .select("id, plate_number, truck_type, storage_capability, ownership_type, rate_basis, provider, contact_person, driver_name, helper_name")
       .maybeSingle();
 
     if (updateError) {

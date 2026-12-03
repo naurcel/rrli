@@ -197,3 +197,47 @@ test("data export request store is shared server-side, scoped per requester, and
   assert.equal(await getDataExportRequest("missing"), null);
   clearDataExportRequestsForTesting();
 });
+
+test("exports use the fleet and crew passed in, and the SQL dump creates its own tables", () => {
+  const payload = buildScopedExportPayload({
+    deliveries: allMockDeliveries,
+    companyExpenses: SMALL_MOCK_COMPANY_EXPENSES,
+    dateFrom: "2026-11-01",
+    dateTo: "2026-11-30",
+    periodLabel: "Nov 2026",
+    generatedBy: "admin",
+    trucks: [
+      { id: "t-1", plateNumber: "CAV 7352", truckType: "4-Wheeler", storageCapability: "Freezer", ownershipType: "Subcontracted", rateBasis: "Trucker Rate", provider: "JRM Trucking Services", driverName: "Romeo Villanueva", helperName: "Ben Cruz" },
+    ],
+    crew: [{ id: "c-1", employeeCode: "DRV-1", fullName: "Reynaldo Dela Cruz", assignmentType: "Driver", isActive: true }],
+  });
+  assert.deepEqual(payload.trucks.map((t) => t.plateNumber), ["CAV 7352"]);
+  assert.deepEqual(payload.crew.map((c) => c.fullName), ["Reynaldo Dela Cruz"]);
+
+  const sql = generateDatabaseSqlDump(payload);
+  for (const table of ["trucks", "employees", "deliveries", "delivery_dropoffs", "company_expenses"]) {
+    assert.ok(sql.includes(`CREATE TABLE IF NOT EXISTS public.${table} (`), `missing CREATE TABLE for ${table}`);
+  }
+  assert.ok(sql.includes("'Romeo Villanueva', 'Ben Cruz') ON CONFLICT"), "subcontractor crew is exported with the truck");
+  assert.ok(/INSERT INTO public\.company_expenses \([^)]*transaction_type\)/.test(sql));
+  assert.ok(sql.includes("INSERT INTO public.employees"));
+});
+
+test("export profit margin divides net profit by delivery revenue plus Company Finance Incoming", () => {
+  const payload = buildScopedExportPayload({
+    deliveries: allMockDeliveries,
+    companyExpenses: SMALL_MOCK_COMPANY_EXPENSES,
+    dateFrom: null,
+    dateTo: null,
+    periodLabel: "All time",
+    generatedBy: "admin",
+  });
+  const { companyNetProfit, deliveryRevenue, companyRevenue, companyProfitMargin } = payload.summary;
+  const revenue = deliveryRevenue + companyRevenue;
+  if (revenue > 0) {
+    assert.ok(companyProfitMargin != null);
+    assert.ok(Math.abs(companyProfitMargin - (companyNetProfit / revenue) * 100) < 1e-9);
+  } else {
+    assert.equal(companyProfitMargin, null);
+  }
+});

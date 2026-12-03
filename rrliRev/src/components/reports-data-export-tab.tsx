@@ -14,6 +14,8 @@ import {
 import type { useAuthenticatedActor } from "@/components/auth-context";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 import type { CompanyExpense } from "@/features/finance/company-expense-domain";
+import type { FleetTruck } from "@/features/deliveries/truck-registry";
+import type { FleetCrewMember } from "@/features/deliveries/driver-registry";
 import {
   activateArchiveMachineSnapshot,
   type ArchiveMachineSnapshot,
@@ -121,6 +123,32 @@ export function ReportsDataExportTab({
   const [requestError, setRequestError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [reviewNoteDrafts, setReviewNoteDrafts] = useState<Record<string, string>>({});
+  // Exports list the fleet and crew as stored in the system, not a built-in list.
+  const [fleetTrucks, setFleetTrucks] = useState<readonly FleetTruck[]>([]);
+  const [fleetCrew, setFleetCrew] = useState<readonly FleetCrewMember[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFleet() {
+      try {
+        const [trucksRes, crewRes] = await Promise.all([
+          fetch("/api/trucks", { cache: "no-store" }),
+          fetch("/api/drivers", { cache: "no-store" }),
+        ]);
+        const trucksData = (await trucksRes.json().catch(() => null)) as { ok?: boolean; trucks?: FleetTruck[] } | null;
+        const crewData = (await crewRes.json().catch(() => null)) as { ok?: boolean; crew?: FleetCrewMember[] } | null;
+        if (cancelled) return;
+        if (trucksRes.ok && trucksData?.ok && Array.isArray(trucksData.trucks)) setFleetTrucks(trucksData.trucks);
+        if (crewRes.ok && crewData?.ok && Array.isArray(crewData.crew)) setFleetCrew(crewData.crew);
+      } catch {
+        // Without the fleet lists, exports still contain deliveries and Company Finance.
+      }
+    }
+    void loadFleet();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function loadRequests() {
     try {
@@ -242,8 +270,10 @@ export function ReportsDataExportTab({
         dateTo,
         periodLabel,
         generatedBy: actor.username,
+        trucks: fleetTrucks,
+        crew: fleetCrew,
       }),
-    [allDeliveries, allCompanyExpenses, dateFrom, dateTo, periodLabel, actor.username],
+    [allDeliveries, allCompanyExpenses, dateFrom, dateTo, periodLabel, actor.username, fleetTrucks, fleetCrew],
   );
 
   const visibleRequests = useMemo(() => {
@@ -312,6 +342,8 @@ export function ReportsDataExportTab({
       dateTo: req.dateTo,
       periodLabel: req.periodLabel,
       generatedBy: actor.username,
+      trucks: fleetTrucks,
+      crew: fleetCrew,
     });
     const filename = triggerExportPackageDownload(req.packageType, payload);
     const meta = SIMPLIFIED_PACKAGES[req.packageType];

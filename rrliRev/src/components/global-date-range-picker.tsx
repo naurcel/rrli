@@ -79,7 +79,10 @@ const formatShort = formatShortDate;
 const isBetween = isBetweenDates;
 const COMPANY_FOUNDATION_YEAR = 2024;
 
-const DATE_RANGE_STORAGE_KEY = "routex.global-date-range.v2";
+// The chosen range lasts for the browser session only, so every new session (and every
+// sign-in) starts at This month, the SRS default. The v2 key kept the choice forever.
+export const DATE_RANGE_STORAGE_KEY = "routex.global-date-range.v3";
+const LEGACY_DATE_RANGE_STORAGE_KEY = "routex.global-date-range.v2";
 const DATE_RANGE_CHANGED_EVENT = "routex:date-range-changed";
 
 let memoryCachedRange: DateRange | null = null;
@@ -149,11 +152,25 @@ function parseStoredDateRange(raw: string): DateRange | null {
 function getStoredDateRange(): DateRange | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(DATE_RANGE_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_DATE_RANGE_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(DATE_RANGE_STORAGE_KEY);
     if (!raw) return null;
     return parseStoredDateRange(raw);
   } catch {
     return null;
+  }
+}
+
+/** Forgets the chosen range (on sign-out), so the next sign-in starts at This month. */
+export function resetGlobalDateRange(): void {
+  memoryCachedRange = null;
+  memoryInitialized = false;
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(DATE_RANGE_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_DATE_RANGE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -182,7 +199,7 @@ export function GlobalDateRangeProvider({ children }: { children: ReactNode }) {
       memoryInitialized = true;
       if (typeof window !== "undefined") {
         try {
-          window.localStorage.setItem(DATE_RANGE_STORAGE_KEY, serializeDateRange(resolved));
+          window.sessionStorage.setItem(DATE_RANGE_STORAGE_KEY, serializeDateRange(resolved));
           window.dispatchEvent(new CustomEvent(DATE_RANGE_CHANGED_EVENT, { detail: resolved }));
         } catch {
           // Ignore storage errors

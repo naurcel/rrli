@@ -1,6 +1,5 @@
 import * as XLSX from "xlsx";
 import {
-  calculateProfitMargin,
   type DeliveryTripRecord,
   getTripTotalDropoffs,
   isDeliveryFinanciallyComplete,
@@ -8,9 +7,10 @@ import {
   summarizeTruckProfitability,
 } from "../deliveries/delivery-domain.ts";
 import type { DeliveryLedgerItem } from "../deliveries/server/delivery-repository.ts";
-import { FLEET_TRUCKS } from "../deliveries/truck-registry.ts";
-import { getFleetCrew } from "../deliveries/driver-registry.ts";
+import type { FleetTruck } from "../deliveries/truck-registry.ts";
+import type { FleetCrewMember } from "../deliveries/driver-registry.ts";
 import {
+  calculateCompanyProfitability,
   filterExpensesByDateRange,
   type CompanyExpense,
 } from "../finance/company-expense-domain.ts";
@@ -68,13 +68,18 @@ export interface ScopedExportPayload {
     deliveryExpenses: number;
     deliveryNetProfit: number;
     companyExpenses: number;
+    /** Company Finance Incoming, counted as company revenue (FR-040). */
+    companyRevenue: number;
     companyNetProfit: number;
+    /** Company net profit over total revenue (delivery revenue + Company Finance Incoming), as on the dashboard. */
     companyProfitMargin: number | null;
   };
   deliveries: DeliveryLedgerItem[];
   companyExpenses: CompanyExpense[];
-  trucks: typeof FLEET_TRUCKS;
-  crew: ReturnType<typeof getFleetCrew>;
+  /** The registered fleet, loaded from the database by the caller. */
+  trucks: readonly FleetTruck[];
+  /** The registered crew, loaded from the database by the caller. */
+  crew: readonly FleetCrewMember[];
 }
 
 export const DATA_EXPORT_PACKAGE_CATALOG: Record<
@@ -236,6 +241,9 @@ export function buildScopedExportPayload(input: {
   dateTo: string | null;
   periodLabel: string;
   generatedBy: string;
+  /** The fleet and crew as stored in the system (GET /api/trucks, GET /api/drivers). */
+  trucks?: readonly FleetTruck[];
+  crew?: readonly FleetCrewMember[];
 }): ScopedExportPayload {
   const scopedDeliveries = input.deliveries.filter((d) => {
     const day = d.deliveryDate.slice(0, 10);
@@ -258,8 +266,15 @@ export function buildScopedExportPayload(input: {
   const deliveryNetProfit = deliveryRevenue - deliveryExpenses;
   const companyExpensesTotal = scopedExpenses.filter((e) => e.transactionType !== "Incoming").reduce((sum, e) => sum + e.amount, 0);
   const companyIncomeTotal = scopedExpenses.filter((e) => e.transactionType === "Incoming").reduce((sum, e) => sum + e.amount, 0);
-  const companyNetProfit = deliveryNetProfit + companyIncomeTotal - companyExpensesTotal;
-  const companyProfitMargin = calculateProfitMargin(deliveryRevenue, companyNetProfit);
+  // Same rule as the dashboard: Company Finance Incoming is company revenue (FR-040).
+  const company = calculateCompanyProfitability({
+    deliveryRevenue,
+    deliveryExpenses,
+    companyExpenses: companyExpensesTotal,
+    companyIncome: companyIncomeTotal,
+  });
+  const companyNetProfit = company.companyNetProfit;
+  const companyProfitMargin = company.companyProfitMargin;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -276,13 +291,14 @@ export function buildScopedExportPayload(input: {
       deliveryExpenses,
       deliveryNetProfit,
       companyExpenses: companyExpensesTotal,
+      companyRevenue: companyIncomeTotal,
       companyNetProfit,
       companyProfitMargin,
     },
     deliveries: scopedDeliveries,
     companyExpenses: scopedExpenses,
-    trucks: FLEET_TRUCKS,
-    crew: getFleetCrew(),
+    trucks: input.trucks ?? [],
+    crew: input.crew ?? [],
   };
 }
 
@@ -567,43 +583,61 @@ function sqlLiteral(val: unknown): string {
 }
 
 export function generateDatabaseSqlDump(payload: ScopedExportPayload): string {
+  // A portable dump: it creates its own tables, so it loads into any empty PostgreSQL database.
+  // Each INSERT stays on one line, with columns in a fixed order; the Archive Machine reads
+  // these lines back by position, so new columns are only ever added at the end.
   const lines: string[] = [];
   lines.push("-- ============================================================================");
   lines.push("-- RouteX Relational Database Export (.SQL)");
   lines.push("-- Redeemed Route Logistics Inc.");
   lines.push(`-- Period Filter: ${payload.periodLabel} (${payload.dateFrom ?? "Start"} to ${payload.dateTo ?? "Present"})`);
   lines.push(`-- Generated At: ${payload.generatedAt} by @${payload.generatedBy}`);
+  lines.push("-- Load into an empty PostgreSQL database: psql -f <file>.sql");
   lines.push("-- ============================================================================");
   lines.push("");
   lines.push("BEGIN;");
   lines.push("");
+  lines.push("-- Schema");
+  lines.push("CREATE TABLE IF NOT EXISTS public.trucks (id text PRIMARY KEY, plate_number text NOT NULL, truck_type text, ownership_type text, is_active boolean, storage_capability text, provider text, driver_name text, helper_name text);");
+  lines.push("CREATE TABLE IF NOT EXISTS public.employees (id text PRIMARY KEY, employee_code text, full_name text NOT NULL, assignment_type text, contact_number text, is_active boolean);");
+  lines.push("CREATE TABLE IF NOT EXISTS public.deliveries (id text PRIMARY KEY, waybill_number text, delivery_date date, client_name text, plate_number text, truck_type_snapshot text, truck_temperature_snapshot text, origin text, distance_km numeric, fuel_rate numeric, delivery_rate numeric, diesel_expenses numeric, toll_gate_expenses numeric, entry_fees numeric, driver_daily_rate numeric, driver_allowance numeric, helper_daily_rate numeric, helper_allowance numeric, other_expenses numeric, total_expenses numeric, net_income numeric, driver_name text, helper_name text, financial_state text, pod_status text, version integer, truck_ownership_snapshot text, delivery_status text, additional_charges numeric);");
+  lines.push("CREATE TABLE IF NOT EXISTS public.delivery_dropoffs (id text PRIMARY KEY, delivery_id text REFERENCES public.deliveries(id) ON DELETE CASCADE, sequence_number integer, store_name text, destination_area text, entry_fee numeric, entry_fee_status text, pod_submitted boolean, supporting_docs_complete boolean, document_ref text, dropoff_count integer);");
+  lines.push("CREATE TABLE IF NOT EXISTS public.company_expenses (id text PRIMARY KEY, expense_date date, description text, amount numeric, notes text, created_by text, transaction_type text);");
+  lines.push("");
   lines.push("-- 1. Trucks Table");
   for (const t of payload.trucks) {
     lines.push(
-      `INSERT INTO public.trucks (id, plate_number, truck_type, ownership_type, is_active) VALUES (${sqlLiteral(t.id)}, ${sqlLiteral(t.plateNumber)}, ${sqlLiteral(t.truckType)}, ${sqlLiteral(t.ownershipType)}, TRUE) ON CONFLICT (id) DO NOTHING;`,
+      `INSERT INTO public.trucks (id, plate_number, truck_type, ownership_type, is_active, storage_capability, provider, driver_name, helper_name) VALUES (${sqlLiteral(t.id)}, ${sqlLiteral(t.plateNumber)}, ${sqlLiteral(t.truckType)}, ${sqlLiteral(t.ownershipType)}, TRUE, ${sqlLiteral(t.storageCapability ?? null)}, ${sqlLiteral(t.provider)}, ${sqlLiteral(t.driverName ?? null)}, ${sqlLiteral(t.helperName ?? null)}) ON CONFLICT (id) DO NOTHING;`,
     );
   }
   lines.push("");
-  lines.push("-- 2. Deliveries Table (Date-Filtered)");
+  lines.push("-- 2. Crew Table");
+  for (const c of payload.crew) {
+    lines.push(
+      `INSERT INTO public.employees (id, employee_code, full_name, assignment_type, contact_number, is_active) VALUES (${sqlLiteral(c.id)}, ${sqlLiteral(c.employeeCode)}, ${sqlLiteral(c.fullName)}, ${sqlLiteral(c.assignmentType)}, ${sqlLiteral(c.contactNumber ?? null)}, ${sqlLiteral(c.isActive)}) ON CONFLICT (id) DO NOTHING;`,
+    );
+  }
+  lines.push("");
+  lines.push("-- 3. Deliveries Table (Date-Filtered)");
   for (const d of payload.deliveries) {
     lines.push(
-      `INSERT INTO public.deliveries (id, waybill_number, delivery_date, client_name, plate_number, truck_type_snapshot, truck_temperature_snapshot, origin, distance_km, fuel_rate, delivery_rate, diesel_expenses, toll_gate_expenses, entry_fees, driver_daily_rate, driver_allowance, helper_daily_rate, helper_allowance, other_expenses, total_expenses, net_income, driver_name, helper_name, financial_state, pod_status, version) VALUES (${sqlLiteral(d.id)}, ${sqlLiteral(d.waybillNumber)}, ${sqlLiteral(d.deliveryDate)}, ${sqlLiteral(d.clientName)}, ${sqlLiteral(d.plateNumber)}, ${sqlLiteral(d.truckType)}, ${sqlLiteral(d.truckTemperature)}, ${sqlLiteral(d.origin)}, ${sqlLiteral(d.distanceKm)}, ${sqlLiteral(d.fuelRate)}, ${sqlLiteral(d.deliveryRate)}, ${sqlLiteral(d.expenses.dieselExpenses)}, ${sqlLiteral(d.expenses.tollGateExpenses)}, ${sqlLiteral(d.expenses.entryFees)}, ${sqlLiteral(d.expenses.driverDailyRate)}, ${sqlLiteral(d.expenses.driverAllowance)}, ${sqlLiteral(d.expenses.helperDailyRate)}, ${sqlLiteral(d.expenses.helperAllowance)}, ${sqlLiteral(d.expenses.otherExpenses)}, ${sqlLiteral(d.totalExpenses)}, ${sqlLiteral(d.netIncome)}, ${sqlLiteral(d.driverName)}, ${sqlLiteral(d.helperName)}, ${sqlLiteral(d.financialState)}, ${sqlLiteral(d.podStatus)}, ${sqlLiteral(d.version)}) ON CONFLICT (id) DO UPDATE SET delivery_rate = EXCLUDED.delivery_rate, total_expenses = EXCLUDED.total_expenses, net_income = EXCLUDED.net_income, financial_state = EXCLUDED.financial_state;`,
+      `INSERT INTO public.deliveries (id, waybill_number, delivery_date, client_name, plate_number, truck_type_snapshot, truck_temperature_snapshot, origin, distance_km, fuel_rate, delivery_rate, diesel_expenses, toll_gate_expenses, entry_fees, driver_daily_rate, driver_allowance, helper_daily_rate, helper_allowance, other_expenses, total_expenses, net_income, driver_name, helper_name, financial_state, pod_status, version, truck_ownership_snapshot, delivery_status, additional_charges) VALUES (${sqlLiteral(d.id)}, ${sqlLiteral(d.waybillNumber)}, ${sqlLiteral(d.deliveryDate)}, ${sqlLiteral(d.clientName)}, ${sqlLiteral(d.plateNumber)}, ${sqlLiteral(d.truckType)}, ${sqlLiteral(d.truckTemperature)}, ${sqlLiteral(d.origin)}, ${sqlLiteral(d.distanceKm)}, ${sqlLiteral(d.fuelRate)}, ${sqlLiteral(d.deliveryRate)}, ${sqlLiteral(d.expenses.dieselExpenses)}, ${sqlLiteral(d.expenses.tollGateExpenses)}, ${sqlLiteral(d.expenses.entryFees)}, ${sqlLiteral(d.expenses.driverDailyRate)}, ${sqlLiteral(d.expenses.driverAllowance)}, ${sqlLiteral(d.expenses.helperDailyRate)}, ${sqlLiteral(d.expenses.helperAllowance)}, ${sqlLiteral(d.expenses.otherExpenses)}, ${sqlLiteral(d.totalExpenses)}, ${sqlLiteral(d.netIncome)}, ${sqlLiteral(d.driverName)}, ${sqlLiteral(d.helperName)}, ${sqlLiteral(d.financialState)}, ${sqlLiteral(d.podStatus)}, ${sqlLiteral(d.version)}, ${sqlLiteral(d.truckOwnership)}, ${sqlLiteral(d.deliveryStatus ?? "Completed")}, ${sqlLiteral(d.additionalCharges ?? 0)}) ON CONFLICT (id) DO UPDATE SET delivery_rate = EXCLUDED.delivery_rate, total_expenses = EXCLUDED.total_expenses, net_income = EXCLUDED.net_income, financial_state = EXCLUDED.financial_state;`,
     );
   }
   lines.push("");
-  lines.push("-- 3. Delivery Store Drop-offs Table (Date-Filtered)");
+  lines.push("-- 4. Delivery Locations Table (Date-Filtered)");
   for (const d of payload.deliveries) {
     for (const stop of d.dropoffs) {
       lines.push(
-        `INSERT INTO public.delivery_dropoffs (id, delivery_id, sequence_number, store_name, destination_area, entry_fee, entry_fee_status, pod_submitted, supporting_docs_complete, document_ref) VALUES (${sqlLiteral(stop.id)}, ${sqlLiteral(d.id)}, ${sqlLiteral(stop.sequence)}, ${sqlLiteral(stop.storeName)}, ${sqlLiteral(stop.destinationArea)}, ${sqlLiteral(stop.entryFee)}, ${sqlLiteral(stop.entryFeeStatus)}, ${sqlLiteral(stop.podSubmitted)}, ${sqlLiteral(stop.supportingDocsComplete)}, ${sqlLiteral(stop.documentRef)}) ON CONFLICT (id) DO NOTHING;`,
+        `INSERT INTO public.delivery_dropoffs (id, delivery_id, sequence_number, store_name, destination_area, entry_fee, entry_fee_status, pod_submitted, supporting_docs_complete, document_ref, dropoff_count) VALUES (${sqlLiteral(stop.id)}, ${sqlLiteral(d.id)}, ${sqlLiteral(stop.sequence)}, ${sqlLiteral(stop.storeName)}, ${sqlLiteral(stop.destinationArea)}, ${sqlLiteral(stop.entryFee)}, ${sqlLiteral(stop.entryFeeStatus)}, ${sqlLiteral(stop.podSubmitted)}, ${sqlLiteral(stop.supportingDocsComplete)}, ${sqlLiteral(stop.documentRef)}, ${sqlLiteral(Math.max(1, stop.dropoffCount ?? 1))}) ON CONFLICT (id) DO NOTHING;`,
       );
     }
   }
   lines.push("");
-  lines.push("-- 4. Company Operating Expenses Table (Date-Filtered)");
+  lines.push("-- 5. Company Finance Table (Date-Filtered)");
   for (const e of payload.companyExpenses) {
     lines.push(
-      `INSERT INTO public.company_expenses (id, expense_date, description, amount, notes, created_by) VALUES (${sqlLiteral(e.id)}, ${sqlLiteral(e.expenseDate)}, ${sqlLiteral(e.description)}, ${sqlLiteral(e.amount)}, ${sqlLiteral(e.notes)}, ${sqlLiteral(e.createdBy)}) ON CONFLICT (id) DO NOTHING;`,
+      `INSERT INTO public.company_expenses (id, expense_date, description, amount, notes, created_by, transaction_type) VALUES (${sqlLiteral(e.id)}, ${sqlLiteral(e.expenseDate)}, ${sqlLiteral(e.description)}, ${sqlLiteral(e.amount)}, ${sqlLiteral(e.notes)}, ${sqlLiteral(e.createdBy)}, ${sqlLiteral(e.transactionType ?? "Outgoing")}) ON CONFLICT (id) DO NOTHING;`,
     );
   }
   lines.push("");
@@ -1201,14 +1235,15 @@ export function generateDatasetsXlsxWorkbook(payload: ScopedExportPayload): Uint
   ];
   const truckRows: Array<Array<string | number>> = [truckHeaders];
   for (const t of truckSummaries) {
-    const regTruck = payload.trucks.find(
-      (tk) => tk.plateNumber.toUpperCase() === t.plateNumber.toUpperCase(),
-    );
+    const plateKey = t.plateNumber.toUpperCase();
+    const regTruck = payload.trucks.find((tk) => tk.plateNumber.toUpperCase() === plateKey);
+    const tripOwnership = payload.deliveries.find((d) => d.plateNumber.toUpperCase() === plateKey)?.truckOwnership;
+    const ownership = regTruck?.ownershipType || tripOwnership || "Owned";
     truckRows.push([
       t.plateNumber,
       t.truckType,
-      regTruck?.ownershipType || "Owned",
-      regTruck?.provider || "Internal Fleet",
+      ownership,
+      regTruck?.provider || (ownership === "Subcontracted" ? "Subcontractor" : "Internal Fleet"),
       t.completedTrips,
       t.totalDistanceKm,
       t.totalEarnings,

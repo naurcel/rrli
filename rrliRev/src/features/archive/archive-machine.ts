@@ -432,6 +432,10 @@ function parseSqlDumpToArchiveSnapshot(
           financialState,
           podStatus,
           version,
+          // Added later at the end of the row; older dumps do not have them.
+          truckOwnershipSnapshot,
+          deliveryStatusValue,
+          additionalCharges,
         ] = tuple;
 
         const rateNum = typeof deliveryRate === "number" ? deliveryRate : 0;
@@ -446,15 +450,18 @@ function parseSqlDumpToArchiveSnapshot(
           plateNumber: String(plateNumber ?? ""),
           truckType: (String(truckType || "6-Wheeler") as any),
           truckOwnership:
-            dieselExpenses == null && driverDailyRate == null && ( Number(totalExpenses) > 0 || Number(otherExpenses) > 0 )
-              ? "Subcontracted"
-              : "Owned",
+            truckOwnershipSnapshot === "Owned" || truckOwnershipSnapshot === "Subcontracted"
+              ? truckOwnershipSnapshot
+              : dieselExpenses == null && driverDailyRate == null && ( Number(totalExpenses) > 0 || Number(otherExpenses) > 0 )
+                ? "Subcontracted"
+                : "Owned",
           truckTemperature: (String(truckTemperature || "-18°C") as any),
           rateBasis: "Redeemed Rate",
           origin: String(origin ?? "Central Depot"),
           distanceKm: typeof distanceKm === "number" ? distanceKm : 50,
           fuelRate: typeof fuelRate === "number" ? fuelRate : 85,
           deliveryRate: typeof deliveryRate === "number" ? deliveryRate : null,
+          additionalCharges: typeof additionalCharges === "number" ? additionalCharges : 0,
           expenses: {
             dieselExpenses: typeof dieselExpenses === "number" ? dieselExpenses : null,
             tollGateExpenses: typeof tollGateExpenses === "number" ? tollGateExpenses : null,
@@ -484,7 +491,7 @@ function parseSqlDumpToArchiveSnapshot(
           version: typeof version === "number" ? version : 1,
           dropoffs: [],
           podStatus: (String(podStatus || "Verified") as any),
-          deliveryStatus: "Completed",
+          deliveryStatus: deliveryStatusValue === "Cancelled" ? "Cancelled" : "Completed",
           driverName: driverName ? String(driverName) : "Unknown Driver",
           helperName: helperName ? String(helperName) : "Unknown Helper",
         };
@@ -506,6 +513,7 @@ function parseSqlDumpToArchiveSnapshot(
           podSubmitted,
           supportingDocsComplete,
           documentRef,
+          dropoffCount,
         ] = tuple;
         const parent = deliveriesById.get(String(deliveryId ?? ""));
         if (parent) {
@@ -516,7 +524,7 @@ function parseSqlDumpToArchiveSnapshot(
               sequence: typeof sequence === "number" ? sequence : parent.dropoffs.length + 1,
               storeName: String(storeName ?? "Store"),
               destinationArea: String(destinationArea ?? "Metro Manila"),
-              dropoffCount: 1,
+              dropoffCount: typeof dropoffCount === "number" && dropoffCount >= 1 ? dropoffCount : 1,
               entryFee: typeof entryFee === "number" ? entryFee : null,
               entryFeeStatus: (String(entryFeeStatus || "not_applicable") as any),
               podSubmitted: Boolean(podSubmitted),
@@ -531,14 +539,14 @@ function parseSqlDumpToArchiveSnapshot(
       const endIdx = line.lastIndexOf(") ON CONFLICT");
       if (valIdx >= 0 && endIdx > valIdx) {
         const tuple = parseSqlTupleValues(line.slice(valIdx + 8, endIdx));
-        const [id, expenseDate, description, amount, notes, createdBy] = tuple;
+        const [id, expenseDate, description, amount, notes, createdBy, transactionType] = tuple;
         expenses.push({
           id: String(id ?? `sql-exp-${expenses.length + 1}`),
           expenseDate: String(expenseDate ?? "2026-01-01"),
           description: String(description ?? "Archived Expense"),
           amount: typeof amount === "number" ? amount : Number(amount) || 0,
           category: "Company Expenses",
-          transactionType: "Outgoing",
+          transactionType: transactionType === "Incoming" ? "Incoming" : "Outgoing",
           notes: notes ? String(notes) : null,
           createdBy: createdBy ? String(createdBy) : "archive",
           createdAt: `${String(expenseDate ?? "2026-01-01")}T08:00:00.000Z`,
