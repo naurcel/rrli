@@ -72,6 +72,21 @@ const SECURITY_QUESTION_OPTIONS: readonly SelectOption[] = [
   },
 ];
 
+const ABOUT_ROUTEX_PARAGRAPHS = [
+  "RouteX is a logistics management system developed for Redeemed Route Logistics Inc. to support the company's daily operations through a centralized digital platform.",
+  "Designed around the organization's operational needs, the system aims to provide a more organized and accessible way of managing business information. It brings together relevant operational records and information in one place, helping reduce reliance on scattered documents, spreadsheets, and manual recordkeeping.",
+  "RouteX was developed to address the challenges of managing logistics operations where accurate information, proper coordination, and efficient record management are essential. By providing a unified digital environment, it helps make information easier to access, maintain, and review, supporting better visibility across the organization's operations.",
+  "The system is intended for internal use by authorized personnel of Redeemed Route Logistics Inc. Its development is guided by the company's actual workflows and requirements, with an emphasis on usability, information accuracy, and operational efficiency.",
+  "As the organization's needs evolve, RouteX may continue to undergo improvements and refinements to ensure that it remains relevant and useful to its intended users.",
+] as const;
+
+const ABOUT_SYSTEM_INFO = [
+  { label: "System Name", value: "RouteX" },
+  { label: "Version", value: "1.0" },
+  { label: "Developed by", value: "RouteX" },
+  { label: "Organization", value: "Redeemed Route Logistics Inc." },
+] as const;
+
 export default function SettingsPage() {
   const actor = useAuthenticatedActor();
   const [currentUsername, setCurrentUsername] = useState(actor.username);
@@ -1740,61 +1755,19 @@ export default function SettingsPage() {
                     />
 
                     <div className="settings-about-copy">
-                      <h2>
-                        RouteX — Logistics Operations &amp; Finance
-                      </h2>
-                      <p>
-                        RouteX is the operations workspace built for Redeemed Route Logistics Inc. (RRLI), designed to
-                        give the organization one dependable place to coordinate the work behind every delivery. It
-                        brings delivery planning, multi-store drop-offs, waybill records, proof-of-delivery verification,
-                        attention flags, crew and truck information, fleet profitability, company finance, reporting,
-                        and historical records into one connected workspace. Teams can follow a trip from its initial
-                        details through its drop-offs, supporting documents, financial results, and final review without
-                        losing the context that makes each record useful.
-
-                        The workspace is intended to make everyday operations easier to understand and easier to act on.
-                        Dispatch and operations teams can review current delivery activity, identify incomplete or
-                        unusual records, confirm the information needed for a clean handoff, and keep important updates
-                        visible to the people responsible for them. Fleet and finance teams can compare revenue,
-                        expenses, margins, truck performance, client contribution, and company activity so operational
-                        decisions are supported by the same records used in day-to-day work. Import tools, filters,
-                        date ranges, exports, audit information, and archive capabilities help preserve continuity as
-                        the organization grows and as historical data needs to remain available for reference.
-
-                        RouteX is built around a practical goal: reduce scattered information, make exceptions visible,
-                        and give Redeemed Route Logistics Inc. a clearer view of how its deliveries, people, vehicles,
-                        clients, and finances work together.
-                      </p>
+                      <h2>About RouteX</h2>
+                      {ABOUT_ROUTEX_PARAGRAPHS.map((paragraph, index) => (
+                        <p key={index}>{paragraph}</p>
+                      ))}
                     </div>
 
-                    <div className="settings-about-details"
-                      style={{
-                        width: "100%",
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                        gap: "12px",
-                        paddingTop: "16px",
-                        borderTop: "1px solid var(--line)",
-                      }}
-                    >
-                      <div>
-                        <span>
-                          Organization
-                        </span>
-                        <strong>Redeemed Route Logistics Inc.</strong>
-                      </div>
-                      <div>
-                        <span>
-                          Version
-                        </span>
-                        <strong>RouteX v2.0</strong>
-                      </div>
-                      <div>
-                        <span>
-                          Platform Focus
-                        </span>
-                        <strong>Operations &amp; Finance</strong>
-                      </div>
+                    <div className="settings-about-details">
+                      {ABOUT_SYSTEM_INFO.map((item) => (
+                        <div key={item.label}>
+                          <span>{item.label}</span>
+                          <strong>{item.value}</strong>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </article>
