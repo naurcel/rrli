@@ -113,7 +113,6 @@ function DeliveryDetailsPageContent({
   const [deliveryToDelete, setDeliveryToDelete] = useState<DeliveryLedgerItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [activeStopId, setActiveStopId] = useState<string | null>(null);
   const [unresolvedFlagCount, setUnresolvedFlagCount] = useState(0);
   const [isFlagsModalOpen, setIsFlagsModalOpen] = useState(false);
@@ -152,25 +151,6 @@ function DeliveryDetailsPageContent({
       window.removeEventListener("storage", updateCount);
     };
   }, [delivery?.id]);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("updated") === "1" || params.get("updated") === "true") {
-        setFeedbackMessage("Delivery updated successfully.");
-        toast.success("Delivery updated", {
-          description: "Trip changes saved successfully.",
-        });
-        params.delete("updated");
-        const remaining = params.toString();
-        window.history.replaceState(
-          {},
-          "",
-          `${window.location.pathname}${remaining ? `?${remaining}` : ""}`,
-        );
-      }
-    }
-  }, []);
 
   // Sync active delivery when id or allDeliveries changes, prioritizing the latest version
   useEffect(() => {
@@ -829,26 +809,6 @@ function DeliveryDetailsPageContent({
           key={delivery.id}
           className={`delivery-detail-animated-content is-${switchDirection}`}
         >
-          {/* Feedback Alert Banner */}
-        {feedbackMessage ? (
-          <div className="notice" role="status" style={{ marginBottom: "18px" }}>
-            <span className="notice-icon" aria-hidden="true">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            </span>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-              <span>{feedbackMessage}</span>
-              <button
-                type="button"
-                onClick={() => setFeedbackMessage(null)}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", fontWeight: 700 }}
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        ) : null}
 
         {/* Delivery Hero Banner */}
         <header className="delivery-hero-card records-card">
@@ -879,9 +839,7 @@ function DeliveryDetailsPageContent({
                 title={
                   isCancelled
                     ? "Cancelled trip (expenses recorded; missing-item alerts suppressed)"
-                    : !isComplete
-                      ? `Incomplete: ${delivery.financialIntegrityIssues.join(", ") || "incomplete expenses"}`
-                      : undefined
+                    : undefined
                 }
               >
                 {isCancelled ? (

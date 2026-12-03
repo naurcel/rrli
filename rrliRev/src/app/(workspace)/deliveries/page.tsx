@@ -192,7 +192,6 @@ export default function DeliveriesPage() {
   const [isDeletingDelivery, setIsDeletingDelivery] = useState(false);
   const [deleteDeliveryError, setDeleteDeliveryError] = useState<string | null>(null);
   const [activeKpi, setActiveKpi] = useState<"earnings" | "expenses" | "profit" | null>(null);
-  const [financialActionMessage, setFinancialActionMessage] = useState<string | null>(null);
   const [viewingTripExpenses, setViewingTripExpenses] = useState<DeliveryLedgerItem | null>(null);
   const [returnToParam, setReturnToParam] = useState<string | null>(null);
   const [returnLabelParam, setReturnLabelParam] = useState<string | null>(null);
@@ -277,7 +276,6 @@ export default function DeliveriesPage() {
       await deleteDeliveryRecord(deliveryToDelete.id, deliveryToDelete.version);
       setDeliveries((prev) => prev.filter((d) => d.id !== deliveryToDelete.id));
       const deletedMsg = `Delivery record "${deliveryToDelete.waybillNumber}" was successfully deleted.`;
-      setFinancialActionMessage(deletedMsg);
       toast.success("Delivery deleted", {
         description: deletedMsg,
       });
@@ -864,43 +862,6 @@ export default function DeliveriesPage() {
             ) : null}
           </div>
         </header>
-
-        {financialActionMessage ? (
-          <div
-            className="notice"
-            role="status"
-            style={{
-              padding: "10px 14px",
-              marginBottom: "16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              background: "rgba(16, 185, 129, 0.08)",
-              border: "1px solid rgba(16, 185, 129, 0.3)",
-              borderRadius: "8px",
-              color: "#047857",
-              fontSize: "12px",
-            }}
-          >
-            <span>{financialActionMessage}</span>
-            <button
-              type="button"
-              onClick={() => setFinancialActionMessage(null)}
-              style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                color: "inherit",
-                fontWeight: "bold",
-                padding: "0 4px",
-                fontSize: "14px",
-              }}
-              aria-label="Dismiss notice"
-            >
-              ×
-            </button>
-          </div>
-        ) : null}
 
         <section className="stat-grid" aria-label="Current delivery page totals">
           <button

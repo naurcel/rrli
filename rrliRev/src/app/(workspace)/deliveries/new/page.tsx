@@ -49,7 +49,6 @@ import {
 } from "@/features/deliveries/delivery-input-utils";
 import { formatPeso } from "@/lib/format";
 import {
-  appendQueryParam,
   isValidInternalReturnPath,
   resolveReturnTarget,
   withReturnContext,
@@ -1416,17 +1415,11 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
           description: `Waybill #${payload.waybillNumber} changes saved.`,
         });
         const encodedEditId = encodeURIComponent(finalEditId);
+        // The toast above confirms the save; no ?updated flag, so the view page never rewrites history.
         if (returnToParam && isValidInternalReturnPath(returnToParam)) {
-          if (
-            returnToParam.startsWith(`/deliveries/${encodedEditId}`) ||
-            (finalEditId && returnToParam.startsWith(`/deliveries/${finalEditId}`))
-          ) {
-            router.push(appendQueryParam(returnToParam, "updated", "1"));
-          } else {
-            router.push(returnToParam);
-          }
+          router.push(returnToParam);
         } else {
-          router.push(`/deliveries/${encodedEditId}?updated=1`);
+          router.push(`/deliveries/${encodedEditId}`);
         }
         return;
       } catch (error) {

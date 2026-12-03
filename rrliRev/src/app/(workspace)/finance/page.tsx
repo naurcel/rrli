@@ -85,7 +85,6 @@ export default function FinancePage() {
   // Company expenses state
   const [expenses, setExpenses] = useState<CompanyExpense[]>(() => cachedFinanceExpenses ?? []);
   const [loading, setLoading] = useState<boolean>(() => cachedFinanceExpenses === null);
-  const [error, setError] = useState<string | null>(null);
 
   // Record Modal state
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
@@ -95,7 +94,6 @@ export default function FinancePage() {
   const [newDate, setNewDate] = useState(() => toDateKey(new Date()));
   const [newNotes, setNewNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Table filtering & sorting state
@@ -147,7 +145,6 @@ export default function FinancePage() {
     if (!cachedFinanceExpenses) {
       setLoading(true);
     }
-    setError(null);
 
     try {
       const res = await fetch("/api/finance/expenses?pageSize=1000");
@@ -381,7 +378,6 @@ export default function FinancePage() {
   async function handleCreateExpense(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
-    setFormSuccess(null);
     setSubmitting(true);
 
     const isIncome = recordType === "Incoming";
@@ -436,7 +432,6 @@ export default function FinancePage() {
       setNewNotes("");
       setIsRecordModalOpen(false);
       const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "revenue" : "expense"}.`;
-      setFormSuccess(msg);
       toast.success(isIncome ? "Company revenue recorded" : "Expense recorded", { description: msg });
       setSubmitting(false);
       return;
@@ -465,7 +460,6 @@ export default function FinancePage() {
     setNewNotes("");
     setIsRecordModalOpen(false);
     const msg = `Recorded ${formatPeso(validation.data.amount)} company ${isIncome ? "revenue" : "expense"}.`;
-    setFormSuccess(msg);
     toast.success(isIncome ? "Company revenue recorded" : "Expense recorded", { description: msg });
     setSubmitting(false);
   }
@@ -494,7 +488,6 @@ export default function FinancePage() {
     }
     setEditingExpense(null);
     const msg = `Backdating edit request ${resData.ticket?.id ?? ""} sent for Administrator approval.`;
-    setFormSuccess(msg);
     toast.success("Backdating request sent", { description: msg });
     void loadPendingRequestsCount();
   }
@@ -527,7 +520,6 @@ export default function FinancePage() {
         );
         setEditingExpense(null);
         const updateMsg = `Updated ${formatPeso(data.amount)} company expense.`;
-        setFormSuccess(updateMsg);
         toast.success("Expense updated", { description: updateMsg });
         setIsSavingEdit(false);
         return;
@@ -549,7 +541,6 @@ export default function FinancePage() {
     }
     setEditingExpense(null);
     const updateMsg = `Updated ${formatPeso(data.amount)} company expense.`;
-    setFormSuccess(updateMsg);
     toast.success("Expense updated", { description: updateMsg });
     setIsSavingEdit(false);
   }
@@ -582,7 +573,6 @@ export default function FinancePage() {
         deleteBrowserPreviewExpense(id);
         setExpenses((prev) => prev.filter((e) => e.id !== id));
         setDeletingExpense(null);
-        setFormSuccess("Deleted company expense record.");
         toast.success("Expense deleted", { description: "Deleted company expense record." });
         setIsDeleting(false);
         return;
@@ -595,7 +585,6 @@ export default function FinancePage() {
     deleteBrowserPreviewExpense(id);
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     setDeletingExpense(null);
-    setFormSuccess("Deleted company expense record.");
     toast.success("Expense deleted", { description: "Deleted company expense record." });
     setIsDeleting(false);
   }
@@ -643,39 +632,6 @@ export default function FinancePage() {
             ) : null}
           </div>
         </header>
-
-        {error ? (
-          <div className="notice" role="alert">
-            <span className="notice-icon" aria-hidden="true">
-              !
-            </span>
-            <div>
-              <strong>Error:</strong>
-              <span>{error}</span>
-            </div>
-          </div>
-        ) : null}
-
-        {formSuccess ? (
-          <div className="notice" role="status">
-            <span className="notice-icon" aria-hidden="true">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            </span>
-            <div style={{ flex: 1 }}>
-              <span>{formSuccess}</span>
-            </div>
-            <button
-              type="button"
-              className="secondary-button"
-              style={{ minHeight: "28px", padding: "0 10px", fontSize: "11px" }}
-              onClick={() => setFormSuccess(null)}
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
 
         {/* Summary KPI Cards */}
         <section className="stat-grid" aria-label="Company finance summary">

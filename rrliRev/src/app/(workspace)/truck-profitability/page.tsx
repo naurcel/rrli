@@ -6,6 +6,8 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/ui/dialog";
+
 import { useAuthenticatedActor } from "@/components/auth-context";
 import {
   GlobalDateRangePicker,
@@ -180,13 +182,10 @@ export default function TruckProfitabilityPage() {
   const [isAddTruckOpen, setIsAddTruckOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(null);
 
   // Deletion state
   const [truckToDelete, setTruckToDelete] = useState<{ plateNumber: string; truckType: string } | null>(null);
+  const [bulkDeleteKind, setBulkDeleteKind] = useState<"owned" | "subcon" | null>(null);
   const [isDeletingTruck, setIsDeletingTruck] = useState(false);
   const [deletedPlates, setDeletedPlates] = useState<Set<string>>(new Set());
 
@@ -424,10 +423,6 @@ export default function TruckProfitabilityPage() {
         ),
       );
 
-      setFeedback({
-        tone: "success",
-        text: `${editCrewRole} "${normalizedName}" details updated successfully.`,
-      });
       toast.success(`${editCrewRole} updated`, {
         description: `"${normalizedName}" details updated successfully.`,
       });
@@ -455,20 +450,12 @@ export default function TruckProfitabilityPage() {
 
       saveBrowserCrewDeletion(crewToDelete.id);
       setCrew((current) => current.filter((item) => item.id !== crewToDelete.id));
-      setFeedback({
-        tone: "success",
-        text: `${crewToDelete.assignmentType} "${crewToDelete.fullName}" was deleted from fleet roster.`,
-      });
       toast.success("Crew member deleted", {
         description: `${crewToDelete.assignmentType} "${crewToDelete.fullName}" was removed from the fleet roster.`,
       });
       setCrewToDelete(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to delete crew member.";
-      setFeedback({
-        tone: "error",
-        text: msg,
-      });
       toast.error(msg);
     } finally {
       setIsDeletingCrew(false);
@@ -482,19 +469,11 @@ export default function TruckProfitabilityPage() {
       navigator.clipboard
         .writeText(member.contactNumber)
         .then(() => {
-          setFeedback({
-            tone: "success",
-            text: `Contact number (${member.contactNumber}) for ${member.fullName} copied to clipboard.`,
-          });
           toast.success("Copied to clipboard", {
             description: `Contact number (${member.contactNumber}) copied.`,
           });
         })
         .catch(() => {
-          setFeedback({
-            tone: "error",
-            text: "Unable to copy to clipboard.",
-          });
           toast.error("Unable to copy to clipboard");
         });
     }
@@ -517,16 +496,11 @@ export default function TruckProfitabilityPage() {
 
       saveBrowserCrewStatus(member.id, nextActive);
       setCrew((current) => current.map((item) => item.id === member.id ? { ...item, isActive: nextActive } : item));
-      setFeedback({
-        tone: "success",
-        text: `${member.fullName} was ${nextActive ? "reactivated" : "deactivated"}.`,
-      });
       toast.success("Crew status changed", {
         description: `${member.fullName} is now ${nextActive ? "Active" : "Inactive"}.`,
       });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Unable to update crew status.";
-      setFeedback({ tone: "error", text: msg });
       toast.error(msg);
     } finally {
       setCrewStatusPendingId(null);
@@ -1279,10 +1253,6 @@ export default function TruckProfitabilityPage() {
       setTruckPhotoPreview(null);
       setIsAddTruckOpen(false);
 
-      setFeedback({
-        tone: "success",
-        text: `Truck ${payload.truck.plateNumber} (${payload.truck.ownershipType} ${payload.truck.truckType} · ${storageCapability}) successfully registered into the fleet.`,
-      });
       toast.success("Truck registered", {
         description: `Truck ${payload.truck.plateNumber} (${payload.truck.ownershipType} ${payload.truck.truckType} · ${storageCapability}) registered into the fleet.`,
       });
@@ -1436,10 +1406,6 @@ export default function TruckProfitabilityPage() {
       setDeletedPlates(new Set(readBrowserDeletedTrucks().map((p) => p.toUpperCase())));
       setEditingTruck(null);
 
-      setFeedback({
-        tone: "success",
-        text: `Truck ${updatedTruck.plateNumber} (${updatedTruck.ownershipType} ${updatedTruck.truckType} · ${editStorageCapability}) updated successfully.`,
-      });
       toast.success("Truck updated", {
         description: `Truck ${updatedTruck.plateNumber} updated successfully.`,
       });
@@ -1450,53 +1416,49 @@ export default function TruckProfitabilityPage() {
     }
   }
 
+  /** Deletes one truck through the API (stored trucks are deactivated, so their trips keep their truck). Throws on failure. */
+  async function deleteTruckOnServer(plateNumber: string) {
+    const browserLocal = readBrowserPreviewTrucks().some(
+      (truck) => truck.plateNumber.toUpperCase() === plateNumber.toUpperCase(),
+    );
+    const deleteParams = new URLSearchParams({
+      plateNumber,
+      ...(browserLocal ? { browserLocal: "true" } : {}),
+    });
+    const response = await fetch(`/api/trucks?${deleteParams.toString()}`, {
+      method: "DELETE",
+      headers: {
+        "x-actor-role": actor.role,
+        "x-actor-username": actor.username,
+      },
+    });
+    const payload = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      message?: string;
+    } | null;
+    if (!response.ok || !payload?.ok) {
+      throw new Error(payload?.message || "Failed to delete truck.");
+    }
+    deleteBrowserPreviewTruck(plateNumber);
+  }
+
   async function handleConfirmDeleteTruck() {
     if (!truckToDelete) return;
     setIsDeletingTruck(true);
     try {
-      const browserLocal = readBrowserPreviewTrucks().some(
-        (truck) => truck.plateNumber.toUpperCase() === truckToDelete.plateNumber.toUpperCase(),
-      );
-      const deleteParams = new URLSearchParams({
-        plateNumber: truckToDelete.plateNumber,
-        ...(browserLocal ? { browserLocal: "true" } : {}),
-      });
-      const response = await fetch(`/api/trucks?${deleteParams.toString()}`, {
-        method: "DELETE",
-        headers: {
-          "x-actor-role": actor.role,
-          "x-actor-username": actor.username,
-        },
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        message?: string;
-      } | null;
-
-      if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.message || "Failed to delete truck.");
-      }
-
+      await deleteTruckOnServer(truckToDelete.plateNumber);
       deleteBrowserPreviewTruck(truckToDelete.plateNumber);
       const deletedKey = truckToDelete.plateNumber.trim().toUpperCase();
       setApiTrucks((prev) =>
         prev.filter((t) => t.plateNumber.trim().toUpperCase() !== deletedKey),
       );
       setDeletedPlates((prev) => new Set([...prev, deletedKey]));
-      setFeedback({
-        tone: "success",
-        text: `Truck ${truckToDelete.plateNumber} was deleted successfully.`,
-      });
       toast.success("Truck deleted", {
         description: `Truck ${truckToDelete.plateNumber} was removed from the fleet.`,
       });
       setTruckToDelete(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to delete truck.";
-      setFeedback({
-        tone: "error",
-        text: msg,
-      });
       toast.error("Failed to delete truck", {
         description: msg,
       });
@@ -1505,35 +1467,44 @@ export default function TruckProfitabilityPage() {
     }
   }
 
-  async function handleBulkDeleteOwnedTrucks() {
-    if (selectedOwnedPlates.size === 0 || isDeletingTruck) return;
-    const count = selectedOwnedPlates.size;
-    if (!window.confirm(`Are you sure you want to delete ${count} selected truck${count > 1 ? "s" : ""}?`)) return;
-    setIsDeletingTruck(true);
-    try {
-      for (const plate of Array.from(selectedOwnedPlates)) {
-        deleteBrowserPreviewTruck(plate);
-      }
-      setDeletedPlates((prev) => new Set([...prev, ...Array.from(selectedOwnedPlates).map((p) => p.toUpperCase())]));
-      setSelectedOwnedPlates(new Set());
-      toast.success(`Deleted ${count} truck(s) from fleet registry`);
-    } finally {
-      setIsDeletingTruck(false);
+  async function handleConfirmBulkDeleteTrucks() {
+    if (!bulkDeleteKind || isDeletingTruck) return;
+    const selection = bulkDeleteKind === "owned" ? selectedOwnedPlates : selectedSubconPlates;
+    const plates = Array.from(selection);
+    if (plates.length === 0) {
+      setBulkDeleteKind(null);
+      return;
     }
-  }
-
-  async function handleBulkDeleteSubconTrucks() {
-    if (selectedSubconPlates.size === 0 || isDeletingTruck) return;
-    const count = selectedSubconPlates.size;
-    if (!window.confirm(`Are you sure you want to delete ${count} selected subcontracted truck${count > 1 ? "s" : ""}?`)) return;
     setIsDeletingTruck(true);
+    const deleted: string[] = [];
+    const failed: string[] = [];
     try {
-      for (const plate of Array.from(selectedSubconPlates)) {
-        deleteBrowserPreviewTruck(plate);
+      for (const plate of plates) {
+        try {
+          await deleteTruckOnServer(plate);
+          deleted.push(plate);
+        } catch (err) {
+          failed.push(`${plate}: ${err instanceof Error ? err.message : "Failed to delete truck."}`);
+        }
       }
-      setDeletedPlates((prev) => new Set([...prev, ...Array.from(selectedSubconPlates).map((p) => p.toUpperCase())]));
-      setSelectedSubconPlates(new Set());
-      toast.success(`Deleted ${count} subcontracted truck(s) from fleet registry`);
+      const deletedKeys = new Set(deleted.map((p) => p.trim().toUpperCase()));
+      if (deleted.length > 0) {
+        setApiTrucks((prev) => prev.filter((t) => !deletedKeys.has(t.plateNumber.trim().toUpperCase())));
+        setDeletedPlates((prev) => new Set([...prev, ...deletedKeys]));
+        toast.success(`Deleted ${deleted.length} truck${deleted.length === 1 ? "" : "s"}`, {
+          description: deleted.join(", "),
+        });
+      }
+      if (failed.length > 0) {
+        toast.error(`${failed.length} truck${failed.length === 1 ? "" : "s"} could not be deleted`, {
+          description: failed.join("; "),
+        });
+      }
+      const keepFailed = (prev: Set<string>) =>
+        new Set([...prev].filter((p) => !deletedKeys.has(p.trim().toUpperCase())));
+      if (bulkDeleteKind === "owned") setSelectedOwnedPlates(keepFailed);
+      else setSelectedSubconPlates(keepFailed);
+      setBulkDeleteKind(null);
     } finally {
       setIsDeletingTruck(false);
     }
@@ -1595,10 +1566,6 @@ export default function TruckProfitabilityPage() {
       setCrewContact("");
       setIsAddCrewOpen(false);
 
-      setFeedback({
-        tone: "success",
-        text: `${registered.assignmentType} "${registered.fullName}" was successfully registered into the fleet.`,
-      });
       toast.success(`${registered.assignmentType} registered`, {
         description: `"${registered.fullName}" added to fleet roster.`,
       });
@@ -1651,28 +1618,6 @@ export default function TruckProfitabilityPage() {
             </div>
           )}
         </header>
-
-        {feedback ? (
-          <section className="notice" role={feedback.tone === "error" ? "alert" : "status"}>
-            <span className="notice-icon" aria-hidden="true">
-              {feedback.tone === "error" ? "!" : "i"}
-            </span>
-            <div>
-              <strong>
-                {feedback.tone === "error" ? "Action Error:" : "Fleet Updated:"}
-              </strong>
-              <span>{feedback.text}</span>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss notice"
-              title="Dismiss"
-              onClick={() => setFeedback(null)}
-            >
-              ×
-            </button>
-          </section>
-        ) : null}
 
         {error ? (
           <section className="notice" role="alert">
@@ -2011,7 +1956,7 @@ export default function TruckProfitabilityPage() {
                       type="button"
                       className="secondary-button"
                       style={{ minHeight: "28px", fontSize: "11.5px", padding: "0 10px", color: "var(--color-danger, #dc2626)", borderColor: "rgba(220, 38, 38, 0.3)" }}
-                      onClick={handleBulkDeleteOwnedTrucks}
+                      onClick={() => setBulkDeleteKind("owned")}
                       disabled={isDeletingTruck}
                     >
                       {isDeletingTruck ? "Deleting..." : "Delete"}
@@ -2260,7 +2205,7 @@ export default function TruckProfitabilityPage() {
                   type="button"
                   className="secondary-button"
                   style={{ minHeight: "28px", fontSize: "11.5px", padding: "0 10px", color: "var(--color-danger, #dc2626)", borderColor: "rgba(220, 38, 38, 0.3)" }}
-                  onClick={handleBulkDeleteSubconTrucks}
+                  onClick={() => setBulkDeleteKind("subcon")}
                   disabled={isDeletingTruck}
                 >
                   {isDeletingTruck ? "Deleting..." : "Delete"}
@@ -3322,6 +3267,19 @@ export default function TruckProfitabilityPage() {
         </div>,
         document.body,
       ) : null}
+
+      <ConfirmDialog
+        open={bulkDeleteKind !== null}
+        title={bulkDeleteKind === "subcon" ? "Delete subcontracted trucks" : "Delete trucks"}
+        message={(() => {
+          const count = bulkDeleteKind === "subcon" ? selectedSubconPlates.size : selectedOwnedPlates.size;
+          return `Delete ${count} selected ${bulkDeleteKind === "subcon" ? "subcontracted " : ""}truck${count === 1 ? "" : "s"}? Their past deliveries are kept.`;
+        })()}
+        confirmLabel="Delete"
+        pending={isDeletingTruck}
+        onConfirm={handleConfirmBulkDeleteTrucks}
+        onCancel={() => setBulkDeleteKind(null)}
+      />
 
       {truckToDelete && typeof document !== "undefined"
         ? createPortal(

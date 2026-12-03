@@ -121,7 +121,6 @@ export function ReportsDataExportTab({
   const [requestingPackage, setRequestingPackage] = useState<DataExportPackageType | null>(null);
   const [requestReason, setRequestReason] = useState("");
   const [requestError, setRequestError] = useState<string | null>(null);
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [reviewNoteDrafts, setReviewNoteDrafts] = useState<Record<string, string>>({});
   // Exports list the fleet and crew as stored in the system, not a built-in list.
   const [fleetTrucks, setFleetTrucks] = useState<readonly FleetTruck[]>([]);
@@ -205,9 +204,6 @@ export function ReportsDataExportTab({
         preset: "year",
       });
     }
-    setFeedbackMessage(
-      `Archive Machine loaded "${next.fileName}" (${next.archiveYear} · ${next.deliveries.length} trips · ${next.companyExpenses.length} finance records).`,
-    );
     toast.success(`Archive Machine Active (${next.archiveYear})`, {
       description: `Website is now displaying ${next.deliveries.length} trips and ${next.companyExpenses.length} finance records from ${next.periodLabel}.`,
     });
@@ -253,7 +249,6 @@ export function ReportsDataExportTab({
     clearArchiveMachineSnapshot();
     setArchiveSnapshot(null);
     setRange({ ...presetRange("month"), preset: "month" });
-    setFeedbackMessage("Exited Archive Machine and restored live workspace records.");
     toast.info("Returned to Live Workspace");
   }
 
@@ -306,7 +301,6 @@ export function ReportsDataExportTab({
   function handleDirectDownload(packageType: DataExportPackageType) {
     const filename = triggerExportPackageDownload(packageType, activeScopedPayload);
     const meta = SIMPLIFIED_PACKAGES[packageType];
-    setFeedbackMessage(`Exported ${meta.title} (${filename}).`);
     toast.success("Export downloaded", {
       description: `${meta.title} (${filename})`,
     });
@@ -347,7 +341,6 @@ export function ReportsDataExportTab({
     });
     const filename = triggerExportPackageDownload(req.packageType, payload);
     const meta = SIMPLIFIED_PACKAGES[req.packageType];
-    setFeedbackMessage(`Downloaded ${meta?.title ?? req.packageLabel} (${filename}).`);
     toast.success("Export downloaded", {
       description: `${meta?.title ?? req.packageLabel} (${filename})`,
     });
@@ -409,7 +402,6 @@ export function ReportsDataExportTab({
     setRequestReason("");
     setRequestError(null);
     const meta = SIMPLIFIED_PACKAGES[created.packageType];
-    setFeedbackMessage(`Submitted export request for ${meta.title}. Awaiting Admin review.`);
     toast.success("Request submitted", {
       description: `${meta.title} submitted for Admin review.`,
     });
@@ -445,9 +437,6 @@ export function ReportsDataExportTab({
     window.dispatchEvent(new CustomEvent(ROUTEX_EXPORT_REQUESTS_CHANGED));
     const meta = SIMPLIFIED_PACKAGES[req.packageType];
     const label = meta?.title ?? req.packageLabel;
-    setFeedbackMessage(
-      `${decision === "approved" ? "Approved" : "Rejected"} ${label} for @${req.requestedByUsername}.`,
-    );
     if (decision === "approved") {
       toast.success("Request approved", {
         description: `Approved ${label} for @${req.requestedByUsername}.`,
@@ -474,43 +463,6 @@ export function ReportsDataExportTab({
 
   return (
     <div className="settings-tab-panel" style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
-      {feedbackMessage ? (
-        <div
-          role="status"
-          style={{
-            padding: "12px 18px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            background: "rgba(16, 185, 129, 0.08)",
-            border: "1px solid rgba(16, 185, 129, 0.25)",
-            borderRadius: "10px",
-            color: "var(--color-status-success, #047857)",
-            fontSize: "13px",
-            fontWeight: 500,
-          }}
-        >
-          <span>{feedbackMessage}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackMessage(null)}
-            style={{
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-              color: "inherit",
-              fontWeight: 700,
-              fontSize: "16px",
-              lineHeight: 1,
-              padding: "2px 6px",
-            }}
-            aria-label="Dismiss"
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-
       {/* 1. Export Data Formats Section */}
       <section className="records-card" aria-label="Available Export Formats">
         <div

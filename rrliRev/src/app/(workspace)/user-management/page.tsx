@@ -278,10 +278,6 @@ export default function UserManagementPage() {
     key: "name",
     direction: "asc",
   });
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(null);
   const [openActionMenuUserId, setOpenActionMenuUserId] = useState<string | null>(null);
   const [actionMenuOpensAbove, setActionMenuOpensAbove] = useState(false);
   const [openRoleMenuUserId, setOpenRoleMenuUserId] = useState<string | null>(null);
@@ -362,10 +358,8 @@ export default function UserManagementPage() {
         setUsers(previousUsers);
         const errMsg = payload?.message ?? "Could not update user roles.";
         toast.error(errMsg);
-        setFeedback({ tone: "error", text: errMsg });
       } else {
         toast.success(`Roles updated for ${user.fullName}`);
-        setFeedback({ tone: "success", text: `Roles updated for ${user.fullName}` });
         setOpenRoleMenuUserId(null);
       }
     } catch {
@@ -448,10 +442,6 @@ export default function UserManagementPage() {
     if (currentRoles.includes(toggledRole)) {
       if (currentRoles.length === 1 && !user.isSuperadmin) {
         toast.error("A user must retain at least one assigned role.");
-        setFeedback({
-          tone: "error",
-          text: "A user must retain at least one assigned role.",
-        });
         return;
       }
       nextRoles = currentRoles.filter((r) => r !== toggledRole);
@@ -499,26 +489,14 @@ export default function UserManagementPage() {
         setUsers(previousUsers);
         const errMsg = payload?.message ?? "Could not update user roles.";
         toast.error(errMsg);
-        setFeedback({
-          tone: "error",
-          text: errMsg,
-        });
         return;
       }
 
       toast.success(`Updated roles for ${user.fullName}: ${updatedLabel}`);
-      setFeedback({
-        tone: "success",
-        text: `Updated roles for ${user.fullName}: ${updatedLabel}.`,
-      });
       void loadAuditEntries(true);
     } catch {
       setUsers(previousUsers);
       toast.error("Could not update user roles.");
-      setFeedback({
-        tone: "error",
-        text: "Could not update user roles.",
-      });
     }
   }
 
@@ -813,35 +791,24 @@ export default function UserManagementPage() {
   async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsCreating(true);
-    setFeedback(null);
-
     const cleanUsername = username.trim().toLowerCase();
     const usernameValidation = validateUsernameFormat(cleanUsername);
     if (!usernameValidation.isValid) {
-      setFeedback({
-        tone: "error",
-        text: usernameValidation.message ?? "Invalid username format.",
-      });
+      toast.error(usernameValidation.message ?? "Invalid username format.");
       setIsCreating(false);
       return;
     }
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {
-      setFeedback({
-        tone: "error",
-        text: "A valid email address is required.",
-      });
+      toast.error("A valid email address is required.");
       setIsCreating(false);
       return;
     }
 
     const cleanPhone = formatPhoneNumber(phoneNumber);
     if (!cleanPhone || cleanPhone.length < 7) {
-      setFeedback({
-        tone: "error",
-        text: "A valid phone number is required (at least 7 digits).",
-      });
+      toast.error("A valid phone number is required (at least 7 digits).");
       setIsCreating(false);
       return;
     }
@@ -871,10 +838,7 @@ export default function UserManagementPage() {
       } | null;
 
       if (!response.ok || !payload?.ok || !payload.user) {
-        setFeedback({
-          tone: "error",
-          text: payload?.message ?? "Could not create user account.",
-        });
+        toast.error(payload?.message ?? "Could not create user account.");
         return;
       }
 
@@ -883,10 +847,6 @@ export default function UserManagementPage() {
       setUsername("");
       setEmail("");
       setPhoneNumber("");
-      setFeedback({
-        tone: "success",
-        text: `Provisioned @${payload.user.username} (${payload.user.fullName}) with role ${payload.user.roleLabel}.`,
-      });
       setTempPasswordPopup({
         fullName: payload.user.fullName,
         username: payload.user.username,
@@ -898,18 +858,13 @@ export default function UserManagementPage() {
       toast.success(`Account @${payload.user.username} provisioned!`);
       void loadAuditEntries(true);
     } catch {
-      setFeedback({
-        tone: "error",
-        text: "Failed to create user account. Please try again.",
-      });
+      toast.error("Failed to create user account. Please try again.");
     } finally {
       setIsCreating(false);
     }
   }
 
   async function handleRoleChange(userId: string, updatedRole: UserRole) {
-    setFeedback(null);
-
     try {
       const response = await fetch("/api/users", {
         method: "PATCH",
@@ -925,32 +880,21 @@ export default function UserManagementPage() {
       } | null;
 
       if (!response.ok || !payload?.ok || !payload.user) {
-        setFeedback({
-          tone: "error",
-          text: payload?.message ?? "Could not update user role.",
-        });
+        toast.error(payload?.message ?? "Could not update user role.");
         return;
       }
 
       setUsers((current) =>
         current.map((item) => (item.id === userId ? { ...item, ...payload.user } : item)),
       );
-      setFeedback({
-        tone: "success",
-        text: `Updated ${payload.user.fullName}'s role to ${payload.user.roleLabel}.`,
-      });
+      toast.success(`Updated ${payload.user.fullName}'s role to ${payload.user.roleLabel}.`);
       void loadAuditEntries(true);
     } catch {
-      setFeedback({
-        tone: "error",
-        text: "Could not update user role.",
-      });
+      toast.error("Could not update user role.");
     }
   }
 
   async function handleToggleActive(user: ManagedUserRecord) {
-    setFeedback(null);
-
     try {
       const response = await fetch("/api/users", {
         method: "PATCH",
@@ -966,26 +910,17 @@ export default function UserManagementPage() {
       } | null;
 
       if (!response.ok || !payload?.ok || !payload.user) {
-        setFeedback({
-          tone: "error",
-          text: payload?.message ?? "Could not update account status.",
-        });
+        toast.error(payload?.message ?? "Could not update account status.");
         return;
       }
 
       setUsers((current) =>
         current.map((item) => (item.id === user.id ? { ...item, ...payload.user } : item)),
       );
-      setFeedback({
-        tone: "success",
-        text: `${payload.user.fullName} (@${payload.user.username}) is now ${payload.user.isActive ? "Active" : "Deactivated"}.`,
-      });
+      toast.success(`${payload.user.fullName} (@${payload.user.username}) is now ${payload.user.isActive ? "Active" : "Deactivated"}.`);
       void loadAuditEntries(true);
     } catch {
-      setFeedback({
-        tone: "error",
-        text: "Could not update account status.",
-      });
+      toast.error("Could not update account status.");
     }
   }
 
@@ -1027,10 +962,7 @@ export default function UserManagementPage() {
         ),
       );
 
-      setFeedback({
-        tone: "success",
-        text: payload.message ?? `Authorized single-use password recovery for @${authorizingUser.username}.`,
-      });
+      toast.success(payload.message ?? `Authorized single-use password recovery for @${authorizingUser.username}.`);
       setAuthorizingUser(null);
       void loadAuditEntries(true);
     } catch {
@@ -1084,10 +1016,7 @@ export default function UserManagementPage() {
         ),
       );
 
-      setFeedback({
-        tone: "success",
-        text: `Successfully updated username for ${editingUser.fullName} to @${payload.user?.username ?? cleanUsername}.`,
-      });
+      toast.success(`Successfully updated username for ${editingUser.fullName} to @${payload.user?.username ?? cleanUsername}.`);
       setEditingUser(null);
       void loadAuditEntries(true);
     } catch {
@@ -1145,10 +1074,7 @@ export default function UserManagementPage() {
         current.map((u) => (u.id === editingContactUser.id ? { ...u, ...payload.user } : u)),
       );
 
-      setFeedback({
-        tone: "success",
-        text: `Successfully updated contact details for ${editingContactUser.fullName} (@${editingContactUser.username}).`,
-      });
+      toast.success(`Successfully updated contact details for ${editingContactUser.fullName} (@${editingContactUser.username}).`);
       setEditingContactUser(null);
       void loadAuditEntries(true);
     } catch {
@@ -1168,25 +1094,16 @@ export default function UserManagementPage() {
       });
       const data = await response.json();
       if (!response.ok || !data.ok) {
-        setFeedback({
-          tone: "error",
-          text: data.message ?? "Could not delete user account.",
-        });
+        toast.error(data.message ?? "Could not delete user account.");
         return;
       }
 
       setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
-      setFeedback({
-        tone: "success",
-        text: `User account @${userToDelete.username} (${userToDelete.fullName}) was deleted.`,
-      });
+      toast.success(`User account @${userToDelete.username} (${userToDelete.fullName}) was deleted.`);
       setUserToDelete(null);
       void loadAuditEntries(true);
     } catch {
-      setFeedback({
-        tone: "error",
-        text: "Network error while deleting user account.",
-      });
+      toast.error("Network error while deleting user account.");
     } finally {
       setIsDeletingUser(false);
     }
@@ -1257,28 +1174,6 @@ export default function UserManagementPage() {
                     </p>
                   </div>
                 </header>
-            {feedback ? (
-              <section className="notice" role={feedback.tone === "error" ? "alert" : "status"}>
-                <span className="notice-icon" aria-hidden="true">
-                  {feedback.tone === "error" ? "!" : "i"}
-                </span>
-                <div>
-                  <strong>
-                    {feedback.tone === "error" ? "Update Error:" : "Account Updated:"}
-                  </strong>
-                  <span>{feedback.text}</span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Dismiss notice"
-                  title="Dismiss"
-                  onClick={() => setFeedback(null)}
-                >
-                  ×
-                </button>
-              </section>
-            ) : null}
-
             {/* Provision Account Form */}
             <section
               id="add-user"

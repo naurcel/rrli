@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -56,10 +57,6 @@ export default function PodDocumentsPage() {
     clear: clearSearch,
     reset: resetSearch,
   } = useSearchBuffer();
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(null);
 
   // Modal inspection state
   const [inspectingStop, setInspectingStop] = useState<{
@@ -382,9 +379,8 @@ export default function PodDocumentsPage() {
       );
       setUploadFile(null);
 
-      setFeedback({
-        tone: "success",
-        text: `Uploaded POD document for ${getLocationLabel(inspectingStop.stop)} (${inspectingStop.waybillNumber}).`,
+      toast.success("POD uploaded", {
+        description: `Uploaded POD document for ${getLocationLabel(inspectingStop.stop)} (${inspectingStop.waybillNumber}).`,
       });
       setInspectingStop(null);
     } catch (err) {
@@ -407,28 +403,6 @@ export default function PodDocumentsPage() {
             </p>
           </div>
         </header>
-
-        {feedback ? (
-          <section className="notice" role={feedback.tone === "error" ? "alert" : "status"}>
-            <span className="notice-icon" aria-hidden="true">
-              {feedback.tone === "error" ? "!" : "i"}
-            </span>
-            <div>
-              <strong>
-                {feedback.tone === "error" ? "Error:" : "Document Saved:"}
-              </strong>
-              <span>{feedback.text}</span>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss message"
-              title="Dismiss"
-              onClick={() => setFeedback(null)}
-            >
-              ×
-            </button>
-          </section>
-        ) : null}
 
         <section className="stat-grid" aria-label="POD document totals">
           <article className="stat-card">
