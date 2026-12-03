@@ -167,8 +167,8 @@ export function generateReportRows(
   const activeTruckPlates = new Set<string>();
 
   for (const delivery of filtered) {
-    const isFinalized =
-      delivery.financialState === "finalized" || isDeliveryCancelled(delivery);
+    // Same rule as the dashboard: missing POD or any unknown amount keeps a trip out of totals.
+    const isFinalized = isDeliveryFinanciallyComplete(delivery);
     if (isFinalized) {
       grossEarnings += delivery.deliveryRate ?? 0;
       totalExpenses += delivery.totalExpenses ?? 0;
@@ -205,9 +205,10 @@ export function generateReportRows(
         ? companyExpenses
         : 0;
 
-  // Truck summary reports are strictly isolated from company-wide operating expenses
-  const companyInc = template.baseType === "truck_summary" ? 0 : companyIncoming;
-  const companyExp = template.baseType === "truck_summary" ? 0 : companyOutgoing;
+  // Company Finance is part of every report's summary totals (the same consolidated figures the
+  // Reports page shows). It is never allocated to individual truck, client, or trip rows.
+  const companyInc = companyIncoming;
+  const companyExp = companyOutgoing;
   const totalInflow = grossEarnings + companyInc;
   const totalOutflow = totalExpenses + companyExp;
   const companyNetProfit = totalInflow - totalOutflow;
@@ -356,7 +357,7 @@ export function generateReportRows(
       dropoffCount: getTripTotalDropoffs(d.dropoffs),
       financialState: isDeliveryCancelled(d)
         ? "Cancelled"
-        : d.financialState === "finalized"
+        : isDeliveryFinanciallyComplete(d)
           ? "Completed"
           : "Incomplete",
       podStatus: d.podStatus,
@@ -709,7 +710,9 @@ export function generateReportCsv(
     summaryHeaders.push("Store Drop-offs");
     summaryValues.push(String(processed.totals.totalStoreDropoffs));
   }
-  if ((processed.totals.totalCompanyExpenses ?? 0) > 0) {
+  if ((processed.totals.companyIncoming ?? 0) > 0 || (processed.totals.totalCompanyExpenses ?? 0) > 0) {
+    summaryHeaders.push("Company Income (PHP)");
+    summaryValues.push((processed.totals.companyIncoming ?? 0).toFixed(2));
     summaryHeaders.push("Company Expenses (PHP)");
     summaryValues.push((processed.totals.totalCompanyExpenses ?? 0).toFixed(2));
     summaryHeaders.push("Company Net Profit (PHP)");
@@ -867,7 +870,9 @@ export function generateReportXlsx(
     summaryHeaders.push("Store Drop-offs");
     summaryValues.push(processed.totals.totalStoreDropoffs);
   }
-  if ((processed.totals.totalCompanyExpenses ?? 0) > 0) {
+  if ((processed.totals.companyIncoming ?? 0) > 0 || (processed.totals.totalCompanyExpenses ?? 0) > 0) {
+    summaryHeaders.push("Company Income (PHP)");
+    summaryValues.push(processed.totals.companyIncoming ?? 0);
     summaryHeaders.push("Company Expenses (PHP)");
     summaryValues.push(processed.totals.totalCompanyExpenses ?? 0);
     summaryHeaders.push("Company Net Profit (PHP)");
