@@ -29,16 +29,16 @@ Profit    = Revenue − Expenses
 Margin    = Profit ÷ Revenue × 100   (null when Revenue = 0)
 ```
 
-- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete deliveries are excluded; cancelled ones are included.
+- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete deliveries are excluded; cancelled ones are included once their amounts are known. Every report total (Revenue, Expense, Profitability, Activity, Trip Ledger, Daily Trip Report) uses this same check, so a trip missing a POD on any Location is listed as Incomplete and left out of totals.
 - When the date range contains no deliveries, the delivery part falls back to the server summary (`persistedSummary`).
 - **Top Client:** the client with the highest revenue (`calculateTopClient`).
 - The "total stops" figure on the dashboard counts location rows (`dropoffs.length`), not Σ `dropoffCount`.
 
-> `calculateCompanyProfitability()` in `company-expense-domain.ts` (Revenue = delivery revenue only; Net = revenue − delivery expenses − company expenses) is used only by tests (`src/features/finance/*.test.ts`), not by any page. It does not add Incoming entries to revenue, so its result can differ from the dashboard when Incoming entries exist.
+> `calculateCompanyProfitability()` in `company-expense-domain.ts` uses the same definition as the dashboard: Gross Inflow = delivery revenue + Incoming, Operating Outflow = delivery expenses + Outgoing, Net = Inflow − Outflow, margin over Inflow. It is used only by tests, including the SRS Appendix D sample computation (`src/features/reports/srs-appendix-d.test.ts`).
 
 ## 3. Truck Profitability
 
-- `summarizeTruckProfitability` groups trips by normalized plate and includes only **finalized** trips with known revenue, expenses, and net profit, plus cancelled trips.
+- `summarizeTruckProfitability` groups trips by normalized plate and includes only **finalized** trips with known revenue, expenses, and net profit, plus cancelled trips whose amounts are all known.
 - Company finance entries are never allocated to trucks.
 - Revenue of unfinalized trips is shown separately as "+ ₱X pending".
 

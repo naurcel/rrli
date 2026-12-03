@@ -23,7 +23,7 @@
 | `/api/auth/logout` | POST | — | Signs out of Supabase and clears `routex_verified_session`. |
 | `/api/auth/me` | GET | signed in | Current actor. |
 | `/api/auth/account` | POST | signed in | `action`: `change-username`, `update-contact`, `change-password`, `change-security-question`, `initial-setup`, `update-profile-photo`. |
-| `/api/auth/backup-key` | POST | signed in (current password required) | Generate a new emergency backup key. |
+| `/api/auth/backup-key` | GET, POST | signed in (POST needs the current password) | GET: status of your own backup key (active or not, generated and used timestamps; never the key or hash). POST: generate a new emergency backup key. |
 | `/api/auth/forgot-password` | POST | public, rate limited | Security-question or backup-key recovery; single-use 15-minute recovery token. |
 | `/api/deliveries` | GET | `deliveries:view` | `?id=` for one record, or list params: `q`, `clientId(s)`, `truckId(s)`, `status`, `financialState`, `podStatus`, `dateFrom`, `dateTo`, `sort`, `direction`, `page`, `pageSize`. |
 | `/api/deliveries` | POST | `deliveries:create` | Validates crew (1 driver, 1–2 helpers, no duplicates), waybill uniqueness (`DUPLICATE_WAYBILL`), and the recording window. Generates `WB-SUBCON-…` for subcontracted trips without a waybill. |
@@ -43,7 +43,7 @@
 | `/api/trucks/photo` | GET / POST / DELETE | `profitability:view` / `profitability:manage` | Truck photos (Storage, 1-hour signed URLs; preview: `data/truck-photos/`). |
 | `/api/drivers` | GET / POST / PATCH / DELETE | GET: `profitability:view` or `deliveries:view`; POST: `profitability:manage` or `deliveries:create`; PATCH, DELETE: `profitability:manage` | Crew roster. DELETE has no extra admin-only check. |
 | `/api/users` | GET / POST / PATCH / DELETE | `users:manage` | Accounts, roles, departments, grants, restrictions; Superadmin protections (`SUPERADMIN_*` codes). |
-| `/api/roles` | GET / POST / PATCH / DELETE | `settings:view` / `settings:manage` | Custom roles (in-memory store). |
+| `/api/roles` | GET / POST / PATCH / DELETE | `settings:view` / `settings:manage` | Custom roles, stored in `public.custom_roles` in Supabase mode (memory only in preview). Returns 503 `ROLE_STORE_UNAVAILABLE` and undoes the change if the database write fails. |
 | `/api/departments` | GET / POST / PATCH | `users:manage` / Superadmin / `users:manage` | Departments (in-memory store). |
 | `/api/reports/export-requests` | GET / POST (`create`, `decide`, `download`) | Session + `canAccessDataExportTab`; create: `canRequestDataExports` (not Admins); decide: Admin/Superadmin; download: requester of an approved request, or Admin | Data export requests. GET returns all requests to Admins and only the caller's own to others. `503 EXPORT_REQUESTS_UNAVAILABLE` if the Supabase table is missing. |
 | `/api/audit` | GET / DELETE | `users:view` / `users:manage` | Audit log. |

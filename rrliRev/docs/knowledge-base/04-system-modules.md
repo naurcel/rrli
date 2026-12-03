@@ -25,14 +25,15 @@
 
 ## 1. Dashboard (`/dashboard`)
 
-- **Summary cards:** Revenue, Expenses, Profit, and Top Client for the active global date range.
+- **Summary cards:** Revenue, Expenses, Profit, and Top Client for the active global date range. They are display-only (not links).
   - Revenue = revenue of financially complete deliveries + **Incoming** company finance entries.
   - Expenses = trip expenses of financially complete deliveries + **Outgoing** company finance entries.
   - Profit = Revenue − Expenses; margin = Profit ÷ Revenue.
   - See [12 — Reporting & Calculations](./12-reporting-and-calculations.md) for exact rules.
 - **Revenue over time** chart (`DashboardFinancialChart`).
 - **Attention Needed** list of incomplete deliveries and their issues (missing POD, pending expenses, missing delivery rate, no driver).
-- **Recent Deliveries:** the 5 most recent trips, no pagination.
+- **Recent Deliveries:** the most recent trips (5, 8, or 12 rows depending on the dashboard layout), no pagination.
+- **Header actions** (by role): Admin/Superadmin get **Manage permissions** (opens User Management on the Permissions tab) and **Add user**; Operations get **Import** and **Record delivery**; Finance gets **Record transaction**.
 - **Top Trucks** ranking.
 
 ## 2. Delivery Ledger (`/deliveries`)
@@ -83,7 +84,7 @@ A 4-step wizard: upload, review, confirm, results.
 ## 6. Trucks, Crew & Profitability (`/truck-profitability`, `/truck-profitability/[plate]`)
 
 - Sections: **Owned Trucks** (grid or list), **Subcontracted Trucks**, and **Crew** (drivers and helpers, add, edit, deactivate, delete). Each table shows 10 per page.
-- Truck profitability counts only finalized trips of that plate (plus cancelled trips); company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
+- Truck profitability counts only finalized trips of that plate (plus cancelled trips whose amounts are all known); company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
 - Truck detail page: specifications, photo, storage classification, trip history (10 per page).
 - Truck deletion: Admin/Superadmin only. Crew deletion: anyone with `profitability:manage` (Admin, Operations).
 
@@ -114,7 +115,7 @@ Tabs:
 
 - **Account:** profile photo, username, contact details.
 - **Appearance:** theme and design preferences.
-- **Security:** password, security question, backup key.
+- **Security:** password, security question, backup key. The backup key card shows a status badge: **Active · Not used** (with the generated date, and the date the previous key was used if any), **Used** (the key was spent on a recovery and no longer works), or **Not set up**.
 - **Data Export:** Admin, Operations, Finance, or anyone with `reports:export`; see [12](./12-reporting-and-calculations.md).
 - **About:** RouteX version 1.0.
 

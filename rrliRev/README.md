@@ -24,7 +24,7 @@ To use Supabase, copy `.env.example` to `.env.local` and fill in the values ([14
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dev` | Development server |
-| `npm test` | All tests (404) |
+| `npm test` | All tests (414) |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run seed:small-mock` | Seed the fixture into a local or disposable Supabase database |

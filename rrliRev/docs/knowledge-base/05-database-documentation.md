@@ -1,7 +1,7 @@
 # Knowledge Base: 05 — Database Documentation
 
 > **Last verified against code:** 2026-12-03
-> **Source of truth:** the SQL in [`rrliRev/supabase/migrations/`](../../supabase/migrations/). The diagram below is a summary; the ERD file [`routex-erd.drawio`](./routex-erd.drawio) may lag behind the migrations.
+> **Source of truth:** the SQL in [`rrliRev/supabase/migrations/`](../../supabase/migrations/). The diagram below is a summary; the ERD file [`routex-erd.drawio`](./routex-erd.drawio) was last updated 2026-12-03 and covers every table in the migrations, including `backdating_tickets` and `data_export_requests`.
 
 ---
 
@@ -33,7 +33,8 @@ The following tables exist in the baseline migration, but no code in `src/` or `
 
 - `excel_import_batches` and `excel_import_rows`: delivery imports are written directly to `deliveries` and `delivery_dropoffs`.
 - `client_document_requirements`.
-- `custom_roles` and `user_department_memberships`: custom roles and departments are held in server memory (`src/lib/auth/custom-role-store.ts`, `src/lib/auth/department-store.ts`) in **both** modes, so they reset when the server restarts and are not shared between serverless instances.
+- `custom_roles`: in Supabase mode, custom roles are stored in this table (`src/lib/auth/custom-role-db.ts`). The server keeps a cached copy (`custom-role-store.ts`) for permission checks. The cache refreshes from the table at most every 5 seconds, and also before every role change. Each role change is written to the table; if the write fails, the change is undone and the API returns 503 `ROLE_STORE_UNAVAILABLE`. In preview mode and tests, roles live only in memory.
+- `user_department_memberships`: departments are still held in server memory (`src/lib/auth/department-store.ts`) in **both** modes, so they reset when the server restarts and are not shared between serverless instances.
 
 They are kept because dropping database objects is outside a repository cleanup.
 

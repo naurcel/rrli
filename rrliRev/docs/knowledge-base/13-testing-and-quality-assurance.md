@@ -1,6 +1,6 @@
 # Knowledge Base: 13 — Testing & Quality Assurance
 
-> **Last verified against code:** 2026-12-03 — `npm test`: 404 tests, 35 suites, 54 test files, 0 failures.
+> **Last verified against code:** 2026-12-03 — `npm test`: 415 tests, 35 suites, 55 test files, 0 failures.
 
 ---
 

@@ -95,6 +95,7 @@ When an administrator provisions a new account with a temporary password:
 
 ### C. Self-Service & Admin-Assisted Password Recovery
 - **Self-Service Recovery (`/api/auth/forgot-password`):** Case-insensitive username or email lookup checks Supabase `public.user_profiles` (via `createAdminSupabaseClient()` in production, with local store fallback in dev/test) to retrieve the security question or backup key without exposing stored hashes, issues a single-use 15-minute `recovery_token_hash`, and updates the password directly in Supabase Auth (`auth.admin.updateUserById`).
+- **Backup key status:** using a backup key clears its hash and records `backup_key_used_at`. `GET /api/auth/backup-key` returns only `hasBackupKey`, `generatedAt`, and `usedAt` for the signed-in user, and Settings → Security shows them as an Active / Used / Not set up badge.
 - **Admin-Assisted Recovery:** An Admin issues an audited temporary password reset or 24-hour recovery authorization from `/user-management`, flagging `must_change_password = true` and recording the event in `audit_logs`.
 - **Production Endpoint Lockdowns:** `/api/admin/refresh-databases` is disabled in production (`403 REFRESH_DISABLED_IN_PRODUCTION`) and restricted to Superadmin only in non-production environments.
 

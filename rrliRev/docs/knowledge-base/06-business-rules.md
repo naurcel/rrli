@@ -26,7 +26,7 @@ Internal identifiers still use older names (`deliveryRate`, `netIncome`, `backda
    - Subcontracted trucks need only the truck; a missing waybill becomes a provisional `WB-SUBCON-XXXXXXXX` (`POST /api/deliveries`).
 3. **Progressive entry:** client, crew, origin, locations, revenue, and expenses may be filled in later. The database allows `client_id`, `waybill_number`, and `origin` to be null and `delivery_rate` to be 0.
 4. **Locations:** each location stores a name, an address/area, and a numeric `dropoffCount` (minimum 1). Total drop-offs = Σ `dropoffCount` (`getTripTotalDropoffs`). No individual stop records are created.
-5. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete and are included in totals.
+5. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete. Their revenue and expenses still happened, so they are included in totals, without needing a POD and with revenue allowed to be ₱0. They are counted only once every amount is known: an unknown amount keeps a cancelled trip out of totals and is never counted as zero.
 
 ## 3. Trucks
 
@@ -59,22 +59,22 @@ Every delivery has the same eight expense fields (`EXPENSE_KEYS`): `dieselExpens
 - `calculateTripExpenseTotal` returns `null` (not 0) when any field is `unknown`, or `confirmed` without a valid non-negative amount. `not_applicable` fields count as 0.
 - A null total gives null Net Profit and Margin.
 - `financialState` is `finalized` only when the total is known and there are no integrity issues; otherwise `incomplete`. There is no separate "Finalize" button. Editing a delivery to resolve the unknowns finalizes it automatically.
-- Exception: a pending **diesel** amount is not reported as an incomplete-issue (diesel can be settled across several daily trips), but it still makes the expense total unknown.
+- There are no exceptions: a pending **diesel** amount makes the delivery incomplete like any other unknown amount.
 
 ## 6. Completeness and Inclusion in Totals
 
 `getDeliveryIncompleteIssues` (non-cancelled deliveries) reports:
 
 1. **Missing Proof of Delivery (POD):** any location without a POD; or, with no locations, `podStatus` not `Verified`.
-2. Pending expenses (other than diesel).
+2. Pending expenses (any of the eight fields, diesel included).
 3. Pending store entry fees.
 4. Missing delivery rate (null or ≤ 0).
-5. Stored financial integrity issues (other than diesel).
+5. Stored financial integrity issues.
 6. **No driver assigned** (owned trucks only).
 
 Supporting documents are optional.
 
-A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are always counted.
+A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are counted once their revenue (₱0 allowed), total expenses, and net profit are known and no expense or entry fee is unknown; no POD is required.
 
 ## 7. Recording Windows and Backdating Requests
 
@@ -115,5 +115,5 @@ Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/f
 | Trip expenses | Σ the eight expense fields, `null` if any is unknown |
 | Delivery net profit | Revenue − trip expenses |
 | Profit margin | Net profit ÷ revenue × 100; `null` when revenue is 0 or net profit is null |
-| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized** (or cancelled) trips. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
+| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized** trips and cancelled trips with known amounts. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
 | Dashboard totals | See [12 — Reporting & Calculations](./12-reporting-and-calculations.md) §2. Revenue includes Incoming company finance entries; expenses include Outgoing entries. |

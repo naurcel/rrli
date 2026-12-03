@@ -29,7 +29,7 @@ Without Supabase variables, RouteX runs in preview mode with fictional data and 
 
 ```bash
 cd rrliRev
-npm test             # 404 tests
+npm test             # 415 tests
 npm run typecheck
 npm run build
 ```
