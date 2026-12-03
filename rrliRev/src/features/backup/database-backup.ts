@@ -465,3 +465,51 @@ export async function restoreDatabaseBackup(
 
   return result;
 }
+
+/**
+ * The audit row for a backup made with the backup script (SRS DR-028: every backup is
+ * recorded). The script runs with the service role, not a signed-in user, so the entry
+ * is attributed to the Superadmin, who is the one required to make backups.
+ */
+export function buildScriptBackupAuditRow(
+  backup: Pick<DatabaseBackup, "generatedAt" | "rowCounts" | "auth" | "storage">,
+  superadmin: { id: string; email: string | null; username: string | null },
+  filesCopied: number,
+): BackupRow {
+  return {
+    id: `aud-${crypto.randomUUID().slice(0, 8)}`,
+    occurred_at: backup.generatedAt,
+    actor_id: superadmin.id,
+    actor_email: superadmin.email,
+    action: "database.backup_downloaded",
+    entity_type: "database",
+    entity_id: "full_backup",
+    summary: `Full database backup with stored files made with the backup script (Superadmin @${superadmin.username ?? "superadmin"}).`,
+    changes: {
+      source: "db:backup script",
+      rowCounts: backup.rowCounts,
+      userAccounts: backup.auth.users.length,
+      passwordsIncluded: backup.auth.passwordsIncluded,
+      storedFiles: backup.storage.files.length,
+      filesCopied,
+    },
+  };
+}
+
+/** Writes the audit entry for a script backup. Throws if it cannot be recorded. */
+export async function recordScriptBackupAudit(
+  client: SupabaseClient,
+  backup: Pick<DatabaseBackup, "generatedAt" | "rowCounts" | "auth" | "storage">,
+  filesCopied: number,
+): Promise<void> {
+  const { data: superadmin, error: lookupError } = await client
+    .from("user_profiles")
+    .select("id, email, username")
+    .eq("is_superadmin", true)
+    .limit(1)
+    .maybeSingle();
+  if (lookupError) throw new Error(`could not find the Superadmin account: ${lookupError.message}`);
+  if (!superadmin) throw new Error("there is no Superadmin account to record the backup under");
+  const { error } = await client.from("audit_logs").insert(buildScriptBackupAuditRow(backup, superadmin, filesCopied));
+  if (error) throw new Error(error.message);
+}

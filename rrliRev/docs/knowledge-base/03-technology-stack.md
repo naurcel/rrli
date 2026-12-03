@@ -85,7 +85,7 @@ npm run typecheck    # tsc --noEmit
 npm run build        # production build
 npm run seed:small-mock   # seed the small fixture into a local/disposable Supabase DB
 npm run db:refresh        # DESTRUCTIVE, see warning below
-npm run db:backup         # full backup of the .env.local project (read-only); see 14 — Backup and recovery
+npm run db:backup         # full backup of the .env.local project (adds one audit entry); see 14 — Backup and recovery
 npm run db:restore        # restore a backup into a new, empty project; see 14
 ```
 

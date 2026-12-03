@@ -8,11 +8,13 @@ import {
   BACKUP_FORMAT,
   BACKUP_TABLES,
   GENERATED_COLUMNS,
+  buildScriptBackupAuditRow,
   checkCompatibility,
   collectDatabaseBackup,
   parseDatabaseBackup,
   prepareRowForInsert,
   projectRefFromUrl,
+  recordScriptBackupAudit,
   restoreDatabaseBackup,
   type DatabaseBackup,
   type TargetColumns,
@@ -344,4 +346,32 @@ test("accounts without a hash get the temporary password and must change it", as
 test("project refs are read from Supabase URLs", () => {
   assert.equal(projectRefFromUrl("https://kkyyxbwtrioidhvyxaaq.supabase.co"), "kkyyxbwtrioidhvyxaaq");
   assert.equal(projectRefFromUrl("http://127.0.0.1:54321"), "127.0.0.1");
+});
+
+test("a backup made with the script is recorded in the audit log under the Superadmin (DR-028)", async () => {
+  const backup = {
+    generatedAt: "2026-12-04T01:00:00.000Z",
+    rowCounts: { deliveries: 5 } as DatabaseBackup["rowCounts"],
+    auth: { passwordsIncluded: true, users: [{}, {}] } as unknown as DatabaseBackup["auth"],
+    storage: { bucket: "delivery-documents", files: [{ path: "a.jpg", size: 1, contentType: "image/jpeg" }], filesIncluded: true },
+  };
+  const row = buildScriptBackupAuditRow(backup, { id: "sa-1", email: "sa@example.com", username: "boss" }, 1);
+  assert.equal(row.action, "database.backup_downloaded");
+  assert.equal(row.actor_id, "sa-1");
+  assert.equal(row.occurred_at, "2026-12-04T01:00:00.000Z");
+  assert.match(String(row.id), /^aud-[0-9a-f]{8}$/);
+  assert.deepEqual((row.changes as Record<string, unknown>).filesCopied, 1);
+
+  const inserted: unknown[] = [];
+  const client = {
+    from(table: string) {
+      if (table === "user_profiles") {
+        return { select: () => ({ eq: () => ({ limit: () => ({ maybeSingle: async () => ({ data: { id: "sa-1", email: "sa@example.com", username: "boss" }, error: null }) }) }) }) };
+      }
+      return { insert: async (value: unknown) => { inserted.push(value); return { error: null }; } };
+    },
+  } as unknown as Parameters<typeof recordScriptBackupAudit>[0];
+  await recordScriptBackupAudit(client, backup, 1);
+  assert.equal(inserted.length, 1);
+  assert.equal((inserted[0] as Record<string, unknown>).actor_id, "sa-1");
 });

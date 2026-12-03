@@ -51,7 +51,7 @@ RouteX has **no automatic backups**: the Supabase project has no scheduled backu
 **Making a backup** (at least monthly, and after any large import or correction):
 
 - **In the app:** Settings → Database Backup → Download Backup (Superadmin only; `GET /api/admin/backup`, audited as `database.backup_downloaded`). The JSON file holds every public table, every login account, and a list of stored files, but not the files themselves.
-- **With the script:** `npm run db:backup [-- <folder>]` reads the project in `.env.local` and writes `backups/routex-backup-<time>/backup.json` plus `files/`, which holds every file in the `delivery-documents` bucket (PODs, supporting documents, truck photos). It only reads from the database. `backups/` is git-ignored.
+- **With the script:** `npm run db:backup [-- <folder>]` reads the project in `.env.local` and writes `backups/routex-backup-<time>/backup.json` plus `files/`, which holds every file in the `delivery-documents` bucket (PODs, supporting documents, truck photos). It changes no records; it adds one `database.backup_downloaded` audit entry under the Superadmin, as the button does (SRS DR-028). `backups/` is git-ignored.
 
 Both include password hashes once migration `20261207000000_backup_auth_users` is applied, so restored users keep their passwords. Treat every backup as confidential: it holds personal data (RA 10173) and password hashes. Store it offline.
 

@@ -5,14 +5,14 @@
  *   <folder>/backup.json   every table, the login accounts (with password hashes), file list
  *   <folder>/files/...     every file in the delivery-documents storage bucket
  *
- * Read-only: it changes nothing in the database. Keep the folder offline and private;
- * it holds password hashes and personal data (RA 10173).
+ * It changes no records; it only adds one audit log entry for the backup (SRS DR-028).
+ * Keep the folder offline and private: it holds password hashes and personal data (RA 10173).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
-import { collectDatabaseBackup } from "../src/features/backup/database-backup.ts";
+import { collectDatabaseBackup, recordScriptBackupAudit } from "../src/features/backup/database-backup.ts";
 
 function loadEnvironmentFile(filename: string): void {
   const path = resolve(process.cwd(), filename);
@@ -56,6 +56,13 @@ async function main(): Promise<void> {
 
   console.log(`\nBackup written to ${folder}`);
   console.log(`  ${Object.values(backup.rowCounts).reduce((a, b) => a + b, 0)} rows, ${backup.auth.users.length} accounts, ${copied} files`);
+  try {
+    await recordScriptBackupAudit(client, backup, copied);
+    console.log("  Recorded in the audit log.");
+  } catch (error) {
+    console.error(`  WARNING: the backup was written but could not be recorded in the audit log: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
   if (!backup.auth.passwordsIncluded) {
     console.log("  WARNING: password hashes were not included (apply migration 20261207000000_backup_auth_users).");
   }
