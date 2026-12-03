@@ -3,6 +3,7 @@ import {
   type FleetTruck,
 } from "./truck-registry.ts";
 import { readArchiveMachineSnapshot } from "../archive/archive-machine.ts";
+import { browserCopyStorage } from "./browser-copy-storage.ts";
 
 export const BROWSER_PREVIEW_TRUCKS_KEY = "routex-browser-preview-trucks-v1";
 export const BROWSER_PREVIEW_TRUCKS_CHANGED = "routex:browser-preview-trucks-changed";
@@ -14,7 +15,7 @@ export function readBrowserPreviewTrucks(): FleetTruck[] {
     return archive.trucks;
   }
   try {
-    const raw = window.localStorage.getItem(BROWSER_PREVIEW_TRUCKS_KEY);
+    const raw = browserCopyStorage.getItem(BROWSER_PREVIEW_TRUCKS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as FleetTruck[]) : [];
@@ -37,7 +38,7 @@ export function saveBrowserPreviewTruck(truck: FleetTruck): void {
   }
 
   const updated = [...current, { ...truck, plateNumber: normalized }];
-  window.localStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
+  browserCopyStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_TRUCKS_CHANGED));
 }
 
@@ -53,7 +54,7 @@ export function upsertBrowserPreviewTruck(truck: FleetTruck): void {
         candidate.id !== truck.id,
     ),
   ];
-  window.localStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
+  browserCopyStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_TRUCKS_CHANGED));
 }
 
@@ -71,7 +72,7 @@ export function updateBrowserPreviewTruck(originalPlateNumber: string, truck: Fl
         candidate.id !== truck.id,
     ),
   ];
-  window.localStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
+  browserCopyStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
 
   const deleted = readBrowserDeletedTrucks().map((p) => p.toUpperCase());
   const nextDeleted = new Set(deleted);
@@ -79,15 +80,15 @@ export function updateBrowserPreviewTruck(originalPlateNumber: string, truck: Fl
     nextDeleted.add(origNorm);
   }
   nextDeleted.delete(nextNorm);
-  window.localStorage.setItem(BROWSER_DELETED_TRUCKS_KEY, JSON.stringify([...nextDeleted]));
+  browserCopyStorage.setItem(BROWSER_DELETED_TRUCKS_KEY, JSON.stringify([...nextDeleted]));
 
   window.dispatchEvent(new Event(BROWSER_PREVIEW_TRUCKS_CHANGED));
 }
 
 export function clearBrowserPreviewTrucks(): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(BROWSER_PREVIEW_TRUCKS_KEY);
-  window.localStorage.removeItem(BROWSER_DELETED_TRUCKS_KEY);
+  browserCopyStorage.removeItem(BROWSER_PREVIEW_TRUCKS_KEY);
+  browserCopyStorage.removeItem(BROWSER_DELETED_TRUCKS_KEY);
   window.dispatchEvent(new Event(BROWSER_PREVIEW_TRUCKS_CHANGED));
 }
 
@@ -96,7 +97,7 @@ export const BROWSER_DELETED_TRUCKS_KEY = "routex-browser-deleted-trucks-v1";
 export function readBrowserDeletedTrucks(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(BROWSER_DELETED_TRUCKS_KEY);
+    const raw = browserCopyStorage.getItem(BROWSER_DELETED_TRUCKS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as string[]) : [];
@@ -110,11 +111,11 @@ export function deleteBrowserPreviewTruck(plateNumber: string): void {
   const normalized = plateNumber.trim().toUpperCase();
   const current = readBrowserPreviewTrucks();
   const updated = current.filter((candidate) => candidate.plateNumber.toUpperCase() !== normalized);
-  window.localStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
+  browserCopyStorage.setItem(BROWSER_PREVIEW_TRUCKS_KEY, JSON.stringify(updated));
 
   const deleted = readBrowserDeletedTrucks();
   if (!deleted.includes(normalized)) {
-    window.localStorage.setItem(BROWSER_DELETED_TRUCKS_KEY, JSON.stringify([...deleted, normalized]));
+    browserCopyStorage.setItem(BROWSER_DELETED_TRUCKS_KEY, JSON.stringify([...deleted, normalized]));
   }
   window.dispatchEvent(new Event(BROWSER_PREVIEW_TRUCKS_CHANGED));
 }

@@ -8,6 +8,7 @@ import {
 import { FLEET_TRUCKS } from "@/features/deliveries/truck-registry";
 import { readBrowserPreviewTrucks } from "@/features/deliveries/browser-preview-trucks";
 import { readArchiveMachineSnapshot } from "@/features/archive/archive-machine";
+import { browserCopyStorage } from "@/features/deliveries/browser-copy-storage";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 import type {
   PersistedProfitabilitySummary,
@@ -73,7 +74,7 @@ export function readBrowserPreviewDeliveries(): DeliveryLedgerItem[] {
     return archive.deliveries.map(reconcileDeliveryFinancialState);
   }
   try {
-    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]") as unknown;
+    const value = JSON.parse(browserCopyStorage.getItem(STORAGE_KEY) ?? "[]") as unknown;
     if (!Array.isArray(value)) return [];
     return (value as DeliveryLedgerItem[]).map(reconcileDeliveryFinancialState);
   } catch {
@@ -87,7 +88,7 @@ export function saveBrowserPreviewDelivery(delivery: DeliveryLedgerItem): void {
     throw new Error(`Waybill ${delivery.waybillNumber} already exists in this browser.`);
   }
   const reconciled = reconcileDeliveryFinancialState(delivery);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify([reconciled, ...current]));
+  browserCopyStorage.setItem(STORAGE_KEY, JSON.stringify([reconciled, ...current]));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
 }
 
@@ -101,7 +102,7 @@ export function upsertBrowserPreviewDelivery(delivery: DeliveryLedgerItem): void
       (item) => item.id !== reconciled.id && item.waybillNumber !== reconciled.waybillNumber,
     ),
   ];
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  browserCopyStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
 }
 
@@ -121,7 +122,7 @@ export function batchUpsertBrowserPreviewDeliveries(deliveries: readonly Deliver
         !incomingWaybills.has(item.waybillNumber.trim().toUpperCase()),
     ),
   ];
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  browserCopyStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
 }
 
@@ -129,7 +130,7 @@ export function deleteBrowserPreviewDelivery(deliveryId: string): void {
   if (typeof window === "undefined") return;
   const current = readBrowserPreviewDeliveries();
   const next = current.filter((item) => item.id !== deliveryId);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  browserCopyStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
 }
 
@@ -138,14 +139,14 @@ export function deleteBrowserPreviewDeliveriesByWaybills(waybillNumbers: string[
   const waybillSet = new Set(waybillNumbers.map((w) => w.trim()));
   const current = readBrowserPreviewDeliveries();
   const next = current.filter((item) => !waybillSet.has(item.waybillNumber.trim()));
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  browserCopyStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
 }
 
 export function clearBrowserPreviewDeliveries(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    browserCopyStorage.removeItem(STORAGE_KEY);
     window.dispatchEvent(new Event(BROWSER_PREVIEW_DELIVERIES_CHANGED));
   } catch {}
 }

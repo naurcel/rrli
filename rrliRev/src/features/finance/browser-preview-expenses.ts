@@ -1,5 +1,6 @@
 import { SMALL_MOCK_COMPANY_EXPENSES } from "../deliveries/small-mock-database.ts";
 import { readArchiveMachineSnapshot } from "../archive/archive-machine.ts";
+import { browserCopyStorage, isBrowserCopyMemoryOnly } from "../deliveries/browser-copy-storage.ts";
 import { formatExpenseActorUsername, type CompanyExpense } from "./company-expense-domain.ts";
 
 export const COMPANY_EXPENSES_STORAGE_KEY = "routex-browser-preview-company-expenses-v2";
@@ -8,14 +9,16 @@ export const ROUTEX_COMPANY_EXPENSES_CHANGED = "routex:company-expenses-changed"
 
 const DEFAULT_SEED_ID = SMALL_MOCK_COMPANY_EXPENSES[0]?.id;
 
+/** The sample entry that seeds preview mode. With Supabase connected, nothing is seeded. */
 function getInitialCompanyExpenses(): CompanyExpense[] {
+  if (isBrowserCopyMemoryOnly()) return [];
   return [SMALL_MOCK_COMPANY_EXPENSES[0]];
 }
 
 export function readDeletedCompanyExpenseIds(): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {
-    const raw = window.localStorage.getItem(COMPANY_EXPENSES_DELETED_IDS_KEY);
+    const raw = browserCopyStorage.getItem(COMPANY_EXPENSES_DELETED_IDS_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? new Set(parsed) : new Set();
@@ -29,7 +32,7 @@ function recordDeletedCompanyExpenseId(id: string): void {
   try {
     const set = readDeletedCompanyExpenseIds();
     set.add(id);
-    window.localStorage.setItem(COMPANY_EXPENSES_DELETED_IDS_KEY, JSON.stringify(Array.from(set)));
+    browserCopyStorage.setItem(COMPANY_EXPENSES_DELETED_IDS_KEY, JSON.stringify(Array.from(set)));
   } catch {
     // Ignore storage errors
   }
@@ -45,17 +48,17 @@ export function readBrowserPreviewExpenses(): CompanyExpense[] {
   }
 
   try {
-    const raw = window.localStorage.getItem(COMPANY_EXPENSES_STORAGE_KEY);
+    const raw = browserCopyStorage.getItem(COMPANY_EXPENSES_STORAGE_KEY);
     if (!raw) {
       const seeded = getInitialCompanyExpenses();
-      window.localStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(seeded));
+      browserCopyStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
 
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       const seeded = getInitialCompanyExpenses();
-      window.localStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(seeded));
+      browserCopyStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
 
@@ -86,7 +89,7 @@ export function writeBrowserPreviewExpenses(expenses: CompanyExpense[]): void {
   if (typeof window === "undefined") return;
 
   try {
-    window.localStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(expenses));
+    browserCopyStorage.setItem(COMPANY_EXPENSES_STORAGE_KEY, JSON.stringify(expenses));
     window.dispatchEvent(new CustomEvent(ROUTEX_COMPANY_EXPENSES_CHANGED, { detail: { count: expenses.length } }));
   } catch (error) {
     console.error("Failed to persist browser preview company expenses:", error);
