@@ -1,4 +1,5 @@
 import { isTestRunner } from "../../lib/config/test-mode.ts";
+import { classifyTruckTemperature } from "./truck-classification.ts";
 import type {
   DeliveryRateBasis,
   TruckOwnership,
@@ -98,29 +99,15 @@ export function getTruckStorageCapability(
 }
 
 /**
- * Derives truck storage capability from a recorded delivery temperature.
- * Falls back to "Unknown" when no valid temperature or keyword is present.
+ * Derives truck storage capability from a recorded delivery temperature
+ * using the centralized RouteX temperature thresholds (-25..-15 Freezer,
+ * 0..8 Chilled, 15..25 Dry). Returns "Unknown" when missing, invalid,
+ * or outside defined ranges.
  */
 export function classifyStorageCapabilityFromTemperature(
   temperature?: string | null,
 ): TruckStorageCapability {
-  const raw = String(temperature ?? "").trim();
-  if (!raw) return "Unknown";
-  const lower = raw.toLowerCase();
-  if (lower === "unknown" || lower === "n/a" || lower === "na" || lower === "-") {
-    return "Unknown";
-  }
-  if (lower.includes("freezer") || lower.includes("frozen")) return "Freezer";
-  if (lower.includes("chill") || lower.includes("cool")) return "Chilled";
-  if (lower.includes("dry") || lower.includes("ambient")) return "Dry";
-
-  const match = raw.match(/-?\d+(?:\.\d+)?/);
-  if (!match) return "Unknown";
-  const tempVal = Number(match[0]);
-  if (!Number.isFinite(tempVal)) return "Unknown";
-  if (tempVal <= 0) return "Freezer";
-  if (tempVal <= 10) return "Chilled";
-  return "Dry";
+  return classifyTruckTemperature(temperature).classification;
 }
 
 export function getTruckClassificationLabel(

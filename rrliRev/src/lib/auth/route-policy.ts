@@ -50,10 +50,6 @@ export function getRequiredPermissionForPath(pathname: string): Permission | nul
     return "profitability:view";
   }
 
-  if (pathname === "/finance/import" || pathname.startsWith("/finance/import/") || pathname.startsWith("/api/finance/import")) {
-    return "finance:manage";
-  }
-
   if (pathname === "/finance" || pathname.startsWith("/finance/") || pathname.startsWith("/api/finance")) {
     return "finance:view";
   }

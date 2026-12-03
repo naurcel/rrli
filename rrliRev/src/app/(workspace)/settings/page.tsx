@@ -1731,25 +1731,43 @@ export default function SettingsPage() {
 
             {activeTab === "about" && (
               <div id="panel-about" role="tabpanel" aria-labelledby="tab-about" className="settings-tab-panel">
-                <article className="settings-card" style={{ padding: "28px 26px" }}>
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "18px" }}>
+                <article className="settings-about-content">
+                  <div className="settings-about-inner">
                     <img
                       src={isDark ? "/images/routex-logo-dark.png" : "/images/routex-logo-light.png"}
                       alt="RouteX"
-                      style={{ height: "42px", width: "auto", objectFit: "contain" }}
+                      className="settings-about-logo"
                     />
 
-                    <div>
-                      <h2 style={{ margin: "0 0 6px", fontSize: "17px", fontWeight: 700 }}>
+                    <div className="settings-about-copy">
+                      <h2>
                         RouteX — Logistics Operations &amp; Finance
                       </h2>
-                      <p style={{ margin: 0, fontSize: "13px", lineHeight: 1.6, color: "var(--color-text-secondary)" }}>
-                        Built for Redeemed Route Logistics Inc. (RRLI) to manage delivery trips, multi-store drop-offs,
-                        POD verification, fleet profitability, and company finance.
+                      <p>
+                        RouteX is the operations workspace built for Redeemed Route Logistics Inc. (RRLI), designed to
+                        give the organization one dependable place to coordinate the work behind every delivery. It
+                        brings delivery planning, multi-store drop-offs, waybill records, proof-of-delivery verification,
+                        attention flags, crew and truck information, fleet profitability, company finance, reporting,
+                        and historical records into one connected workspace. Teams can follow a trip from its initial
+                        details through its drop-offs, supporting documents, financial results, and final review without
+                        losing the context that makes each record useful.
+
+                        The workspace is intended to make everyday operations easier to understand and easier to act on.
+                        Dispatch and operations teams can review current delivery activity, identify incomplete or
+                        unusual records, confirm the information needed for a clean handoff, and keep important updates
+                        visible to the people responsible for them. Fleet and finance teams can compare revenue,
+                        expenses, margins, truck performance, client contribution, and company activity so operational
+                        decisions are supported by the same records used in day-to-day work. Import tools, filters,
+                        date ranges, exports, audit information, and archive capabilities help preserve continuity as
+                        the organization grows and as historical data needs to remain available for reference.
+
+                        RouteX is built around a practical goal: reduce scattered information, make exceptions visible,
+                        and give Redeemed Route Logistics Inc. a clearer view of how its deliveries, people, vehicles,
+                        clients, and finances work together.
                       </p>
                     </div>
 
-                    <div
+                    <div className="settings-about-details"
                       style={{
                         width: "100%",
                         display: "grid",
@@ -1760,22 +1778,22 @@ export default function SettingsPage() {
                       }}
                     >
                       <div>
-                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span>
                           Organization
                         </span>
-                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>Redeemed Route Logistics Inc.</strong>
+                        <strong>Redeemed Route Logistics Inc.</strong>
                       </div>
                       <div>
-                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span>
                           Version
                         </span>
-                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>RouteX v2.0</strong>
+                        <strong>RouteX v2.0</strong>
                       </div>
                       <div>
-                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                          Workspace Theme
+                        <span>
+                          Platform Focus
                         </span>
-                        <strong style={{ fontSize: "13px", fontWeight: 600 }}>{isDark ? "Dark Mode" : "Light Mode"}</strong>
+                        <strong>Operations &amp; Finance</strong>
                       </div>
                     </div>
                   </div>

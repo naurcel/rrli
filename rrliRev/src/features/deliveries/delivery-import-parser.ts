@@ -2,6 +2,11 @@ import * as XLSX from "xlsx";
 import type { TruckTemperature, TruckType } from "./delivery-domain.ts";
 import { getFleetTrucks, type FleetTruck } from "./truck-registry.ts";
 import { getFleetCrew } from "./driver-registry.ts";
+import {
+  classifyTruckTemperature,
+  detectExcelCellHighlight,
+  type TruckStorageClassification,
+} from "./truck-classification.ts";
 
 export type StagedDropoff = {
   storeName: string;
@@ -48,6 +53,13 @@ export type StagedDeliveryRow = {
   isNewTruck?: boolean;
   isNewDriver?: boolean;
   isNewHelper?: boolean;
+  isNewClient?: boolean;
+  storageClassification?: TruckStorageClassification;
+  ownershipSource?: "highlight_yellow" | "highlight_blue" | "registered" | "label" | "context" | "uncertain";
+  ownershipUncertain?: boolean;
+  temperatureUncertain?: boolean;
+  isSecondTrip?: boolean;
+  tripNumber?: number;
   expectedCompletionStatus?: "Completed" | "Incomplete";
 };
 
@@ -213,6 +225,8 @@ export function buildDeliveryTripFingerprint(input: {
   plateNumber?: string | null;
   clientName?: string | null;
   deliveryRate?: number | null;
+  tripNumber?: number | null;
+  isSecondTrip?: boolean | null;
   dropoffs?: ReadonlyArray<{ storeName?: string | null }>;
 }): string | null {
   const date = (input.deliveryDate ?? "").trim();
@@ -228,7 +242,8 @@ export function buildDeliveryTripFingerprint(input: {
     .filter(Boolean)
     .sort()
     .join(",");
-  return `${date}|${plate}|${client}|${rate}|${stores}`;
+  const tripSeq = input.isSecondTrip ? "2" : String(input.tripNumber ?? 1);
+  return `${date}|${plate}|${client}|${rate}|${stores}|trip:${tripSeq}`;
 }
 
 /**
@@ -311,9 +326,21 @@ export function validateStagedRow(
     issues.push({ field: "clientName", message: "Client name is required." });
   }
 
-  // 4. Truck Plate
+  // 4. Truck Plate & Classification Warnings
   if (!row.plateNumber.trim()) {
     issues.push({ field: "plateNumber", message: "Truck plate number is required." });
+  }
+  if (row.ownershipUncertain) {
+    issues.push({
+      field: "truckOwnership",
+      message: "Truck ownership unconfirmed (no cell highlight or label). Confirm Owned or Subcontracted.",
+    });
+  }
+  if (row.temperatureUncertain) {
+    issues.push({
+      field: "truckTemperature",
+      message: "Temperature missing or outside defined ranges (-25..-15°C Freezer, 0..8°C Chilled, 15..25°C Dry). Confirm truck type.",
+    });
   }
 
   // 5. Revenue
@@ -807,6 +834,7 @@ export function parseDailyTripReportTable(
   existingTripFingerprints?: Map<string, string>,
   seenTripFingerprintsInBatch = new Set<string>(),
   registeredTrucks?: readonly FleetTruck[],
+  worksheet?: XLSX.WorkSheet,
 ): ImportParseResult | null {
   if (rawRows.length < 3) return null;
 
@@ -950,7 +978,8 @@ export function parseDailyTripReportTable(
 
     const effectiveWb = rawWb;
 
-    const temp = tempCol >= 0 ? normalizeTemperature(String(row[tempCol] ?? "")) : "-18°C";
+    const rawTemp = tempCol >= 0 ? String(row[tempCol] ?? "").trim() : "";
+    const temp = rawTemp ? normalizeTemperature(rawTemp) : ("" as TruckTemperature);
     const origin = originCol >= 0 ? String(row[originCol] ?? "").trim() || "Central Depot" : "Central Depot";
     const distance = kmCol >= 0 ? cleanNumeric(row[kmCol]) ?? 50 : 50;
     const fuelRate = fuelRateCol >= 0 ? cleanNumeric(row[fuelRateCol]) ?? 85.0 : 85.0;
@@ -958,8 +987,11 @@ export function parseDailyTripReportTable(
     const revenue = rateCol >= 0 ? cleanNumeric(row[rateCol]) ?? 0 : 0;
     const diesel = dieselCol >= 0 ? cleanNumeric(row[dieselCol]) : null;
     const tolls = tollCol >= 0 ? cleanNumeric(row[tollCol]) : null;
+    const rawOtherText = otherCol >= 0 ? String(row[otherCol] ?? "").trim() : "";
     const other = otherCol >= 0 ? cleanNumeric(row[otherCol]) : null;
     const overallEntryFee = feeCol >= 0 ? cleanNumeric(row[feeCol]) : null;
+    const isSecondTrip =
+      /\b(2nd|second)\s*trip\b/i.test(rawOtherText) || /\b2nd\s*trip\b/i.test(rowText);
 
     const drvAllow = driverAllowCol >= 0 ? cleanNumeric(row[driverAllowCol]) : null;
     const drvRate = driverRateCol >= 0 ? cleanNumeric(row[driverRateCol]) : null;
@@ -994,18 +1026,38 @@ export function parseDailyTripReportTable(
 
     const rawOwnership = ownershipCol >= 0 ? String(row[ownershipCol] ?? "").trim() : "";
     const rawTruckType = truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "").trim() : "";
+    const plateCellAddress =
+      worksheet && plateCol >= 0 ? XLSX.utils.encode_cell({ r, c: plateCol }) : null;
+    const plateHighlight =
+      plateCellAddress && worksheet ? detectExcelCellHighlight(worksheet[plateCellAddress]) : "none";
 
     let truckOwnership: "Owned" | "Subcontracted" = "Owned";
+    let ownershipSource: StagedDeliveryRow["ownershipSource"] = "uncertain";
+    let ownershipUncertain = false;
+
     const regTruck = fleetTrucks.find((t) => t.plateNumber.replace(/\s+/g, "").toUpperCase() === plate.replace(/\s+/g, "").toUpperCase());
     if (regTruck) {
       truckOwnership = regTruck.ownershipType;
+      ownershipSource = "registered";
+    } else if (plateHighlight === "yellow") {
+      truckOwnership = "Owned";
+      ownershipSource = "highlight_yellow";
+    } else if (plateHighlight === "blue") {
+      truckOwnership = "Subcontracted";
+      ownershipSource = "highlight_blue";
+    } else if (rawOwnership.toLowerCase().includes("sub")) {
+      truckOwnership = "Subcontracted";
+      ownershipSource = "label";
+    } else if (rawOwnership.toLowerCase().includes("own")) {
+      truckOwnership = "Owned";
+      ownershipSource = "label";
     } else if (
-      rawOwnership.toLowerCase().includes("sub") ||
       rawTruckType.toLowerCase().includes("sub") ||
       plate.includes("SUBCON") ||
       plate.startsWith("SUB-")
     ) {
       truckOwnership = "Subcontracted";
+      ownershipSource = "context";
     } else if (
       ((totalExpVal != null && totalExpVal > 0) || (other != null && other > 0)) &&
       !diesel &&
@@ -1013,7 +1065,29 @@ export function parseDailyTripReportTable(
       !hlpRate
     ) {
       truckOwnership = "Subcontracted";
+      ownershipSource = "context";
+    } else if (
+      (diesel != null && diesel > 0) ||
+      (drvRate != null && drvRate > 0) ||
+      (hlpRate != null && hlpRate > 0)
+    ) {
+      truckOwnership = "Owned";
+      ownershipSource = "context";
+    } else {
+      // Unhighlighted and unidentified: do not silently assume Owned; flag for confirmation.
+      ownershipUncertain = true;
+      ownershipSource = "uncertain";
     }
+
+    const tempCheck = classifyTruckTemperature(rawTemp);
+    const establishedCapability =
+      regTruck?.storageCapability === "Freezer" ||
+      regTruck?.storageCapability === "Chilled" ||
+      regTruck?.storageCapability === "Dry"
+        ? regTruck.storageCapability
+        : null;
+    const storageClassification = establishedCapability ?? tempCheck.classification;
+    const temperatureUncertain = !establishedCapability && tempCheck.classification === "Unknown";
 
     const totalExpenses = truckOwnership === "Subcontracted"
       ? (totalExpVal ?? other ?? 0)
@@ -1030,7 +1104,14 @@ export function parseDailyTripReportTable(
       plateNumber: plate,
       truckType,
       truckOwnership,
-      truckTemperature: temp,
+      truckTemperature: (temp || "Unknown") as TruckTemperature,
+      storageClassification: storageClassification as TruckStorageClassification,
+      ownershipSource,
+      ownershipUncertain,
+      temperatureUncertain,
+      isSecondTrip,
+      tripNumber: isSecondTrip ? 2 : 1,
+      notes: isSecondTrip ? "2nd Trip" : null,
       origin,
       distanceKm: distance,
       fuelRate,
@@ -1141,6 +1222,7 @@ export function parseDailyTripReportWorkbook(
       existingTripFingerprints,
       seenTripFingerprintsInBatch,
       registeredTrucks,
+      worksheet,
     );
 
     if (sheetResult && sheetResult.rows.length > 0) {
@@ -1191,7 +1273,7 @@ export function parseDailyTripReportWorkbook(
  */
 export function parseXlsxToTable(data: ArrayBuffer | Uint8Array): string[][] {
   try {
-    const workbook = XLSX.read(data, { type: "array", cellDates: true });
+    const workbook = XLSX.read(data, { type: "array", cellDates: true, cellStyles: true });
     const sheetName =
       workbook.SheetNames.find((s) => /deliver|trip|dtr|sheet1/i.test(s)) ||
       workbook.SheetNames[0];
@@ -1233,7 +1315,7 @@ export function parseXlsxDeliveryImport(
   registeredTrucks?: readonly FleetTruck[],
 ): ImportParseResult {
   try {
-    const workbook = XLSX.read(data, { type: "array", cellDates: true });
+    const workbook = XLSX.read(data, { type: "array", cellDates: true, cellStyles: true });
     const dtrResult = parseDailyTripReportWorkbook(workbook, existingWaybills, existingTripFingerprints, registeredTrucks);
     if (dtrResult && dtrResult.rows.length > 0) {
       return dtrResult;

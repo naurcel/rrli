@@ -236,7 +236,14 @@ export function getDeliveryIncompleteIssues(delivery: DeliveryTripRecord): strin
 
   const issues: string[] = [];
 
-  // Note: Proof of Delivery (POD) and fuel receipts are NOT required to record a daily trip. Trips may take days or weeks.
+  // Strict POD Rule: Every completed delivery must have an uploaded POD on all stops.
+  const hasDropoffs = (delivery.dropoffs ?? []).length > 0;
+  const missingDropoffPod = hasDropoffs
+    ? delivery.dropoffs.some((stop) => !stop.podSubmitted)
+    : false;
+  if (hasDropoffs ? missingDropoffPod : delivery.podStatus !== "Verified") {
+    issues.push("Missing Proof of Delivery (POD)");
+  }
 
   // 1. Pending or unconfirmed expenses (excluding diesel, which can be delayed across daily trips)
   const unknownKeys = Object.entries(delivery.expenseStates ?? {})

@@ -5,11 +5,6 @@ import {
   calculateCompanyProfitability,
   validateCompanyExpenseInput,
 } from "./company-expense-domain.ts";
-import {
-  parseCsvCompanyExpenseImport,
-  validateStagedExpenseRow,
-  type StagedExpenseRow,
-} from "./company-expense-import-parser.ts";
 
 test("Finance: Company expense validation enforces positive amounts and foundation date boundary (2024)", () => {
   // Valid expense
@@ -43,66 +38,6 @@ test("Finance: Company expense validation enforces positive amounts and foundati
     expenseDate: "2026-06-01",
   });
   assert.equal(negativeAmount.success, false);
-});
-
-test("Finance Import: Validates rows and rejects malformed, missing date, or invalid amounts", () => {
-  const existingKeys = new Set<string>();
-  const seenKeys = new Set<string>();
-
-  // Row with date prior to foundation
-  const preFoundationRow: StagedExpenseRow = {
-    id: "staged-3",
-    rowNumber: 3,
-    expenseDate: "2023-11-20",
-    description: "Office Supplies",
-    category: "Supplies",
-    amount: 1250,
-    notes: "",
-    status: "ready",
-    issues: [],
-  };
-  const badDate = validateStagedExpenseRow(preFoundationRow, existingKeys, seenKeys);
-  assert.equal(badDate.status, "needs_attention");
-  assert.ok(badDate.issues.some((e) => e.message.toLowerCase().includes("foundation")));
-
-  // Valid row
-  const validRowItem: StagedExpenseRow = {
-    id: "staged-4",
-    rowNumber: 4,
-    expenseDate: "2026-04-10",
-    description: "Security Services",
-    category: "Security",
-    amount: 15000,
-    notes: "",
-    status: "ready",
-    issues: [],
-  };
-  const validRow = validateStagedExpenseRow(validRowItem, existingKeys, seenKeys);
-  assert.equal(validRow.status, "ready");
-  assert.equal(validRow.issues.length, 0);
-
-  // Bug Fix verification (BUG-001): validateStagedExpenseRow handles null amount safely
-  // without throwing TypeError, marking the row as needs_attention.
-  const badAmountRow = {
-    id: "staged-2",
-    rowNumber: 2,
-    expenseDate: "2026-03-01",
-    description: "Warehouse Lease",
-    category: "Lease",
-    amount: null as unknown as number,
-    notes: "",
-    status: "ready" as const,
-    issues: [],
-  };
-  const badAmountResult = validateStagedExpenseRow(badAmountRow, existingKeys, seenKeys);
-  assert.equal(badAmountResult.status, "needs_attention");
-  assert.ok(badAmountResult.issues.some((e) => e.message.toLowerCase().includes("positive amount")));
-
-  // CSV parsing integration
-  const csv = "Date,Description,Category,Amount\n2026-05-01,Office Rent,Rent,25000\n2026-05-02,Internet,Utilities,3500";
-  const parsedCsv = parseCsvCompanyExpenseImport(csv);
-  assert.equal(parsedCsv.readyCount, 2);
-  assert.equal(parsedCsv.attentionCount, 0);
 });
 
 test("Finance Isolation: Company expenses affect company-level net profit ONLY, without altering delivery profit", () => {

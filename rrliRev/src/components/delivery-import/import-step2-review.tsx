@@ -61,6 +61,63 @@ export function ImportStep2Review({
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
 
+  const detectedEntities = useMemo(() => {
+    const newTrucks = new Map<
+      string,
+      {
+        plate: string;
+        ownership: "Owned" | "Subcontracted";
+        temperature: string;
+        classification: string;
+        uncertain: boolean;
+      }
+    >();
+    const newDrivers = new Set<string>();
+    const newHelpers = new Set<string>();
+    const newClients = new Set<string>();
+
+    const knownTrucks = new Set(liveTrucks.map((t) => t.plateNumber.replace(/\s+/g, "").toUpperCase()));
+    const knownCrew = new Set(liveCrew.map((c) => c.fullName.trim().toLowerCase()));
+    const knownClients = new Set(liveClients.map((c) => c.trim().toLowerCase()));
+
+    for (const r of stagedRows) {
+      if (r.status === "duplicate") continue;
+      const plateKey = r.plateNumber.replace(/\s+/g, "").toUpperCase();
+      if (plateKey && !knownTrucks.has(plateKey) && !newTrucks.has(plateKey)) {
+        newTrucks.set(plateKey, {
+          plate: r.plateNumber.trim().toUpperCase(),
+          ownership: r.truckOwnership,
+          temperature: r.truckTemperature || "—",
+          classification: r.storageClassification || "Unknown",
+          uncertain: Boolean(r.ownershipUncertain || r.temperatureUncertain),
+        });
+      }
+      const clientClean = r.clientName.trim();
+      if (clientClean && clientClean.toLowerCase() !== "unknown client" && !knownClients.has(clientClean.toLowerCase())) {
+        newClients.add(clientClean);
+      }
+      const driverClean = (r.driverName ?? "").trim();
+      if (driverClean && !driverClean.toLowerCase().includes("unknown") && !knownCrew.has(driverClean.toLowerCase())) {
+        newDrivers.add(driverClean);
+      }
+      const helperClean = (r.helperName ?? "").trim();
+      if (helperClean && !helperClean.toLowerCase().includes("unknown")) {
+        for (const part of helperClean.split(/[,/&]/).map((p) => p.trim()).filter(Boolean)) {
+          if (!knownCrew.has(part.toLowerCase())) {
+            newHelpers.add(part);
+          }
+        }
+      }
+    }
+
+    return {
+      newTrucks: Array.from(newTrucks.values()),
+      newDrivers: Array.from(newDrivers),
+      newHelpers: Array.from(newHelpers),
+      newClients: Array.from(newClients),
+    };
+  }, [stagedRows, liveTrucks, liveCrew, liveClients]);
+
   useEffect(() => {
     setPage(1);
   }, [activeTab, searchQuery, pageSize]);
@@ -164,6 +221,71 @@ export function ImportStep2Review({
           </button>
         ) : null}
       </div>
+
+      {/* Newly Detected Entities Summary */}
+      {(detectedEntities.newTrucks.length > 0 ||
+        detectedEntities.newDrivers.length > 0 ||
+        detectedEntities.newHelpers.length > 0 ||
+        detectedEntities.newClients.length > 0) && (
+        <div
+          style={{
+            margin: "12px 22px 0",
+            padding: "12px 14px",
+            borderRadius: "10px",
+            border: "1px solid var(--color-border, #e2e8f0)",
+            background: "var(--color-surface-subtle, rgba(148, 163, 184, 0.06))",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gap: "12px",
+            fontSize: "12px",
+          }}
+        >
+          <div>
+            <strong style={{ display: "block", marginBottom: "4px" }}>
+              New Trucks ({detectedEntities.newTrucks.length})
+            </strong>
+            {detectedEntities.newTrucks.length === 0 ? (
+              <span style={{ color: "var(--color-text-muted)" }}>All trucks matched</span>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                {detectedEntities.newTrucks.map((t) => (
+                  <span
+                    key={t.plate}
+                    className={`routex-badge ${t.uncertain ? "tone-warning" : "tone-primary"}`}
+                    style={{ fontSize: "10.5px" }}
+                  >
+                    {t.plate} · {t.ownership === "Owned" ? "Owned" : "Subcon"} · {t.classification} ({t.temperature})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            <strong style={{ display: "block", marginBottom: "4px" }}>
+              New Drivers ({detectedEntities.newDrivers.length})
+            </strong>
+            <span style={{ color: "var(--color-text-secondary)" }}>
+              {detectedEntities.newDrivers.length > 0 ? detectedEntities.newDrivers.join(", ") : "None"}
+            </span>
+          </div>
+          <div>
+            <strong style={{ display: "block", marginBottom: "4px" }}>
+              New Helpers ({detectedEntities.newHelpers.length})
+            </strong>
+            <span style={{ color: "var(--color-text-secondary)" }}>
+              {detectedEntities.newHelpers.length > 0 ? detectedEntities.newHelpers.join(", ") : "None"}
+            </span>
+          </div>
+          <div>
+            <strong style={{ display: "block", marginBottom: "4px" }}>
+              New Clients ({detectedEntities.newClients.length})
+            </strong>
+            <span style={{ color: "var(--color-text-secondary)" }}>
+              {detectedEntities.newClients.length > 0 ? detectedEntities.newClients.join(", ") : "None"}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Quick Search inside staged table */}
       <div className="filters">
@@ -373,28 +495,75 @@ export function ImportStep2Review({
                         }}
                         style={{ width: "100%", textTransform: "uppercase", fontWeight: 600 }}
                       />
-                      <span
-                        className="routex-badge"
-                        style={{
-                          fontSize: "9px",
-                          width: "fit-content",
-                          color: row.truckOwnership === "Owned" ? "#059669" : "#d97706",
-                        }}
-                      >
-                        {row.truckOwnership === "Owned" ? "Owned" : "Subcon"}
-                        {row.isNewTruck ? " (New)" : ""}
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="routex-badge"
+                          title="Click to switch Owned / Subcontracted"
+                          onClick={() =>
+                            updateRowField(
+                              row.id,
+                              "truckOwnership",
+                              row.truckOwnership === "Owned" ? "Subcontracted" : "Owned",
+                            )
+                          }
+                          style={{
+                            fontSize: "9px",
+                            width: "fit-content",
+                            cursor: "pointer",
+                            border: row.ownershipUncertain ? "1px solid #d97706" : "none",
+                            color: row.truckOwnership === "Owned" ? "#059669" : "#d97706",
+                          }}
+                        >
+                          {row.ownershipUncertain
+                            ? "Confirm?"
+                            : row.truckOwnership === "Owned"
+                              ? "Owned"
+                              : "Subcon"}
+                          {row.isNewTruck ? " (New)" : ""}
+                        </button>
+                        {row.isSecondTrip ? (
+                          <span className="routex-badge tone-warning" style={{ fontSize: "9px" }}>
+                            2nd Trip
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
-                    <input
-                      type="text"
-                      className="import-table-input"
-                      value={row.truckTemperature}
-                      placeholder="Temp"
-                      onChange={(e) => updateRowField(row.id, "truckTemperature", e.target.value)}
-                      style={{ width: "100%", textAlign: "center" }}
-                    />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                      <input
+                        type="text"
+                        className={`import-table-input${row.temperatureUncertain ? " has-error" : ""}`}
+                        value={row.truckTemperature}
+                        placeholder="Temp"
+                        onChange={(e) => updateRowField(row.id, "truckTemperature", e.target.value)}
+                        style={{ width: "100%", textAlign: "center" }}
+                      />
+                      <select
+                        aria-label="Truck storage classification"
+                        value={row.storageClassification ?? "Unknown"}
+                        onChange={(e) =>
+                          updateRowField(
+                            row.id,
+                            "storageClassification",
+                            e.target.value as StagedDeliveryRow["storageClassification"],
+                          )
+                        }
+                        style={{
+                          fontSize: "10px",
+                          padding: "1px 4px",
+                          borderRadius: "4px",
+                          border: row.temperatureUncertain ? "1px solid #dc2626" : "1px solid var(--color-border)",
+                          background: "transparent",
+                        }}
+                      >
+                        <option value="Freezer">Freezer</option>
+                        <option value="Chilled">Chilled</option>
+                        <option value="Dry">Dry</option>
+                        <option value="Unknown">Unknown</option>
+                      </select>
+                    </div>
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
                     <input

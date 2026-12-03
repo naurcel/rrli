@@ -18,6 +18,7 @@ import {
   readBrowserPreviewDeliveries,
 } from "@/features/deliveries/browser-preview-deliveries";
 import { type FleetTruck } from "@/features/deliveries/truck-registry";
+import { classifyTruckTemperature } from "@/features/deliveries/truck-classification";
 import { type FleetCrewMember } from "@/features/deliveries/driver-registry";
 import type { DeliveryLedgerItem } from "@/features/deliveries/server/delivery-repository";
 
@@ -308,7 +309,42 @@ export function DeliveryExcelImportClient({
       }
       const updated = current.map((row) => {
         if (row.id !== id) return row;
-        const modified = { ...row, [field]: value };
+        const modified: StagedDeliveryRow = { ...row, [field]: value };
+        if (field === "truckOwnership") {
+          modified.ownershipUncertain = false;
+          modified.ownershipSource = "label";
+        }
+        if (field === "storageClassification") {
+          modified.temperatureUncertain = value === "Unknown";
+        }
+        if (field === "truckTemperature") {
+          const tempRes = classifyTruckTemperature(String(value ?? ""));
+          modified.storageClassification = tempRes.classification;
+          modified.temperatureUncertain = tempRes.classification === "Unknown";
+        }
+        const cleanPlate = modified.plateNumber.replace(/\s+/g, "").toUpperCase();
+        modified.isNewTruck = Boolean(
+          cleanPlate &&
+            !liveTrucks.some((t) => t.plateNumber.replace(/\s+/g, "").toUpperCase() === cleanPlate),
+        );
+        const cleanClient = modified.clientName.trim().toLowerCase();
+        modified.isNewClient = Boolean(
+          cleanClient &&
+            cleanClient !== "unknown client" &&
+            !liveClients.some((c) => c.trim().toLowerCase() === cleanClient),
+        );
+        const cleanDriver = (modified.driverName ?? "").trim().toLowerCase();
+        modified.isNewDriver = Boolean(
+          cleanDriver &&
+            !cleanDriver.includes("unknown") &&
+            !liveCrew.some((c) => c.fullName.trim().toLowerCase() === cleanDriver),
+        );
+        const cleanHelper = (modified.helperName ?? "").trim().toLowerCase();
+        modified.isNewHelper = Boolean(
+          cleanHelper &&
+            !cleanHelper.includes("unknown") &&
+            !liveCrew.some((c) => c.fullName.trim().toLowerCase() === cleanHelper),
+        );
         const { status, issues, expectedCompletionStatus } = validateStagedRow(
           modified,
           existingWaybills,

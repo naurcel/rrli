@@ -13,6 +13,7 @@ import {
   validateStagedRow,
 } from "./delivery-import-parser.ts";
 import { canImportAndReviewExcel } from "../../lib/auth/rbac.ts";
+import { classifyTruckTemperature, detectExcelCellHighlight } from "./truck-classification.ts";
 import { canRoleAccessPath } from "../../lib/auth/route-policy.ts";
 
 test("parseDelimitedText parses CSV correctly including quotes and escaped characters", () => {
@@ -382,4 +383,94 @@ test("Missing waybills matching existing or in-batch deliveries are flagged as d
 
   assert.equal(result.rows[3].waybillNumber, "");
   assert.equal(result.rows[3].status, "needs_attention");
+});
+
+test("Truck Temperature Classification: centralized thresholds classify Freezer, Chilled, Dry, and flag out-of-range", () => {
+  assert.equal(classifyTruckTemperature(-18).classification, "Freezer");
+  assert.equal(classifyTruckTemperature(-25).classification, "Freezer");
+  assert.equal(classifyTruckTemperature(-15).classification, "Freezer");
+  assert.equal(classifyTruckTemperature(5).classification, "Chilled");
+  assert.equal(classifyTruckTemperature(0).classification, "Chilled");
+  assert.equal(classifyTruckTemperature(8).classification, "Chilled");
+  assert.equal(classifyTruckTemperature(18).classification, "Dry");
+  assert.equal(classifyTruckTemperature(15).classification, "Dry");
+  assert.equal(classifyTruckTemperature(25).classification, "Dry");
+
+  const outOfRange = classifyTruckTemperature(11);
+  assert.equal(outOfRange.classification, "Unknown");
+  assert.equal(outOfRange.outOfRange, true);
+
+  const missing = classifyTruckTemperature(null);
+  assert.equal(missing.classification, "Unknown");
+  assert.equal(missing.outOfRange, false);
+});
+
+test("DTR Excel Import: yellow/blue cell highlight detection, uncertain unhighlighted ownership, and 2ND TRIP support", () => {
+  // SheetJS cell fill highlight detection (used by parseDailyTripReportTable when reading real Excel styles)
+  assert.equal(detectExcelCellHighlight({ t: "s", v: "YLW 1001", s: { fill: { fgColor: { rgb: "FFFF00" } } } } as XLSX.CellObject), "yellow");
+  assert.equal(detectExcelCellHighlight({ t: "s", v: "BLU 2002", s: { fill: { fgColor: { rgb: "4472C4" } } } } as XLSX.CellObject), "blue");
+  assert.equal(detectExcelCellHighlight({ t: "s", v: "UNC 3003" } as XLSX.CellObject), "none");
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["DAILY TRIP REPORT - NOVEMBER 25, 2026"],
+    [
+      "PLATE #",
+      "OWNERSHIP",
+      "CLIENT",
+      "TEMP",
+      "DRIVER",
+      "HELPER",
+      "WAYBILL",
+      "DESTINATION",
+      "RATE",
+      "DIESEL",
+      "TOLL GATE",
+      "ENTRY FEE",
+      "DRV RATE",
+      "HLP RATE",
+      "OTHER EXPENSES",
+    ],
+    ["YLW 1001", "", "Vanguard", "-18", "Juan Dela Cruz", "Pedro Santos", "WB-1001", "Pasig", 15000, 1100, 200, 0, 700, 500, ""],
+    ["BLU 2002", "Subcontracted", "Landers", "+5", "Mark Reyes", "Leo Cruz", "WB-2002", "Makati", 18000, "", "", "", "", "", ""],
+    ["UNC 3003", "", "Metro", "+18", "Alex Diaz", "Sam Lim", "WB-3003", "Taguig", 12000, "", "", "", "", "", ""],
+    ["YLW 1001", "", "Vanguard", "-18", "Juan Dela Cruz", "Pedro Santos", "WB-1002", "Quezon City", 14000, 1200, 300, 0, 700, 500, "2ND TRIP"],
+  ]);
+
+  XLSX.utils.book_append_sheet(wb, ws, "2026-11-25");
+  const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+
+  const result = parseXlsxDeliveryImport(buffer);
+  assert.equal(result.rows.length, 4);
+
+  const [rowOwned, rowSubcon, rowUncertain, rowSecondTrip] = result.rows;
+  assert.equal(rowOwned.truckOwnership, "Owned");
+  assert.equal(rowOwned.storageClassification, "Freezer");
+
+  assert.equal(rowSubcon.truckOwnership, "Subcontracted");
+  assert.equal(rowSubcon.storageClassification, "Chilled");
+
+  assert.equal(rowUncertain.ownershipUncertain, true);
+  assert.equal(rowUncertain.storageClassification, "Dry");
+
+  assert.equal(rowSecondTrip.isSecondTrip, true);
+  assert.equal(rowSecondTrip.tripNumber, 2);
+  assert.notEqual(
+    buildDeliveryTripFingerprint({
+      deliveryDate: rowOwned.deliveryDate,
+      clientName: rowOwned.clientName,
+      plateNumber: rowOwned.plateNumber,
+      deliveryRate: rowOwned.deliveryRate,
+      tripNumber: rowOwned.tripNumber,
+      dropoffs: rowOwned.dropoffs,
+    }),
+    buildDeliveryTripFingerprint({
+      deliveryDate: rowSecondTrip.deliveryDate,
+      clientName: rowSecondTrip.clientName,
+      plateNumber: rowSecondTrip.plateNumber,
+      deliveryRate: rowSecondTrip.deliveryRate,
+      tripNumber: rowSecondTrip.tripNumber,
+      dropoffs: rowSecondTrip.dropoffs,
+    }),
+  );
 });

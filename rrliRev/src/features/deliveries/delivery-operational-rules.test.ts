@@ -168,7 +168,7 @@ test("Delivery Ops: Completeness evaluation flags unknown expenses or missing re
   assert.equal(isDeliveryFinanciallyComplete(incompleteTrip), false);
 
   const issues = getDeliveryIncompleteIssues(incompleteTrip);
-  assert.equal(issues.some((i) => i.toLowerCase().includes("pod")), false, "POD is not required for daily trips and must not be flagged");
+  assert.equal(issues.some((i) => i.toLowerCase().includes("pod")), true, "Missing POD must be flagged under strict POD rules");
   assert.ok(issues.some((i) => i.toLowerCase().includes("pending other expenses") || i.toLowerCase().includes("other expenses")), "Must flag pending expense");
 });
 

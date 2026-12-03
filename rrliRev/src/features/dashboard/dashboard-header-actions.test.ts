@@ -5,7 +5,7 @@ import { getRoleDashboardActions } from "./dashboard-header-actions.ts";
 describe("Dashboard Role-Tailored Actions", () => {
   const currentDashboardUrl = "/dashboard";
 
-  it("provides Finance role with 'Record transaction' as primary and 'Import transactions' as secondary", () => {
+  it("provides Finance role with 'Record transaction' as primary and no secondary import button", () => {
     const actions = getRoleDashboardActions("finance", false, false, currentDashboardUrl);
 
     assert.ok(actions.primary);
@@ -13,10 +13,7 @@ describe("Dashboard Role-Tailored Actions", () => {
     assert.strictEqual(actions.primary.variant, "primary");
     assert.ok(actions.primary.href.includes("/finance?record=1"));
 
-    assert.ok(actions.secondary);
-    assert.strictEqual(actions.secondary.label, "Import transactions");
-    assert.strictEqual(actions.secondary.variant, "secondary");
-    assert.ok(actions.secondary.href.includes("/finance/import"));
+    assert.strictEqual(actions.secondary, null);
   });
 
   it("provides Admin role with 'Manage permissions' as secondary (white) and 'Add user' as primary (amber)", () => {

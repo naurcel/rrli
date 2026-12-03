@@ -1509,6 +1509,94 @@ html[data-theme="dark"] .delivery-import-page-size-select {
   flex-wrap: wrap;
 }
 
+/* Settings About: present the brand as an open page section, not a card. */
+.settings-about-content {
+  width: 100%;
+  padding: 12px 0 28px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.settings-about-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+
+.settings-about-logo {
+  display: block;
+  width: auto;
+  height: 104px !important;
+  object-fit: contain;
+  margin: 0 auto 26px;
+}
+
+.settings-about-copy {
+  width: 100%;
+  text-align: left;
+}
+
+.settings-about-copy h2 {
+  margin: 0 0 8px;
+  color: var(--color-text-primary);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+
+.settings-about-copy p {
+  max-width: 680px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.settings-about-details {
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  margin-top: 28px;
+  padding-top: 20px !important;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.settings-about-details > div {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-about-details span {
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.settings-about-details strong {
+  color: var(--color-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .settings-about-logo {
+    height: 84px !important;
+    margin-bottom: 20px;
+  }
+
+  .settings-about-details {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+}
+
 /* ==========================================================================
    18. Global Dropdown & Popover Stacking Hierarchy (Always On Top)
    Ensures all dropdown menus, date pickers, filter popovers, row action

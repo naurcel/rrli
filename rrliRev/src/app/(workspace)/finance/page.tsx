@@ -631,14 +631,6 @@ export default function FinancePage() {
                     </span>
                   ) : null}
                 </button>
-                <Link
-                  className="secondary-button page-intro-action"
-                  href="/finance/import"
-                  aria-label="Import company finance spreadsheet"
-                  style={{ borderRadius: "8px", margin: "0" }}
-                >
-                  Import
-                </Link>
                 <button
                   type="button"
                   className="primary-action-button page-intro-action"

@@ -51,15 +51,10 @@ export function getRoleDashboardActions(
     };
   }
 
-  // 3. Finance: [Import transactions] [Record transaction]
+  // 3. Finance: [Record transaction]
   if (normRole === "finance") {
     return {
-      secondary: {
-        label: "Import transactions",
-        href: withReturnContext("/finance/import", currentDashboardUrl, "Dashboard"),
-        variant: "secondary",
-        ariaLabel: "Import company finance transactions spreadsheet",
-      },
+      secondary: null,
       primary: {
         label: "Record transaction",
         href: withReturnContext("/finance?record=1", currentDashboardUrl, "Dashboard"),

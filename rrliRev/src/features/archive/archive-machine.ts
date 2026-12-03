@@ -9,11 +9,6 @@ import {
   parseXlsxDeliveryImport,
   type StagedDeliveryRow,
 } from "../deliveries/delivery-import-parser.ts";
-import {
-  parseCsvCompanyExpenseImport,
-  parseXlsxCompanyExpenseImport,
-  type StagedExpenseRow,
-} from "../finance/company-expense-import-parser.ts";
 
 export const ARCHIVE_MACHINE_STORAGE_KEY = "routex-archive-machine-state-v1";
 export const ROUTEX_ARCHIVE_MACHINE_CHANGED = "routex:archive-machine-changed";
@@ -222,25 +217,6 @@ function stagedDeliveryToLedgerItem(row: StagedDeliveryRow, index: number): Deli
   };
 }
 
-function stagedExpenseToCompanyExpense(row: StagedExpenseRow, index: number): CompanyExpense {
-  const txType = row.transactionType === "Incoming" ? "Incoming" : "Outgoing";
-  return {
-    id: `archive-exp-${index + 1}`,
-    expenseDate: row.expenseDate,
-    description: row.description,
-    amount: row.amount,
-    category: txType === "Incoming" ? "Company Income" : "Company Expenses",
-    transactionType: txType,
-    notes: row.notes || null,
-    sourceSheet: row.sourceSheet || null,
-    sourceRow: row.sourceRow || null,
-    sourceRef: row.sourceRef || null,
-    createdBy: "archive",
-    createdAt: `${row.expenseDate}T08:00:00.000Z`,
-    updatedAt: `${row.expenseDate}T08:00:00.000Z`,
-  };
-}
-
 function buildTrucksFromDeliveries(
   deliveries: readonly DeliveryLedgerItem[],
   explicitTrucks?: readonly FleetTruck[],
@@ -398,22 +374,6 @@ export function parseArchiveMachineText(
       deliveries,
       companyExpenses: [],
       trucks: buildTrucksFromDeliveries(deliveries),
-      crew: [...getFleetCrew()],
-    };
-  }
-
-  const expParsed = parseCsvCompanyExpenseImport(trimmed, []);
-  if (expParsed.rows.length > 0) {
-    const companyExpenses = expParsed.rows.map(stagedExpenseToCompanyExpense);
-    const meta = deriveArchiveDates([], companyExpenses);
-    return {
-      id: `archive-${Date.now()}`,
-      fileName,
-      loadedAt: new Date().toISOString(),
-      ...meta,
-      deliveries: [],
-      companyExpenses,
-      trucks: [...FLEET_TRUCKS],
       crew: [...getFleetCrew()],
     };
   }
@@ -701,10 +661,29 @@ function parseDatasetsBundleCsvToArchiveSnapshot(
     const expBlock = csvText
       .slice(sec5Start, endSec5)
       .split(/\r?\n/)
-      .slice(1)
-      .join("\n");
-    const parsedExp = parseCsvCompanyExpenseImport(expBlock, []);
-    companyExpenses = parsedExp.rows.map(stagedExpenseToCompanyExpense);
+      .slice(1);
+    for (let idx = 0; idx < expBlock.length; idx++) {
+      const cols = expBlock[idx].split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      // Section 5 CSV columns: Expense ID, Date, Description, Amount (PHP), Notes, Recorded By
+      const dateCell = cols[1] ?? "";
+      if (cols.length >= 4 && /^\d{4}-\d{2}-\d{2}$/.test(dateCell)) {
+        const amt = Number(cols[3]);
+        if (Number.isFinite(amt) && amt > 0) {
+          companyExpenses.push({
+            id: cols[0] || `archive-csv-exp-${idx + 1}`,
+            expenseDate: dateCell,
+            description: cols[2] || "Company Transaction",
+            category: "Company Expenses",
+            amount: amt,
+            notes: cols[4] || null,
+            createdBy: cols[5] || "archive",
+            transactionType: "Outgoing",
+            createdAt: `${dateCell}T08:00:00.000Z`,
+            updatedAt: `${dateCell}T08:00:00.000Z`,
+          });
+        }
+      }
+    }
   }
 
   const meta = deriveArchiveDates(deliveries, companyExpenses);
@@ -732,21 +711,9 @@ export function parseArchiveMachineWorkbook(
   const delivParsed = parseXlsxDeliveryImport(buffer);
   const deliveries = delivParsed.rows.map(stagedDeliveryToLedgerItem);
 
-  let companyExpenses: CompanyExpense[] = [];
-  try {
-    const arrayBuf =
-      buffer instanceof ArrayBuffer
-        ? buffer
-        : (buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer);
-    const expParsed = parseXlsxCompanyExpenseImport(arrayBuf, [], "all");
-    if (expParsed.rows.length > 0) {
-      companyExpenses = expParsed.rows.map(stagedExpenseToCompanyExpense);
-    }
-  } catch {
-    // Ignore finance sheet parse errors if workbook is delivery-only
-  }
+  const companyExpenses: CompanyExpense[] = [];
 
-  // Also check if there is a "Company Expenses" sheet in a RouteX Datasets Workbook
+  // Check if there is a "Company Expenses" sheet in a RouteX Datasets Workbook
   if (companyExpenses.length === 0) {
     try {
       const wb = XLSX.read(buffer, { type: "array", cellDates: true });

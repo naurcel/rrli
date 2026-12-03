@@ -48,6 +48,7 @@ const importRowSchema = z.object({
   truckType: z.string().trim().default("6-Wheeler"),
   truckOwnership: z.enum(["Owned", "Subcontracted"]).default("Owned"),
   truckTemperature: z.string().trim().min(1, "Temperature is required."),
+  storageClassification: z.enum(["Freezer", "Chilled", "Dry", "Unknown"]).optional(),
   origin: z.string().trim().default("No record"),
   distanceKm: z.number().min(0).default(50),
   fuelRate: z.number().min(0).default(85),
@@ -157,7 +158,10 @@ export async function POST(request: Request) {
 
       if (!truck) {
         const newTruckId = crypto.randomUUID();
-        const derivedCapability = classifyStorageCapabilityFromTemperature(row.truckTemperature);
+        const derivedCapability =
+          row.storageClassification && row.storageClassification !== "Unknown"
+            ? row.storageClassification
+            : classifyStorageCapabilityFromTemperature(row.truckTemperature);
         const reg = registerFleetTruck({
           id: newTruckId,
           plateNumber: row.plateNumber.trim().toUpperCase(),
@@ -479,6 +483,7 @@ export async function POST(request: Request) {
       truckType = "6-Wheeler",
       ownership = "Owned",
       truckTemperature?: string,
+      explicitClassification?: string,
     ): Promise<string> {
       const clean = plate.trim().toUpperCase();
       const lower = clean.toLowerCase();
@@ -501,7 +506,12 @@ export async function POST(request: Request) {
         return existing.id;
       }
 
-      const derivedCapability = classifyStorageCapabilityFromTemperature(truckTemperature);
+      const derivedCapability =
+        explicitClassification === "Freezer" ||
+        explicitClassification === "Chilled" ||
+        explicitClassification === "Dry"
+          ? explicitClassification
+          : classifyStorageCapabilityFromTemperature(truckTemperature);
       const safeCapability = derivedCapability === "Unknown" ? "Dry" : derivedCapability;
       const safeRateBasis = ownership === "Subcontracted" ? "Trucker Rate" : "Redeemed Rate";
       const { data: created, error } = await supabase
@@ -646,7 +656,7 @@ export async function POST(request: Request) {
 
     // Pre-resolve unique clients, trucks, drivers, and helpers so concurrent row RPCs don't race on entity creation
     const uniqueClients = new Set<string>();
-    const uniqueTrucks = new Map<string, { plate: string; type?: string; ownership?: string; temperature?: string }>();
+    const uniqueTrucks = new Map<string, { plate: string; type?: string; ownership?: string; temperature?: string; classification?: string }>();
     const uniqueDrivers = new Set<string>();
     const uniqueHelpers = new Set<string>();
 
@@ -665,6 +675,7 @@ export async function POST(request: Request) {
           type: row.truckType,
           ownership: row.truckOwnership,
           temperature: row.truckTemperature,
+          classification: row.storageClassification,
         });
       }
       if (row.driverName?.trim()) uniqueDrivers.add(row.driverName.trim());
@@ -674,7 +685,7 @@ export async function POST(request: Request) {
     await Promise.all([
       ...Array.from(uniqueClients).map((c) => resolveClientId(c).catch(() => null)),
       ...Array.from(uniqueTrucks.values()).map((t) =>
-        resolveTruckId(t.plate, t.type, t.ownership, t.temperature).catch(() => null),
+        resolveTruckId(t.plate, t.type, t.ownership, t.temperature, t.classification).catch(() => null),
       ),
       ...Array.from(uniqueDrivers).map((d) => resolveDriverId(d).catch(() => null)),
       ...Array.from(uniqueHelpers).map((h) => resolveHelperId(h).catch(() => null)),
@@ -694,6 +705,7 @@ export async function POST(request: Request) {
               row.truckType,
               row.truckOwnership,
               row.truckTemperature,
+              row.storageClassification,
             );
             const driverId = await resolveDriverId(row.driverName);
             const helperId = await resolveHelperId(row.helperName);
