@@ -78,3 +78,29 @@ test("Audit Immutability: Stored audit entries are retrievable in chronological 
     assert.ok(item.action);
   }
 });
+
+test("Audit Coverage: data export package and account recovery actions are recorded in the audit log", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (relative: string) => readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8");
+
+  const exportRoute = read("app/api/reports/export-requests/route.ts");
+  assert.match(exportRoute, /"data_export\.requested"/, "Export requests are audited");
+  assert.match(exportRoute, /`data_export\.\$\{decision\}`/, "Approvals and rejections are audited");
+  assert.match(exportRoute, /decision !== "approved" && decision !== "rejected"/, "Only approved/rejected decisions are recorded");
+  assert.match(exportRoute, /"data_export\.downloaded"/, "Downloads are audited");
+
+  const recoveryRoute = read("app/api/auth/forgot-password/route.ts");
+  for (const action of [
+    "user.backup_key_consumed",
+    "user.recovery_failed",
+    "user.recovery_lockout",
+    "user.recovery_completed_admin",
+    "user.recovery_completed_backup_key",
+    "user.password_recovered",
+  ]) {
+    assert.ok(recoveryRoute.includes(`"${action}"`), `Recovery action ${action} is audited`);
+  }
+
+  const usersRoute = read("app/api/users/route.ts");
+  assert.ok(usersRoute.includes('"user.recovery_authorized"'), "Admin-authorized recovery windows are audited");
+});
