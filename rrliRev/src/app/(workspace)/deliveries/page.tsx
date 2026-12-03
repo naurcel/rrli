@@ -27,6 +27,7 @@ import { useSearchBuffer } from "@/components/search-buffer";
 import { SimpleLoading } from "@/components/simple-loading";
 import {
   getDeliveryPodProgress,
+  POD_STATUS_LABELS,
   getTripTotalDropoffs,
   isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
@@ -157,9 +158,9 @@ function sortDeliveryLedgerItems(
 /** SRS FR-021: filter by POD status. One POD per Location; upload alone counts. */
 const POD_FILTER_OPTIONS = [
   { value: "all", label: "All POD statuses" },
-  { value: "Verified", label: "POD Verified" },
-  { value: "Incomplete", label: "POD Incomplete" },
-  { value: "Pending", label: "POD Pending" },
+  { value: "Verified", label: "POD Complete" },
+  { value: "Incomplete", label: "POD Partial" },
+  { value: "Pending", label: "POD Missing" },
 ] as const;
 
 export default function DeliveriesPage() {
@@ -1389,7 +1390,7 @@ export default function DeliveriesPage() {
                               title={pod.total > 0 ? `${pod.uploaded} of ${pod.total} Location POD(s) uploaded` : "No Locations recorded"}
                             >
                               <i aria-hidden="true" />
-                              {pod.status}
+                              {POD_STATUS_LABELS[pod.status]}
                               {pod.status === "Incomplete" ? ` (${pod.uploaded}/${pod.total})` : ""}
                             </span>
                           );

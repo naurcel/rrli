@@ -439,10 +439,10 @@ export default function PodDocumentsPage() {
           <article className="stat-card">
             <span className="stat-label">POD ATTACHED</span>
             <strong>{counts.attached}</strong>
-            <span className="stat-meta positive">Verified files</span>
+            <span className="stat-meta positive">Uploaded files</span>
           </article>
           <article className="stat-card">
-            <span className="stat-label">PENDING POD</span>
+            <span className="stat-label">MISSING POD</span>
             <strong>{counts.missing}</strong>
             <span className={`stat-meta ${counts.missing > 0 ? "warning" : "positive"}`}>
               {counts.missing > 0

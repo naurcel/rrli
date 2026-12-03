@@ -329,6 +329,13 @@ export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boo
  *   Incomplete = some, but not all, Locations have one
  *   Pending    = none uploaded yet
  */
+/** User-facing names for POD statuses. Stored values stay "Verified" | "Incomplete" | "Pending". */
+export const POD_STATUS_LABELS: Record<PodVerificationStatus, string> = {
+  Verified: "Complete",
+  Incomplete: "Partial",
+  Pending: "Missing",
+};
+
 export function derivePodVerificationStatus(
   dropoffs: readonly DeliveryStoreDropoff[],
 ): PodVerificationStatus {
