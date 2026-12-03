@@ -11,30 +11,8 @@ export type CustomRoleRecord = {
   updatedAt: string;
 };
 
-// Initial built-in custom roles (if any)
-const INITIAL_CUSTOM_ROLES: readonly CustomRoleRecord[] = [
-  {
-    id: "role-fleet-supervisor",
-    name: "Fleet Supervisor",
-    description: "Oversees truck registrations, dispatch schedules, and driver assignments.",
-    permissions: [
-      "dashboard:view",
-      "deliveries:view",
-      "deliveries:create",
-      "deliveries:edit",
-      "dropoffs:manage",
-      "pod:view",
-      "profitability:view",
-      "profitability:manage",
-      "reports:view",
-      "reports:export",
-    ],
-    isEnabled: true,
-    createdBy: "Shinryu",
-    createdAt: "2026-11-20T00:00:00.000Z",
-    updatedAt: "2026-11-20T00:00:00.000Z",
-  },
-];
+// No custom roles are seeded; every custom role is created by an administrator.
+const INITIAL_CUSTOM_ROLES: readonly CustomRoleRecord[] = [];
 
 declare global {
   // eslint-disable-next-line no-var

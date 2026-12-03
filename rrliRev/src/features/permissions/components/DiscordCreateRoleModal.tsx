@@ -76,7 +76,7 @@ export function DiscordCreateRoleModal({
               <input
                 id="create-role-name"
                 type="text"
-                placeholder="e.g. Fleet Supervisor, Logistics Dispatcher"
+                placeholder="e.g. Logistics Dispatcher"
                 value={newRoleName}
                 onChange={(e) => onRoleNameChange(e.target.value)}
                 disabled={isCreatingRole}
