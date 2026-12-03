@@ -1811,7 +1811,7 @@ export default function NewCompletedDeliveryPage({ editDeliveryId: propEditDeliv
                 required={!isSubcontracted}
                 value={values.waybillNumber}
                 onChange={(event) => updateValue("waybillNumber", event.target.value)}
-                placeholder={isSubcontracted ? "Auto-generated if empty" : "WB-2026-0001"}
+                placeholder={isSubcontracted ? "Auto-generated if empty" : "e.g. 2284"}
               />
             </label>
             <label>

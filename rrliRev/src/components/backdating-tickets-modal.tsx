@@ -723,7 +723,7 @@ export function BackdatingTicketsModal({
                     required
                     value={waybillNumber}
                     onChange={(e) => setWaybillNumber(e.target.value.toUpperCase())}
-                    placeholder="e.g. WB-2026-9041"
+                    placeholder="e.g. 4585"
                   />
                 </div>
 
