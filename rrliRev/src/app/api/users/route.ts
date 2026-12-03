@@ -9,6 +9,7 @@ import {
   updateUserRoleSchema,
 } from "@/lib/auth/auth-schemas";
 import { generateRandomTemporaryPassword } from "@/lib/auth/password-policy";
+import { syncCustomRolesFromDatabase } from "@/lib/auth/custom-role-db";
 import { resolveEffectivePermissions } from "@/lib/auth/permission-engine";
 import { getRoleMetadata, isValidUserRole, PERMISSIONS, type Permission, type UserRole } from "@/lib/auth/rbac";
 import {
@@ -60,6 +61,7 @@ export async function GET(request: Request) {
 
   if (isSupabaseConfigured()) {
     try {
+      await syncCustomRolesFromDatabase();
       const supabase = createAdminSupabaseClient();
       let query = supabase
         .from("user_profiles")

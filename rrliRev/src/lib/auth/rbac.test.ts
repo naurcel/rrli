@@ -14,6 +14,16 @@ import {
   USER_ROLES,
   type UserRole,
 } from "./rbac.ts";
+import {
+  createCustomRole,
+  deleteCustomRole,
+  findCustomRoleById,
+  listCustomRoles,
+  replaceAllCustomRoles,
+  restoreCustomRole,
+  updateCustomRole,
+} from "./custom-role-store.ts";
+import { resolveEffectivePermissions } from "./permission-engine.ts";
 
 test("maps all six canonical roles to the three access levels", () => {
   assert.equal(getAccessLevelForRole("admin"), "admin");
@@ -100,3 +110,51 @@ test("enforces truck permissions", () => {
   assert.equal(canManageTrucks("customer_representative"), false);
 });
 
+test("custom roles: a disabled role grants nothing and deleting a role removes its permissions", () => {
+  const created = createCustomRole({ name: `Import Clerk ${Date.now()}`, permissions: ["imports:upload"] });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const roleId = created.role.id;
+  const subject = { roles: ["hr", roleId] };
+
+  assert.ok(resolveEffectivePermissions(subject).includes("imports:upload"), "An enabled custom role grants its permissions");
+
+  updateCustomRole(roleId, { isEnabled: false });
+  assert.equal(resolveEffectivePermissions(subject).includes("imports:upload"), false, "A disabled custom role grants nothing");
+
+  updateCustomRole(roleId, { isEnabled: true });
+  assert.ok(resolveEffectivePermissions(subject).includes("imports:upload"));
+
+  assert.equal(deleteCustomRole(roleId, 1).ok, true);
+  const after = resolveEffectivePermissions(subject);
+  assert.equal(after.includes("imports:upload"), false, "Users who had the deleted role lose its permissions");
+  assert.deepEqual([...after].sort(), [...resolveEffectivePermissions({ roles: ["hr"] })].sort(), "Only the built-in role permissions remain");
+});
+
+test("custom roles: the cache can be replaced from the database and a failed write is rolled back", () => {
+  const snapshot = listCustomRoles(true);
+  const now = new Date().toISOString();
+  replaceAllCustomRoles([
+    { id: "role-db-1", name: "Dispatcher", description: "", permissions: ["deliveries:create", "not:a-permission" as never], isEnabled: true, createdBy: "Admin", createdAt: now, updatedAt: now },
+  ]);
+  assert.deepEqual(listCustomRoles(true).map((r) => r.id), ["role-db-1"], "The database copy replaces the cache");
+  assert.deepEqual(findCustomRoleById("role-db-1")?.permissions, ["deliveries:create"], "Unknown permission strings are dropped");
+
+  const before = findCustomRoleById("role-db-1");
+  updateCustomRole("role-db-1", { permissions: ["imports:upload"] });
+  restoreCustomRole(before, "role-db-1");
+  assert.deepEqual(findCustomRoleById("role-db-1")?.permissions, ["deliveries:create"], "A failed update is undone");
+
+  deleteCustomRole("role-db-1");
+  restoreCustomRole(before, "role-db-1");
+  assert.ok(findCustomRoleById("role-db-1"), "A failed delete is undone");
+
+  const created = createCustomRole({ name: `Temp ${Date.now()}` });
+  assert.equal(created.ok, true);
+  if (created.ok) {
+    restoreCustomRole(null, created.role.id);
+    assert.equal(findCustomRoleById(created.role.id), null, "A failed create is undone");
+  }
+
+  replaceAllCustomRoles(snapshot);
+});

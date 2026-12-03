@@ -1,14 +1,42 @@
 import { NextResponse } from "next/server";
 
 import {
+  deleteCustomRoleFromDatabase,
+  saveCustomRoleToDatabase,
+  syncCustomRolesFromDatabase,
+} from "@/lib/auth/custom-role-db";
+import {
   createCustomRole,
   deleteCustomRole,
+  findCustomRoleById,
   listCustomRoles,
+  restoreCustomRole,
   updateCustomRole,
+  type CustomRoleRecord,
 } from "@/lib/auth/custom-role-store";
 import { verifyServerPermission } from "@/lib/auth/server-session";
 import { USER_ROLES, type Permission } from "@/lib/auth/rbac";
 import { recordAuditEntry } from "@/lib/audit/server-audit-store";
+
+const SAVE_FAILED_MESSAGE = "The custom role could not be saved to the database. No change was made; try again.";
+
+/**
+ * Writes a role change through to the database. If that fails, the cached role is put back
+ * as it was, so memory and database never disagree.
+ */
+async function persistOrRollback(
+  write: () => Promise<void>,
+  previous: CustomRoleRecord | null,
+  roleId: string,
+): Promise<NextResponse | null> {
+  try {
+    await write();
+    return null;
+  } catch {
+    restoreCustomRole(previous, roleId);
+    return NextResponse.json({ ok: false, code: "ROLE_STORE_UNAVAILABLE", message: SAVE_FAILED_MESSAGE }, { status: 503 });
+  }
+}
 
 export async function GET() {
   const auth = await verifyServerPermission("settings:view");
@@ -81,6 +109,7 @@ export async function POST(request: Request) {
     }
   }
 
+  await syncCustomRolesFromDatabase({ force: true });
   const creatorName = auth.actor?.fullName || auth.actor?.username || "Admin";
   const result = createCustomRole({
     name,
@@ -92,6 +121,9 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, message: result.message }, { status: 422 });
   }
+
+  const createFailed = await persistOrRollback(() => saveCustomRoleToDatabase(result.role), null, result.role.id);
+  if (createFailed) return createFailed;
 
   recordAuditEntry({
     actorId: auth.actor.id,
@@ -155,6 +187,8 @@ export async function PATCH(request: Request) {
     }
   }
 
+  await syncCustomRolesFromDatabase({ force: true });
+  const previousRole = findCustomRoleById(roleId);
   const result = updateCustomRole(roleId, {
     name: typeof raw.name === "string" ? raw.name : undefined,
     description: typeof raw.description === "string" ? raw.description : undefined,
@@ -165,6 +199,9 @@ export async function PATCH(request: Request) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, message: result.message }, { status: 422 });
   }
+
+  const updateFailed = await persistOrRollback(() => saveCustomRoleToDatabase(result.role), previousRole, roleId);
+  if (updateFailed) return updateFailed;
 
   recordAuditEntry({
     actorId: auth.actor.id,
@@ -214,10 +251,15 @@ export async function DELETE(request: Request) {
     );
   }
 
+  await syncCustomRolesFromDatabase({ force: true });
+  const roleBeforeDelete = findCustomRoleById(roleId);
   const result = deleteCustomRole(roleId, assignedUserCount);
   if (!result.ok) {
     return NextResponse.json({ ok: false, message: result.message }, { status: 422 });
   }
+
+  const deleteFailed = await persistOrRollback(() => deleteCustomRoleFromDatabase(roleId), roleBeforeDelete, roleId);
+  if (deleteFailed) return deleteFailed;
 
   recordAuditEntry({
     actorId: auth.actor.id,

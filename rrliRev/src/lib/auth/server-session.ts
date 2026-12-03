@@ -19,6 +19,7 @@ import {
   type Permission,
   type UserRole,
 } from "./rbac";
+import { syncCustomRolesFromDatabase } from "./custom-role-db";
 import { resolveEffectivePermissions } from "./permission-engine";
 import { findServerAccountById } from "./server-account-store";
 import {
@@ -137,6 +138,9 @@ export async function getAuthenticatedActor(): Promise<AuthenticatedActor | null
   if (isProductionEnvironment() && !isSupabaseConfigured()) {
     return null;
   }
+
+  // Custom roles live in the database; refresh the cache the permission engine reads.
+  await syncCustomRolesFromDatabase();
 
   // 1. If Supabase Auth is configured, resolve exclusively from Supabase Auth & DB
   if (isSupabaseConfigured()) {

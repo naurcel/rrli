@@ -157,3 +157,22 @@ export function resetCustomRoleStoreForTesting(): void {
   }
   globalThis.__ROUTEX_CUSTOM_ROLES_STORE__ = map;
 }
+
+/**
+ * Replaces every cached custom role with `records`. Used by the server-side database sync
+ * (`custom-role-db.ts`), which is the source of truth when Supabase is configured.
+ */
+export function replaceAllCustomRoles(records: readonly CustomRoleRecord[]): void {
+  const map = new Map<string, CustomRoleRecord>();
+  for (const role of records) {
+    map.set(role.id, { ...role, permissions: role.permissions.filter((p) => PERMISSIONS.includes(p)) });
+  }
+  globalThis.__ROUTEX_CUSTOM_ROLES_STORE__ = map;
+}
+
+/** Puts back a role exactly as it was, e.g. to undo a change whose database write failed. */
+export function restoreCustomRole(role: CustomRoleRecord | null, id: string): void {
+  const store = getStore();
+  if (role) store.set(role.id, { ...role });
+  else store.delete(id);
+}
