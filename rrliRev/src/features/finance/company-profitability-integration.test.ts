@@ -217,9 +217,11 @@ describe("RouteX: Company Profitability & Expense Ledger Integration", () => {
     // Truck summary rows must remain IDENTICAL regardless of company expenses
     assert.deepEqual(reportWithoutCompany.rows, reportWithCompany.rows);
 
-    // In truck summary, company expenses are strictly 0 and companyNetProfit equals delivery netProfit
-    assert.equal(reportWithCompany.totals.totalCompanyExpenses, 0);
-    assert.equal(reportWithCompany.totals.companyNetProfit, reportWithCompany.totals.netProfit);
+    // Truck-level net profit never includes company expenses...
+    assert.equal(reportWithCompany.totals.netProfit, reportWithoutCompany.totals.netProfit);
+    // ...while the consolidated company figures in the report summary do, as on the Reports page.
+    assert.equal(reportWithCompany.totals.totalCompanyExpenses, 50000);
+    assert.equal(reportWithCompany.totals.companyNetProfit, reportWithCompany.totals.netProfit - 50000);
   });
 
   it("includes company expenses in client summary and trip ledger reports", () => {

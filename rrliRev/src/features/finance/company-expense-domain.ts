@@ -212,8 +212,10 @@ export type CompanyProfitabilityInputs = {
   deliveryRevenue: number;
   /** Delivery expenses from financially complete deliveries */
   deliveryExpenses: number;
-  /** Total company expenses from the company expense ledger */
+  /** Total company expenses (Company Finance Outgoing) */
   companyExpenses: number;
+  /** Total company income (Company Finance Incoming); added to revenue. Defaults to 0. */
+  companyIncome?: number;
 };
 
 export type CompanyProfitabilitySummary = {
@@ -221,6 +223,11 @@ export type CompanyProfitabilitySummary = {
   deliveryExpenses: number;
   deliveryNetProfit: number;
   companyExpenses: number;
+  companyIncome: number;
+  /** Gross Inflow / Revenue: delivery revenue + Company Finance Incoming */
+  totalInflow: number;
+  /** Operating Outflow / Expenses: delivery expenses + Company Finance Outgoing */
+  totalOutflow: number;
   companyNetProfit: number;
   companyProfitMargin: number | null;
 };
@@ -228,29 +235,37 @@ export type CompanyProfitabilitySummary = {
 /**
  * Computes overall company profitability.
  *
- * Formula:
- * Company Net Profit = Delivery Revenue - Delivery Expenses - Company Expenses
- * Company Profit Margin = (Company Net Profit / Delivery Revenue) * 100
+ * Same definition as the dashboard and reports:
+ * Gross Inflow / Revenue        = Delivery Revenue + Company Finance Incoming
+ * Operating Outflow / Expenses  = Delivery Expenses + Company Finance Outgoing
+ * Company Net Profit            = Gross Inflow - Operating Outflow
+ * Company Profit Margin         = Company Net Profit / Gross Inflow * 100
  */
 export function calculateCompanyProfitability({
   deliveryRevenue,
   deliveryExpenses,
   companyExpenses,
+  companyIncome = 0,
 }: CompanyProfitabilityInputs): CompanyProfitabilitySummary {
   const safeRevenue = Math.max(0, deliveryRevenue);
   const safeDeliveryExpenses = Math.max(0, deliveryExpenses);
   const safeCompanyExpenses = Math.max(0, companyExpenses);
+  const safeCompanyIncome = Math.max(0, companyIncome);
 
   const deliveryNetProfit = safeRevenue - safeDeliveryExpenses;
-  const companyNetProfit = safeRevenue - safeDeliveryExpenses - safeCompanyExpenses;
-  const companyProfitMargin =
-    safeRevenue > 0 ? (companyNetProfit / safeRevenue) * 100 : null;
+  const totalInflow = safeRevenue + safeCompanyIncome;
+  const totalOutflow = safeDeliveryExpenses + safeCompanyExpenses;
+  const companyNetProfit = totalInflow - totalOutflow;
+  const companyProfitMargin = totalInflow > 0 ? (companyNetProfit / totalInflow) * 100 : null;
 
   return {
     deliveryRevenue: safeRevenue,
     deliveryExpenses: safeDeliveryExpenses,
     deliveryNetProfit,
     companyExpenses: safeCompanyExpenses,
+    companyIncome: safeCompanyIncome,
+    totalInflow,
+    totalOutflow,
     companyNetProfit,
     companyProfitMargin,
   };
