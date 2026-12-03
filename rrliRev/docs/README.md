@@ -20,7 +20,7 @@
 | [10 — API & Server Logic](./knowledge-base/10-api-and-server-logic.md) | All Route Handlers and their contracts |
 | [11 — File Management](./knowledge-base/11-file-management.md) | POD and supporting documents, truck photos, storage |
 | [12 — Reporting & Calculations](./knowledge-base/12-reporting-and-calculations.md) | Formulas, dashboard totals, truck profitability, reports, data export |
-| [13 — Testing & QA](./knowledge-base/13-testing-and-quality-assurance.md) | Verification gates (418 tests), CI, coverage, smoke test |
+| [13 — Testing & QA](./knowledge-base/13-testing-and-quality-assurance.md) | Verification gates (420 tests), CI, coverage, smoke test |
 | [14 — Deployment & Maintenance](./knowledge-base/14-deployment-and-maintenance.md) | Setup, environment variables, Supabase, Vercel, preview accounts, maintenance |
 
 ## 2. Design System (`design/`)

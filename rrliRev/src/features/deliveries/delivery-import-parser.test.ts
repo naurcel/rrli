@@ -489,3 +489,96 @@ test("owned-truck import: a blank expense cell is unknown, so the delivery is in
   assert.equal(byWaybill["WB-BLANK-2"].expectedCompletionStatus, "Incomplete");
   assert.equal(byWaybill["WB-BLANK-3"].expectedCompletionStatus, "Incomplete", "A blank entry fee is unknown");
 });
+
+test("DTR Excel Import: reads crew pay under DRIVER/HELPER group headers, crew names, '-' as zero, and sheets without a WAYBILL column", () => {
+  const groupSub = (allowCol: number) => {
+    const row: unknown[] = [];
+    row[allowCol] = "ALLOWANCE";
+    row[allowCol + 1] = "DAILY RATE";
+    row[allowCol + 2] = "ALLOWANCE";
+    row[allowCol + 3] = "DAILY RATE";
+    return row;
+  };
+
+  // NOVEMBER 25 layout: WAYBILL column, crew name columns, a merged "2ND TRIP" note.
+  const nov25 = XLSX.utils.aoa_to_sheet([
+    ["REDEEMED ROUTE LOGSITICS INC."],
+    ["NOVEMBER 25, 2026 - DAILY TRIP REPORT"],
+    ["NO.", "CLIENT", "DATE", "WAYBILL NUMBER", "PLATE NUMBER", "DRIVER", "HELPER", "TRUCK TYPE", "TRUCK TEMP", "ORIGIN", "STORE", "TOLL GATE", "OTHER EXPENSES", "ENTRY FEES", "DRIVER", "", "HELPER", "", "DIESEL", "TOTAL EXPENSE", "RATE", "NET INCOME", "FUEL RATE"],
+    groupSub(14),
+    [1, "LANDERS", 46351, 5978, "NKT 2019", "RUPPUS ANTHONY PHELOS", "SATURNINO GOMEZ", "2T", "-18", "ORCA NORTH CALOOCAN", "LANDERS OTIS", "2ND TRIP", "", "", 350, 372.5, 200, 322.5, "-", 1245, 8550, 7305, "-"],
+    [2, "", 46351, 7095, "NKR 3119", "JOBERT TALATAYOD", "JERALD MAPUSAO", "2T", "-18", "ORCA NORTH CALOOCAN", "LANDERS OTIS", 285, "-", "-", 350, 745, 200, 645, 1699.72, 3924.72, 8550, 4625.28, "80.10"],
+  ]);
+
+  // NOVEMBER 26 layout: no WAYBILL column, TRUCK TYPE and TRUCK TEMP values swapped,
+  // two helpers in one cell.
+  const nov26 = XLSX.utils.aoa_to_sheet([
+    ["REDEEMED ROUTE LOGSITICS INC."],
+    ["NOVEMBER 26, 2026 - DAILY TRIP REPORT"],
+    ["NO.", "CLIENT", "DATE", "PLATE NUMBER", "DRIVER", "HELPER", "TRUCK TYPE", "TRUCK TEMP", "ORIGIN", "STORE", "TOLL GATE", "OTHER EXPENSES", "ENTRY FEES", "DRIVER", "", "HELPER", "", "DIESEL", "TOTAL EXPENSE", "RATE", "NET INCOME", "FUEL RATE", "KM"],
+    groupSub(13),
+    [8, "VANGUARD", 46352, "NKS 2540", "MARIO GUERRERO", "REYMUND SALAS\nEUGENE GORDO", "-18", "2T", "GLACIER SOUTH P1", "MAKATI/MANDA", 919, 50, "-", 385, 745, 570, 1290, 3722, 7681, 9220, 1539, "84.90", ""],
+  ]);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, nov25, "NOVEMBER 25");
+  XLSX.utils.book_append_sheet(wb, nov26, "NOVEMBER 26");
+  const result = parseXlsxDeliveryImport(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
+  assert.equal(result.rows.length, 3);
+  const [secondTrip, regular, noWaybill] = result.rows;
+
+  // Second trip: the merged note zeroes toll/other/entry, "-" diesel is zero, pay is read.
+  assert.equal(secondTrip.isSecondTrip, true);
+  assert.equal(secondTrip.tollGateExpenses, 0);
+  assert.equal(secondTrip.otherExpenses, 0);
+  assert.equal(secondTrip.entryFees, 0);
+  assert.equal(secondTrip.dieselExpenses, 0);
+  assert.equal(secondTrip.driverAllowance, 350);
+  assert.equal(secondTrip.driverDailyRate, 372.5);
+  assert.equal(secondTrip.helperAllowance, 200);
+  assert.equal(secondTrip.helperDailyRate, 322.5);
+  assert.equal(secondTrip.driverName, "RUPPUS ANTHONY PHELOS");
+  assert.equal(secondTrip.helperName, "SATURNINO GOMEZ");
+  assert.equal(secondTrip.expectedCompletionStatus, "Completed");
+
+  assert.equal(regular.waybillNumber, "7095");
+  assert.equal(regular.otherExpenses, 0);
+  assert.equal(regular.dieselExpenses, 1699.72);
+  assert.equal(regular.driverDailyRate, 745);
+  assert.equal(regular.helperDailyRate, 645);
+  assert.equal(regular.expectedCompletionStatus, "Completed");
+
+  // A sheet without a WAYBILL column is still read, with the right crew columns.
+  assert.equal(noWaybill.deliveryDate, "2026-11-26");
+  assert.equal(noWaybill.clientName, "VANGUARD");
+  assert.equal(noWaybill.plateNumber, "NKS 2540");
+  assert.equal(noWaybill.truckType, result.rows[1].truckType);
+  assert.equal(noWaybill.storageClassification, "Freezer");
+  assert.equal(noWaybill.tollGateExpenses, 919);
+  assert.equal(noWaybill.otherExpenses, 50);
+  assert.equal(noWaybill.entryFees, 0);
+  assert.equal(noWaybill.driverAllowance, 385);
+  assert.equal(noWaybill.driverDailyRate, 745);
+  assert.equal(noWaybill.helperAllowance, 570);
+  assert.equal(noWaybill.helperDailyRate, 1290);
+  assert.equal(noWaybill.dieselExpenses, 3722);
+  assert.equal(noWaybill.driverName, "MARIO GUERRERO");
+  assert.equal(noWaybill.helperName, "REYMUND SALAS");
+  assert.match(noWaybill.notes ?? "", /EUGENE GORDO/);
+  assert.equal(noWaybill.expectedCompletionStatus, "Completed");
+});
+
+test("DTR Excel Import: a truly blank owned-truck cost stays unknown, unlike '-'", () => {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["OCTOBER 21, 2026 - DAILY TRIP REPORT"],
+    ["NO.", "CLIENT", "DATE", "WAYBILL NUMBER", "PLATE NUMBER", "TRUCK TYPE", "TRUCK TEMP", "ORIGIN", "STORE", "TOLL GATE", "OTHER EXPENSES", "ENTRY FEES", "DRIVER", "", "HELPER", "", "DIESEL", "TOTAL EXPENSE", "RATE"],
+    ["", "", "", "", "", "", "", "", "", "", "", "", "ALLOWANCE", "DAILY RATE", "ALLOWANCE", "DAILY RATE"],
+    [1, "LANDERS", 46316, 6972, "NLB 8295", "2T", "+18", "ARCA LANDERS STORE", "LANDERS NAGA", "", "-", 100, 3450, 700, 2590, 600, 8294.98, 15734.98, 50000],
+  ]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "OCTOBER 21");
+  const [row] = parseXlsxDeliveryImport(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer).rows;
+  assert.equal(row.tollGateExpenses, null);
+  assert.equal(row.otherExpenses, 0);
+  assert.equal(row.expectedCompletionStatus, "Incomplete");
+});

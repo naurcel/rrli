@@ -1807,7 +1807,6 @@ body:has(> .routex-dialog-layer) .topbar {
 
 /* 18.7 Elevate table rows and cells containing an open dropdown or action menu
         above sibling animated rows and sticky table headers */
-.table-wrap:has(.rounded-select.is-open),
 .table-wrap:has(.single-date-picker-popover),
 .table-wrap:has(.row-action-menu),
 .table-wrap:has(.role-selection-popover) {
@@ -3414,6 +3413,29 @@ html[data-theme="dark"] .breakdown-donut-svg {
 
 .rounded-select.import-table-select.has-error .rounded-select-trigger {
   border-color: #dc2626;
+}
+
+/* RoundedSelect menus float above the page in a portal, so an open one never needs
+   its table to stop scrolling. Without this, a broad rule that matches the open
+   trigger (aria-expanded) made a wide table spill out of its card. */
+.table-wrap:has(.rounded-select.is-open) {
+  overflow-x: auto !important;
+}
+
+/* Delivery Import review: costs still blank, and crew pay read from the sheet */
+.import-row-incomplete-note {
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.import-crew-pay {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 

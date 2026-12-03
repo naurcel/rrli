@@ -7,6 +7,38 @@ import type { FleetCrewMember } from "@/features/deliveries/driver-registry";
 import { RoundedSelect, type SelectOption } from "@/components/rounded-select";
 import { TablePagination } from "@/components/table-pagination";
 
+const STORAGE_CLASSIFICATION_OPTIONS: readonly SelectOption[] = [
+  { value: "Freezer", label: "Freezer" },
+  { value: "Chilled", label: "Chilled" },
+  { value: "Dry", label: "Dry" },
+  { value: "Unknown", label: "Unknown" },
+];
+
+/** Costs still blank on a row, which keep the imported delivery Incomplete. */
+function missingCostLabels(row: StagedDeliveryRow): string[] {
+  if (row.truckOwnership === "Subcontracted") {
+    return row.totalExpenses == null ? ["subcontractor total"] : [];
+  }
+  const fields: Array<[keyof StagedDeliveryRow, string]> = [
+    ["dieselExpenses", "diesel"],
+    ["tollGateExpenses", "toll gate"],
+    ["driverAllowance", "driver allowance"],
+    ["driverDailyRate", "driver rate"],
+    ["helperAllowance", "helper allowance"],
+    ["helperDailyRate", "helper rate"],
+    ["otherExpenses", "other expenses"],
+  ];
+  const missing = fields.filter(([key]) => row[key] == null).map(([, label]) => label);
+  if (row.entryFees == null && row.dropoffs.some((stop) => stop.entryFee == null)) {
+    missing.push("entry fees");
+  }
+  return missing;
+}
+
+function formatPayAmount(value: number | null | undefined): string {
+  return value == null ? "?" : value.toLocaleString("en-PH", { maximumFractionDigits: 2 });
+}
+
 type FilterTab = "all" | "ready" | "attention" | "duplicate";
 
 interface ImportStep2ReviewProps {
@@ -219,7 +251,7 @@ export function ImportStep2Review({
           Ready to Import
           <span className="tab-count-badge">{readyCount}</span>
         </button>
-        {attentionCount > 0 ? (
+        {attentionCount > 0 || activeTab === "attention" ? (
           <button
             type="button"
             role="tab"
@@ -233,7 +265,7 @@ export function ImportStep2Review({
             <span className="tab-count-badge">{attentionCount}</span>
           </button>
         ) : null}
-        {duplicateCount > 0 ? (
+        {duplicateCount > 0 || activeTab === "duplicate" ? (
           <button
             type="button"
             role="tab"
@@ -455,6 +487,11 @@ export function ImportStep2Review({
                           <span>{row.issues.map((i) => i.message).join(", ")}</span>
                         </span>
                       ) : null}
+                      {row.status !== "duplicate" && missingCostLabels(row).length > 0 ? (
+                        <span className="import-row-incomplete-note">
+                          Incomplete: no {missingCostLabels(row).join(", ")}
+                        </span>
+                      ) : null}
                     </div>
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
@@ -575,29 +612,19 @@ export function ImportStep2Review({
                         onChange={(e) => updateRowField(row.id, "truckTemperature", e.target.value)}
                         style={{ width: "100%", textAlign: "center" }}
                       />
-                      <select
-                        aria-label="Truck storage classification"
+                      <RoundedSelect
                         value={row.storageClassification ?? "Unknown"}
-                        onChange={(e) =>
+                        options={STORAGE_CLASSIFICATION_OPTIONS}
+                        onChange={(val) =>
                           updateRowField(
                             row.id,
                             "storageClassification",
-                            e.target.value as StagedDeliveryRow["storageClassification"],
+                            val as StagedDeliveryRow["storageClassification"],
                           )
                         }
-                        style={{
-                          fontSize: "10px",
-                          padding: "1px 4px",
-                          borderRadius: "4px",
-                          border: row.temperatureUncertain ? "1px solid #dc2626" : "1px solid var(--color-border)",
-                          background: "transparent",
-                        }}
-                      >
-                        <option value="Freezer">Freezer</option>
-                        <option value="Chilled">Chilled</option>
-                        <option value="Dry">Dry</option>
-                        <option value="Unknown">Unknown</option>
-                      </select>
+                        ariaLabel="Truck storage classification"
+                        className={`import-table-select${row.temperatureUncertain ? " has-error" : ""}`}
+                      />
                     </div>
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>
@@ -623,7 +650,7 @@ export function ImportStep2Review({
                       className="import-table-input"
                       min="0"
                       value={row.dieselExpenses ?? ""}
-                      placeholder="Optional"
+                      placeholder={row.truckOwnership === "Subcontracted" ? "N/A" : "?"}
                       onChange={(e) =>
                         updateRowField(
                           row.id,
@@ -644,7 +671,7 @@ export function ImportStep2Review({
                       className="import-table-input"
                       min="0"
                       value={row.tollGateExpenses ?? ""}
-                      placeholder="Optional"
+                      placeholder={row.truckOwnership === "Subcontracted" ? "N/A" : "?"}
                       onChange={(e) =>
                         updateRowField(
                           row.id,
@@ -689,6 +716,15 @@ export function ImportStep2Review({
                         searchPlaceholder="Search or type helper..."
                         className="import-table-select"
                       />
+                      {row.truckOwnership !== "Subcontracted" ? (
+                        <span
+                          className="import-crew-pay"
+                          title="Driver (D) and helper (H) allowance + daily rate read from the sheet. ? means the cell was blank."
+                        >
+                          D {formatPayAmount(row.driverAllowance)} + {formatPayAmount(row.driverDailyRate)} · H{" "}
+                          {formatPayAmount(row.helperAllowance)} + {formatPayAmount(row.helperDailyRate)}
+                        </span>
+                      ) : null}
                     </div>
                   </td>
                   <td style={{ overflow: "hidden", verticalAlign: "top" }}>

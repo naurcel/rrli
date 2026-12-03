@@ -178,6 +178,40 @@ function cleanNumeric(val: unknown): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+const DASH_CELL = /^[-\u2013\u2014]+$/;
+const SECOND_TRIP_NOTE = /\b(2nd|second)\s*trip\b/i;
+
+/**
+ * Reads an expense cell. Daily trip reports write "-" for "nothing charged", and a
+ * second trip carries a "2ND TRIP" note where the shared costs would be. Both are a
+ * known zero. A truly blank cell stays unknown (null), never zero.
+ */
+function cleanAmount(val: unknown, options?: { noteMeansZero?: boolean }): number | null {
+  if (typeof val === "string") {
+    const text = val.trim();
+    if (DASH_CELL.test(text)) return 0;
+    if (options?.noteMeansZero && SECOND_TRIP_NOTE.test(text)) return 0;
+  }
+  return cleanNumeric(val);
+}
+
+/** A crew name cell: blank or "-" means no name was written. */
+function cleanCrewName(val: unknown): string {
+  const text = String(val ?? "").replace(/\s+/g, " ").trim();
+  return DASH_CELL.test(text) ? "" : text;
+}
+
+/** Splits a helper cell that lists more than one person (one per line, or "/" or "&"). */
+function splitCrewNames(val: unknown): string[] {
+  return String(val ?? "")
+    .split(/\r?\n|\/|&/)
+    .map((name) => cleanCrewName(name))
+    .filter(Boolean);
+}
+
+const TRUCK_TYPE_LIKE = /^(\d+\s*(t|w|wheeler)|10\s*w(heeler)?|wing\s*van|elf)$/i;
+const TEMPERATURE_LIKE = /^([+-]?\d+(\.\d+)?\s*(°\s*)?c?|dry|chilled|freezer|frozen|ambient)$/i;
+
 function normalizeDate(raw: string): string {
   const str = raw.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
@@ -559,19 +593,19 @@ export function parseDeliveryImportFromTable(
     const distance = distanceIdx >= 0 ? cleanNumeric(cols[distanceIdx]) ?? 50 : 50;
     const fuelRate = fuelRateIdx >= 0 ? cleanNumeric(cols[fuelRateIdx]) ?? 85.0 : 85.0;
     const rate = rateIdx >= 0 ? cleanNumeric(cols[rateIdx]) ?? 0 : 0;
-    const diesel = dieselIdx >= 0 ? cleanNumeric(cols[dieselIdx]) : null;
-    const tolls = tollIdx >= 0 ? cleanNumeric(cols[tollIdx]) : null;
-    const drvRate = driverRateIdx >= 0 ? cleanNumeric(cols[driverRateIdx]) : null;
-    const drvAllow = driverAllowIdx >= 0 ? cleanNumeric(cols[driverAllowIdx]) : null;
+    const diesel = dieselIdx >= 0 ? cleanAmount(cols[dieselIdx]) : null;
+    const tolls = tollIdx >= 0 ? cleanAmount(cols[tollIdx], { noteMeansZero: true }) : null;
+    const drvRate = driverRateIdx >= 0 ? cleanAmount(cols[driverRateIdx]) : null;
+    const drvAllow = driverAllowIdx >= 0 ? cleanAmount(cols[driverAllowIdx]) : null;
     const drvName = driverNameIdx >= 0 ? cols[driverNameIdx]?.trim() || null : null;
-    const hlpRate = helperRateIdx >= 0 ? cleanNumeric(cols[helperRateIdx]) : null;
-    const hlpAllow = helperAllowIdx >= 0 ? cleanNumeric(cols[helperAllowIdx]) : null;
+    const hlpRate = helperRateIdx >= 0 ? cleanAmount(cols[helperRateIdx]) : null;
+    const hlpAllow = helperAllowIdx >= 0 ? cleanAmount(cols[helperAllowIdx]) : null;
     const hlpName = helperNameIdx >= 0 ? cols[helperNameIdx]?.trim() || null : null;
-    const other = otherIdx >= 0 ? cleanNumeric(cols[otherIdx]) : null;
+    const other = otherIdx >= 0 ? cleanAmount(cols[otherIdx], { noteMeansZero: true }) : null;
     const totalExpVal = totalExpIdx >= 0 ? cleanNumeric(cols[totalExpIdx]) : null;
     const store = storeIdx >= 0 ? cols[storeIdx]?.trim() || "" : "";
     const area = areaIdx >= 0 ? cols[areaIdx]?.trim() || "" : "";
-    const fee = feeIdx >= 0 ? cleanNumeric(cols[feeIdx]) : null;
+    const fee = feeIdx >= 0 ? cleanAmount(cols[feeIdx], { noteMeansZero: true }) : null;
     const drops = dropoffCountIdx >= 0 ? Math.max(1, cleanNumeric(cols[dropoffCountIdx]) || 1) : 1;
 
     const truckType = normalizeTruckType(truckTypeIdx >= 0 ? cols[truckTypeIdx] : registeredTruck?.truckType);
@@ -916,6 +950,8 @@ export function parseDailyTripReportTable(
   let driverRateCol = 14;
   let helperAllowCol = 15;
   let helperRateCol = 16;
+  let driverNameCol = -1;
+  let helperNameCol = -1;
 
   function updateHeaderIndices(header: string[], nextRow?: unknown[]) {
     wbCol = header.findIndex((h) => h.includes("WAYBILL"));
@@ -947,17 +983,40 @@ export function parseDailyTripReportTable(
     fuelRateCol = header.findIndex((h) => h.includes("FUEL"));
     kmCol = header.findIndex((h) => h.includes("KM"));
 
-    if (nextRow && Array.isArray(nextRow)) {
-      const subHeader = nextRow.map((c) => String(c ?? "").toUpperCase().trim());
-      const dAllow = subHeader.findIndex((c, i) => c === "ALLOWANCE" && i < 15);
-      const dRate = subHeader.findIndex((c, i) => c.includes("RATE") && i < 16);
-      const hAllow = subHeader.findIndex((c, i) => c === "ALLOWANCE" && i >= 15);
-      const hRate = subHeader.findIndex((c, i) => c.includes("RATE") && i >= 16);
-      if (dAllow >= 0) driverAllowCol = dAllow;
-      if (dRate >= 0) driverRateCol = dRate;
-      if (hAllow >= 0) helperAllowCol = hAllow;
-      if (hRate >= 0) helperRateCol = hRate;
-    }
+    // DRIVER and HELPER each appear up to twice: once as the name column and once as a
+    // group label spanning ALLOWANCE and DAILY RATE on the row below. Tell them apart by
+    // what sits underneath, instead of by fixed positions (sheets with and without a
+    // WAYBILL or name column put them in different places).
+    driverNameCol = -1;
+    helperNameCol = -1;
+    const subHeader = Array.isArray(nextRow)
+      ? nextRow.map((c) => String(c ?? "").toUpperCase().replace(/\s+/g, " ").trim())
+      : [];
+    const assignCrewColumns = (label: "DRIVER" | "HELPER") => {
+      header.forEach((h, idx) => {
+        if (!(h === label || h === `${label} NAME` || h === `${label}S`)) return;
+        const below = [subHeader[idx] ?? "", subHeader[idx + 1] ?? ""];
+        const allowOffset = below.findIndex((c) => c.includes("ALLOWANCE"));
+        const rateOffset = below.findIndex((c) => c.includes("RATE"));
+        if (allowOffset >= 0 || rateOffset >= 0) {
+          const allowCol = allowOffset >= 0 ? idx + allowOffset : -1;
+          const payRateCol = rateOffset >= 0 ? idx + rateOffset : -1;
+          if (label === "DRIVER") {
+            driverAllowCol = allowCol;
+            driverRateCol = payRateCol;
+          } else {
+            helperAllowCol = allowCol;
+            helperRateCol = payRateCol;
+          }
+        } else if (label === "DRIVER") {
+          driverNameCol = idx;
+        } else {
+          helperNameCol = idx;
+        }
+      });
+    };
+    assignCrewColumns("DRIVER");
+    assignCrewColumns("HELPER");
   }
 
   const fleetTrucks = registeredTrucks && registeredTrucks.length > 0 ? registeredTrucks : getFleetTrucks();
@@ -975,7 +1034,12 @@ export function parseDailyTripReportTable(
       continue;
     }
 
-    if (rowText.includes("WAYBILL") && (rowText.includes("PLATE") || rowText.includes("CLIENT") || rowText.includes("TRUCK"))) {
+    // The header row names the plate column plus a client, store or waybill column.
+    // Some sheets have no WAYBILL column at all.
+    if (
+      rowText.includes("PLATE") &&
+      (rowText.includes("CLIENT") || rowText.includes("STORE") || rowText.includes("WAYBILL"))
+    ) {
       const header = row.map((c) => String(c ?? "").toUpperCase().replace(/\s+/g, " ").trim());
       updateHeaderIndices(header, rawRows[r + 1]);
       continue;
@@ -1012,25 +1076,43 @@ export function parseDailyTripReportTable(
 
     const effectiveWb = rawWb;
 
-    const rawTemp = tempCol >= 0 ? String(row[tempCol] ?? "").trim() : "";
+    let rawTemp = tempCol >= 0 ? String(row[tempCol] ?? "").trim() : "";
+    let rawTypeCell = truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "").trim() : "";
+    // Some sheets have the TRUCK TYPE and TRUCK TEMP values in each other's column.
+    if (TRUCK_TYPE_LIKE.test(rawTemp) && (!rawTypeCell || TEMPERATURE_LIKE.test(rawTypeCell))) {
+      [rawTemp, rawTypeCell] = [rawTypeCell, rawTemp];
+    }
     const temp = rawTemp ? normalizeTemperature(rawTemp) : ("" as TruckTemperature);
     const origin = originCol >= 0 ? String(row[originCol] ?? "").trim() || "Central Depot" : "Central Depot";
     const distance = kmCol >= 0 ? cleanNumeric(row[kmCol]) ?? 50 : 50;
     const fuelRate = fuelRateCol >= 0 ? cleanNumeric(row[fuelRateCol]) ?? 85.0 : 85.0;
 
     const revenue = rateCol >= 0 ? cleanNumeric(row[rateCol]) ?? 0 : 0;
-    const diesel = dieselCol >= 0 ? cleanNumeric(row[dieselCol]) : null;
-    const tolls = tollCol >= 0 ? cleanNumeric(row[tollCol]) : null;
+    const diesel = dieselCol >= 0 ? cleanAmount(row[dieselCol]) : null;
+    let tolls = tollCol >= 0 ? cleanAmount(row[tollCol], { noteMeansZero: true }) : null;
     const rawOtherText = otherCol >= 0 ? String(row[otherCol] ?? "").trim() : "";
-    const other = otherCol >= 0 ? cleanNumeric(row[otherCol]) : null;
-    const overallEntryFee = feeCol >= 0 ? cleanNumeric(row[feeCol]) : null;
+    let other = otherCol >= 0 ? cleanAmount(row[otherCol], { noteMeansZero: true }) : null;
+    let overallEntryFee = feeCol >= 0 ? cleanAmount(row[feeCol], { noteMeansZero: true }) : null;
     const isSecondTrip =
       /\b(2nd|second)\s*trip\b/i.test(rawOtherText) || /\b2nd\s*trip\b/i.test(rowText);
+    // A "2ND TRIP" note is usually one merged cell across TOLL GATE, OTHER EXPENSES and
+    // ENTRY FEES; the cells it covers read as blank. Those costs were charged on the
+    // first trip, so they are zero here rather than unknown.
+    const secondTripNoteInCosts = [tollCol, otherCol, feeCol].some(
+      (col) => col >= 0 && SECOND_TRIP_NOTE.test(String(row[col] ?? "")),
+    );
+    if (secondTripNoteInCosts) {
+      tolls ??= 0;
+      other ??= 0;
+      overallEntryFee ??= 0;
+    }
 
-    const drvAllow = driverAllowCol >= 0 ? cleanNumeric(row[driverAllowCol]) : null;
-    const drvRate = driverRateCol >= 0 ? cleanNumeric(row[driverRateCol]) : null;
-    const hlpAllow = helperAllowCol >= 0 ? cleanNumeric(row[helperAllowCol]) : null;
-    const hlpRate = helperRateCol >= 0 ? cleanNumeric(row[helperRateCol]) : null;
+    const drvAllow = driverAllowCol >= 0 ? cleanAmount(row[driverAllowCol]) : null;
+    const drvRate = driverRateCol >= 0 ? cleanAmount(row[driverRateCol]) : null;
+    const hlpAllow = helperAllowCol >= 0 ? cleanAmount(row[helperAllowCol]) : null;
+    const hlpRate = helperRateCol >= 0 ? cleanAmount(row[helperRateCol]) : null;
+    const sheetDriverName = driverNameCol >= 0 ? cleanCrewName(row[driverNameCol]) : "";
+    const sheetHelperNames = helperNameCol >= 0 ? splitCrewNames(row[helperNameCol]) : [];
 
     // Toll Plaza Breakdown notes from columns after KM
     const tollStartCol = Math.max(kmCol + 1, 23);
@@ -1056,10 +1138,10 @@ export function parseDailyTripReportTable(
     }));
 
     const totalExpVal = totalExpCol >= 0 ? cleanNumeric(row[totalExpCol]) : null;
-    const truckType = normalizeTruckType(truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "") : undefined);
+    const truckType = normalizeTruckType(truckTypeCol >= 0 ? rawTypeCell : undefined);
 
     const rawOwnership = ownershipCol >= 0 ? String(row[ownershipCol] ?? "").trim() : "";
-    const rawTruckType = truckTypeCol >= 0 ? String(row[truckTypeCol] ?? "").trim() : "";
+    const rawTruckType = rawTypeCell;
     const plateCellAddress =
       worksheet && plateCol >= 0 ? XLSX.utils.encode_cell({ r, c: plateCol }) : null;
     const plateHighlight =
@@ -1146,7 +1228,14 @@ export function parseDailyTripReportTable(
       temperatureUncertain,
       isSecondTrip,
       tripNumber: isSecondTrip ? 2 : 1,
-      notes: isSecondTrip ? "2nd Trip" : null,
+      notes:
+        [
+          isSecondTrip ? "2nd Trip" : "",
+          // Imports carry one helper; a second one listed on the sheet is kept in the notes.
+          sheetHelperNames.length > 1 ? `Also on the sheet as helper: ${sheetHelperNames.slice(1).join(", ")}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || null,
       origin,
       distanceKm: distance,
       fuelRate,
@@ -1157,10 +1246,10 @@ export function parseDailyTripReportTable(
       tollGateBreakdown,
       driverDailyRate: truckOwnership === "Subcontracted" ? null : drvRate,
       driverAllowance: truckOwnership === "Subcontracted" ? null : drvAllow,
-      driverName: regTruck?.driverName || "Unknown Driver",
+      driverName: sheetDriverName || regTruck?.driverName || "Unknown Driver",
       helperDailyRate: truckOwnership === "Subcontracted" ? null : hlpRate,
       helperAllowance: truckOwnership === "Subcontracted" ? null : hlpAllow,
-      helperName: regTruck?.helperName || "Unknown Helper",
+      helperName: sheetHelperNames[0] || regTruck?.helperName || "Unknown Helper",
       otherExpenses: other,
       entryFees: overallEntryFee,
       dropoffs,

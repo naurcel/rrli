@@ -209,7 +209,7 @@ export function ImportStep3Confirm({
                 ) : (
                   paginatedReadyRows.map((row, idx) => {
                     const revenue = row.deliveryRate ?? 0;
-                    // Unknown amounts are shown as Unknown, never as ₱0.00.
+                    // Missing amounts are shown as Incomplete, never as ₱0.00.
                     const totalExp = row.expectedCompletionStatus === "Incomplete" ? null : row.totalExpenses;
                     const netProfit = totalExp == null ? null : revenue - totalExp;
                     const rowNum = (previewPage - 1) * previewPageSize + idx + 1;
@@ -251,10 +251,10 @@ export function ImportStep3Confirm({
                           {formatPeso(revenue)}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: "var(--color-text-muted)" }}>
-                          {totalExp == null ? "Unknown" : formatPeso(totalExp)}
+                          {totalExp == null ? "Incomplete" : formatPeso(totalExp)}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: netProfit == null ? "var(--color-text-muted)" : netProfit >= 0 ? "#10b981" : "#ef4444" }}>
-                          {netProfit == null ? "Unknown" : formatPeso(netProfit)}
+                          {netProfit == null ? "Incomplete" : formatPeso(netProfit)}
                         </td>
                         <td style={{ fontSize: "12px" }}>
                           {row.dropoffs.length > 0 ? (

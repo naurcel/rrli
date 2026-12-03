@@ -34,6 +34,19 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 type ImportStep = 1 | 2 | 3 | 4;
 type FilterTab = "all" | "ready" | "attention" | "duplicate";
 
+const TAB_STATUS: Record<Exclude<FilterTab, "all">, StagedDeliveryRow["status"]> = {
+  ready: "ready",
+  attention: "needs_attention",
+  duplicate: "duplicate",
+};
+
+/** IDs of the rows a status tab shows, or null for the All tab. */
+function rowIdsForTab(tab: FilterTab, rows: readonly StagedDeliveryRow[]): ReadonlySet<string> | null {
+  if (tab === "all") return null;
+  const status = TAB_STATUS[tab];
+  return new Set(rows.filter((row) => row.status === status).map((row) => row.id));
+}
+
 export function DeliveryExcelImportClient({
   actorRoleLabel: _actorRoleLabel,
   actorFullName: _actorFullName,
@@ -53,6 +66,9 @@ export function DeliveryExcelImportClient({
     () => new Map(),
   );
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  // Rows shown by a status tab are fixed when the tab is opened, so fixing a row
+  // does not make it vanish mid-edit; its status badge updates in place instead.
+  const [tabRowIds, setTabRowIds] = useState<ReadonlySet<string> | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -162,6 +178,7 @@ export function DeliveryExcelImportClient({
       }
 
       setStagedRows(result.rows);
+      setTabRowIds(rowIdsForTab(activeTab, result.rows));
       setStep(2);
       toast.success("Spreadsheet parsed", {
         description: `Loaded ${result.rows.length} trips (${result.readyCount} ready for import).`,
@@ -190,6 +207,7 @@ export function DeliveryExcelImportClient({
       }
 
       setStagedRows(result.rows);
+      setTabRowIds(rowIdsForTab(activeTab, result.rows));
       setStep(2);
       toast.success("Excel workbook parsed", {
         description: `Loaded ${result.rows.length} trips (${result.readyCount} ready for import).`,
@@ -439,9 +457,7 @@ export function DeliveryExcelImportClient({
   const visibleRows = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
     return stagedRows.filter((r) => {
-      if (activeTab === "ready" && r.status !== "ready") return false;
-      if (activeTab === "attention" && r.status !== "needs_attention") return false;
-      if (activeTab === "duplicate" && r.status !== "duplicate") return false;
+      if (activeTab !== "all" && !(tabRowIds ?? rowIdsForTab(activeTab, stagedRows))?.has(r.id)) return false;
 
       if (q) {
         const matchesWb = r.waybillNumber.toLowerCase().includes(q);
@@ -453,7 +469,12 @@ export function DeliveryExcelImportClient({
 
       return true;
     });
-  }, [stagedRows, activeTab, deferredSearchQuery]);
+  }, [stagedRows, activeTab, tabRowIds, deferredSearchQuery]);
+
+  function changeActiveTab(tab: FilterTab) {
+    setActiveTab(tab);
+    setTabRowIds(rowIdsForTab(tab, stagedRows));
+  }
 
   const {
     readyRows,
@@ -755,6 +776,7 @@ export function DeliveryExcelImportClient({
     setErrorMessage(null);
     setImportResult(null);
     setActiveTab("all");
+    setTabRowIds(null);
     setSearchQuery("");
     setPreviewSearch("");
     setPreviewPage(1);
@@ -813,7 +835,7 @@ export function DeliveryExcelImportClient({
           attentionCount={attentionCount}
           duplicateCount={duplicateCount}
           activeTab={activeTab}
-          onActiveTabChange={setActiveTab}
+          onActiveTabChange={changeActiveTab}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onAutoGenerateMissingWaybills={autoGenerateMissingWaybills}
