@@ -27,7 +27,7 @@ Internal identifiers still use older names (`deliveryRate`, `netIncome`, `backda
 3. **Progressive entry:** client, crew, origin, locations, revenue, and expenses may be filled in later. The database allows `client_id`, `waybill_number`, and `origin` to be null and `delivery_rate` to be 0.
 4. **Locations:** each location stores a name, an address/area, and a numeric `dropoffCount` (minimum 1). Total drop-offs = Σ `dropoffCount` (`getTripTotalDropoffs`). No individual stop records are created.
 5. **Additional charges are revenue** (RRLI decision, 2026-12-04). `delivery_rate` stores the delivery's total revenue (base rate + additional charges), so every revenue, net income and margin calculation includes them; `additional_charges` records how much of that total is additional charges so forms can show the two apart.
-6. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete and stay visible as records (All and Cancelled filters, Trip Ledger), but they are **excluded from every financial calculation and total** (SRS v2.1 Clarifications 3 and 6). Anyone with `deliveries:edit` may cancel or restore a delivery; cancelling is a status change, not deletion.
+6. **Cancelled deliveries** (`deliveryStatus = "cancelled"`) are never flagged incomplete and stay visible as records (All and Cancelled filters, Trip Ledger), and they **count in every financial calculation and total** with their recorded revenue (which may be ₱0) and expenses. They need no POD, but an unknown amount still keeps them out until resolved. This is the owner's 2026-12-04 decision and replaces SRS v2.1 Clarifications 3 and 6. Trip counts on the dashboard still leave them out. Anyone with `deliveries:edit` may cancel or restore a delivery; cancelling is a status change, not deletion.
 
 ## 3. Trucks
 
@@ -78,7 +78,7 @@ Every delivery has the same eight expense fields (`EXPENSE_KEYS`): `dieselExpens
 
 Supporting documents are optional.
 
-A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries are never counted.
+A delivery is counted in aggregate revenue, expense, and profit totals only if `isDeliveryFinanciallyComplete` is true: it has no incomplete issues, a positive rate, known total expenses and net profit, no unknown expense or entry-fee statuses, and no integrity issues. Cancelled deliveries skip the POD and positive-rate checks (revenue may be ₱0) but still need every amount known.
 
 ## 7. Recording Windows and Backdating Requests
 
@@ -119,5 +119,5 @@ Dates use Philippine (Manila) time and the Philippine holiday calendar in `src/f
 | Trip expenses | Σ the eight expense fields, `null` if any is unknown |
 | Delivery net profit | Revenue − trip expenses |
 | Profit margin | Net profit ÷ revenue × 100; `null` when revenue is 0 or net profit is null |
-| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized**, non-cancelled trips. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
+| Truck profitability | Σ revenue and Σ trip expenses of that plate's **finalized** trips, cancelled ones included. Company finance entries are never allocated to trucks. Unfinalized revenue is shown separately as "+ ₱X pending". |
 | Dashboard totals | See [12 — Reporting & Calculations](./12-reporting-and-calculations.md) §2. Revenue includes Incoming company finance entries; expenses include Outgoing entries. |

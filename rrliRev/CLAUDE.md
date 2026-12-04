@@ -25,7 +25,7 @@ There is no ESLint configuration. **Never run `npm run db:refresh`** unless `.en
 2. **Deliveries:** one delivery = one trip. Importing an unregistered plate auto-registers the truck.
 3. **Crew:** unique `employeeCode`; display `Name [Employee ID] · Role`; exactly 1 driver + 1–2 helpers; drivers may be helpers; no duplicate person within one delivery. Same-day assignments across deliveries are allowed. Rates are entered manually. An employee assigned to any delivery cannot be deleted; deactivate them instead, so trip history keeps its crew.
 4. **Expenses:** eight fields, each known, `unknown`, or `not_applicable`. Subcontracted trucks store their single total in `otherExpenses`.
-5. **Financial integrity:** never silently zero an unknown expense. Unknown → total `null` → delivery `incomplete` → excluded from all totals (incomplete includes missing POD).
+5. **Financial integrity:** never silently zero an unknown expense. Unknown → total `null` → delivery `incomplete` → excluded from all totals (incomplete includes missing POD). Cancelled deliveries count with their recorded amounts (revenue may be ₱0) and need no POD.
 6. **Company finance** (`/finance`): single-amount Incoming/Outgoing entries. No finance import. The dashboard adds Incoming entries to revenue and Outgoing entries to expenses.
 7. **Recording windows:** deliveries 3 Philippine working days (`deliveries:edit`), finance 2 working days (`finance:manage`). Nothing before 2024-01-01. Older dates need an Admin-approved backdating request. View-only roles cannot see or call the request APIs.
 8. **Truck profitability** uses only that truck's finalized trips; never company finance entries.

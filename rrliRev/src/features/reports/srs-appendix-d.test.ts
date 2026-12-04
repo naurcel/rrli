@@ -2,7 +2,7 @@
  * SRS Appendix D: sample computation (period December 1 to 4, 2026).
  * Every figure the SRS hand-calculates is checked here against the system's own functions,
  * plus the SRS v2.1 amendments that affect the sample (upload-only POD, automatic
- * finalization, cancelled deliveries excluded from every total).
+ * finalization; cancelled deliveries count since the owner's 2026-12-04 decision).
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -166,24 +166,25 @@ test("Appendix D (v2.1): WB-004 finalizes automatically once its POD is uploaded
   assert.deepEqual([dashboard.deliveryRevenue, dashboard.deliveryExpenses], [27000 + 6500, 15150 + 3950]);
 });
 
-test("Appendix D (v2.1): a cancelled delivery stays listed but adds nothing to any total", () => {
+test("a cancelled delivery stays listed and counts in every total (owner decision 2026-12-04)", () => {
+  // WB-002 again, cancelled: revenue 8,000, expenses 4,350, net 3,650.
   const cancelled = { ...WB002, id: "d6", waybillNumber: "WB-006", deliveryStatus: "Cancelled" };
   const withCancelled = [...trips, cancelled];
   assert.equal(isDeliveryIncomplete(cancelled), false, "Cancelled is not flagged incomplete");
-  assert.equal(isDeliveryFinanciallyComplete(cancelled), false);
+  assert.equal(isDeliveryFinanciallyComplete(cancelled), true);
 
   const dashboard = calculateDashboardTotals(withCancelled, companyEntries);
-  assert.deepEqual([dashboard.totalRevenue, dashboard.totalExpenses, dashboard.companyNetProfit], [29000, 19650, 9350]);
-  assert.equal(dashboard.totalTrips, 5, "Recorded deliveries count every delivery that is not cancelled");
+  assert.deepEqual([dashboard.totalRevenue, dashboard.totalExpenses, dashboard.companyNetProfit], [37000, 24000, 13000]);
+  assert.equal(dashboard.totalTrips, 5, "The trip count still leaves cancelled deliveries out");
   assert.equal(dashboard.cancelledCount, 1);
 
   const ledger = processReport(withCancelled, DEFAULT_TRIP_LEDGER_TEMPLATE, company);
   assert.equal(ledger.rows.length, 6, "The cancelled delivery is still visible in the Trip Ledger");
   for (const template of [DEFAULT_PROFITABILITY_TEMPLATE, DEFAULT_REVENUE_TEMPLATE, DEFAULT_TRIP_LEDGER_TEMPLATE]) {
     const report = processReport(withCancelled, template, company);
-    assert.deepEqual([report.totals.grossEarnings, report.totals.totalExpenses, report.totals.netProfit], [27000, 15150, 11850], template.name);
-    assert.deepEqual([report.totals.totalInflow, report.totals.totalOutflow, report.totals.companyNetProfit], [29000, 19650, 9350], template.name);
+    assert.deepEqual([report.totals.grossEarnings, report.totals.totalExpenses, report.totals.netProfit], [35000, 19500, 15500], template.name);
+    assert.deepEqual([report.totals.totalInflow, report.totals.totalOutflow, report.totals.companyNetProfit], [37000, 24000, 13000], template.name);
   }
   const trucks = summarizeTruckProfitability(withCancelled);
-  assert.equal(trucks.find((t) => t.plateNumber === "TRK-A")?.completedTrips, 2);
+  assert.equal(trucks.find((t) => t.plateNumber === "TRK-A")?.completedTrips, 3);
 });

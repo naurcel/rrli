@@ -29,7 +29,7 @@ Profit    = Revenue − Expenses
 Margin    = Profit ÷ Revenue × 100   (null when Revenue = 0)
 ```
 
-- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete and cancelled deliveries are excluded. Every report total (Revenue, Expense, Profitability, Activity, Trip Ledger, Daily Trip Report) uses this same check, so a trip missing a POD on any Location is listed as Incomplete and left out of totals.
+- "Financially complete" = `isDeliveryFinanciallyComplete` (see [06](./06-business-rules.md) §6). Incomplete deliveries are excluded; cancelled deliveries count once every amount is known. Every report total (Revenue, Expense, Profitability, Activity, Trip Ledger, Daily Trip Report) uses this same check, so a trip missing a POD on any Location is listed as Incomplete and left out of totals.
 - When the date range contains no deliveries, the delivery part falls back to the server summary (`persistedSummary`).
 - **Top Client:** the client with the highest revenue (`calculateTopClient`).
 - The "total stops" figure on the dashboard counts location rows (`dropoffs.length`), not Σ `dropoffCount`.

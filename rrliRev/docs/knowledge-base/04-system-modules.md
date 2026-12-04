@@ -84,7 +84,7 @@ A 4-step wizard: upload, review, confirm, results.
 ## 6. Trucks, Crew & Profitability (`/truck-profitability`, `/truck-profitability/[plate]`)
 
 - Sections: **Owned Trucks** (grid or list), **Subcontracted Trucks**, and **Crew** (drivers and helpers, add, edit, deactivate, delete). Each table shows 10 per page.
-- Truck profitability counts only finalized, non-cancelled trips of that plate; company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
+- Truck profitability counts only finalized trips of that plate (cancelled trips with known amounts included); company finance entries are never allocated to trucks. Revenue of unfinalized trips is shown separately as a "+ ₱X pending" indicator.
 - Truck detail page: specifications, photo, storage classification, trip history (10 per page).
 - Truck deletion: Admin/Superadmin only. Crew deletion: anyone with `profitability:manage` (Admin, Operations).
 

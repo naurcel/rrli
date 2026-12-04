@@ -303,15 +303,17 @@ export function isDeliveryIncomplete(delivery: DeliveryTripRecord): boolean {
 
 /**
  * Checks whether a delivery is eligible for aggregate financial calculations.
- * Cancelled trips are never included (SRS v2.1 Clarifications 3 and 6): they stay
- * visible as records but contribute nothing to revenue, expenses, profit or margin.
- * Any incomplete delivery (missing POD or unknown amounts) is excluded until resolved.
+ * Cancelled trips count too (owner decision 2026-12-04, replacing SRS v2.1 Clarifications
+ * 3 and 6): their recorded revenue (which may be ₱0) and expenses enter every total. They
+ * need no POD, but an unknown amount still keeps them out until it is resolved.
+ * Any other incomplete delivery (missing POD or unknown amounts) is excluded until resolved.
  */
 export function isDeliveryFinanciallyComplete(delivery: DeliveryTripRecord): boolean {
-  if (isDeliveryCancelled(delivery)) return false;
-  if (isDeliveryIncomplete(delivery)) return false;
+  const cancelled = isDeliveryCancelled(delivery);
+  if (!cancelled && isDeliveryIncomplete(delivery)) return false;
 
-  if (delivery.deliveryRate == null || delivery.deliveryRate <= 0) return false;
+  if (delivery.deliveryRate == null || delivery.deliveryRate < 0) return false;
+  if (!cancelled && delivery.deliveryRate === 0) return false;
   if (delivery.totalExpenses == null || !Number.isFinite(delivery.totalExpenses)) return false;
   if (delivery.netIncome == null || !Number.isFinite(delivery.netIncome)) return false;
 

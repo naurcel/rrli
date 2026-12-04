@@ -41,7 +41,8 @@ export type DashboardTotals = {
 
 /**
  * Dashboard money totals and counts for the selected period (SRS FR-062 to FR-068,
- * Appendix D.5). Only finalized deliveries contribute money; cancelled ones never do.
+ * Appendix D.5). Only finalized deliveries contribute money; cancelled ones count when
+ * every amount is known (owner decision 2026-12-04).
  */
 export function calculateDashboardTotals(
   deliveries: readonly DeliveryTripRecord[],
