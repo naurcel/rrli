@@ -98,7 +98,8 @@ export function DashboardTopTrucks({
               <div>
                 <strong>{truck.plate_number}</strong>
                 <span>
-                  {truck.deliveries} completed trip{truck.deliveries === 1 ? "" : "s"}
+                  {truck.deliveries} trip{truck.deliveries === 1 ? "" : "s"}
+                  {truck.cancelled_deliveries ? ` (${truck.cancelled_deliveries} cancelled)` : ""}
                   {truckRankingMetric === "profitMargin" || truckRankingMetric === "expenses"
                     ? ` · ${formatPeso(truck.net_income)} net profit`
                     : ` · ${formatPercent(truck.profit_margin)} margin`}

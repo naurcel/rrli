@@ -30,6 +30,7 @@ import {
 import { useFleetTruckMeta } from "@/components/use-fleet-truck-meta";
 import {
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   isDeliveryIncomplete,
   summarizeTruckProfitability,
@@ -187,6 +188,13 @@ export default function TruckProfilePage({
     () => truckTrips.filter(isDeliveryFinanciallyComplete).length,
     [truckTrips],
   );
+
+  // Cancelled trips count in the totals; say how many so the numbers read right.
+  const finalizedCancelledCount = useMemo(
+    () => truckTrips.filter((trip) => isDeliveryCancelled(trip) && isDeliveryFinanciallyComplete(trip)).length,
+    [truckTrips],
+  );
+  const recordedCancelledCount = useMemo(() => truckTrips.filter(isDeliveryCancelled).length, [truckTrips]);
 
   const pendingRevenue = useMemo(
     () =>
@@ -665,8 +673,8 @@ export default function TruckProfilePage({
                     className={`stat-meta ${finalizedTripsCount > 0 ? "positive" : ""}`}
                   >
                     {finalizedTripsCount > 0
-                      ? `${finalizedTripsCount} completed ${finalizedTripsCount === 1 ? "trip" : "trips"} · ${activeTruck.totalStoresServed} drop-offs`
-                      : `${activeTruck.completedTrips} trips recorded`}
+                      ? `${finalizedTripsCount} counted ${finalizedTripsCount === 1 ? "trip" : "trips"}${finalizedCancelledCount ? ` (${finalizedCancelledCount} cancelled)` : ""} · ${activeTruck.totalStoresServed} drop-offs`
+                      : `${activeTruck.completedTrips} trips recorded${recordedCancelledCount ? ` (${recordedCancelledCount} cancelled)` : ""}`}
                   </span>
                   {pendingRevenue > 0 ? (
                     <span
@@ -988,8 +996,8 @@ export default function TruckProfilePage({
                       <span>{activeTruck.truckType}</span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--color-text-muted)" }}>Completed Deliveries: </span>
-                      <span>{activeTruck.completedTrips}</span>
+                      <span style={{ color: "var(--color-text-muted)" }}>Recorded Deliveries: </span>
+                      <span>{activeTruck.completedTrips}{recordedCancelledCount ? ` (${recordedCancelledCount} cancelled)` : ""}</span>
                     </div>
                   </div>
 

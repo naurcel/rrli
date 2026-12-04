@@ -767,7 +767,7 @@ function DeliveryDetailsPageContent({
         {
           description: isCancelled
             ? "This delivery is active again and will be checked for missing items."
-            : "Kept as a record, excluded from all financial totals, and no longer flagged as incomplete.",
+            : "Its revenue and expenses still count in the totals. It no longer needs a POD and is not flagged as incomplete.",
         },
       );
     } catch {
@@ -940,7 +940,7 @@ function DeliveryDetailsPageContent({
                 title={
                   isCancelled
                     ? "Restore delivery from Cancelled status"
-                    : "Mark delivery as Cancelled (kept as a record, excluded from financial totals)"
+                    : "Mark delivery as Cancelled (its revenue and expenses still count in the totals)"
                 }
                 style={
                   isCancelled

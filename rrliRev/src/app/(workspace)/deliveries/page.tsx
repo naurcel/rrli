@@ -735,6 +735,7 @@ export default function DeliveriesPage() {
     return {
       totalTrips,
       finalizedCount: financiallyCompleteCount,
+      finalizedCancelledCount: financiallyComplete.filter(isDeliveryCancelled).length,
       incompleteCount,
       financiallyCompleteCount,
       financiallyIncompleteCount,

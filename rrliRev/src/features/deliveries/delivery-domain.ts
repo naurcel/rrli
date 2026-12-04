@@ -139,6 +139,8 @@ export type TruckProfitabilitySummary = {
   plateNumber: string;
   truckType: TruckType;
   completedTrips: number;
+  /** How many of completedTrips are cancelled deliveries (they count; shown so users can tell). */
+  cancelledTrips: number;
   totalStoresServed: number;
   totalDistanceKm: number;
   totalEarnings: number;
@@ -739,6 +741,7 @@ export function summarizeTruckProfitability(
         plateNumber: trip.plateNumber,
         truckType: trip.truckType,
         completedTrips: 1,
+        cancelledTrips: isDeliveryCancelled(trip) ? 1 : 0,
         totalStoresServed: getTripTotalDropoffs(trip.dropoffs),
         totalDistanceKm: trip.distanceKm,
         totalEarnings: effectiveRate,
@@ -758,6 +761,7 @@ export function summarizeTruckProfitability(
       byPlate.set(plateKey, {
         ...existing,
         completedTrips: existing.completedTrips + 1,
+        cancelledTrips: existing.cancelledTrips + (isDeliveryCancelled(trip) ? 1 : 0),
         totalStoresServed: existing.totalStoresServed + getTripTotalDropoffs(trip.dropoffs),
         totalDistanceKm: existing.totalDistanceKm + trip.distanceKm,
         totalEarnings,

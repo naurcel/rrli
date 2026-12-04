@@ -22,6 +22,8 @@ export type DashboardTopClientData = {
   name: string;
   revenue: number;
   tripCount: number;
+  /** How many of tripCount are cancelled deliveries. */
+  cancelledTripCount?: number;
   isTied: boolean;
 };
 
@@ -99,6 +101,7 @@ export function DashboardSummaryCards({
         <>
           <CompactMoney value={topClientData.revenue} /> revenue · {topClientData.tripCount}{" "}
           {topClientData.tripCount === 1 ? "trip" : "trips"}
+          {topClientData.cancelledTripCount ? ` (${topClientData.cancelledTripCount} cancelled)` : ""}
         </>
       )
     ) : (

@@ -32,6 +32,8 @@ export type FinancialBreakdownModalProps = {
     helperTotal: number;
     otherExpenses: number;
     finalizedCount: number;
+    /** How many of finalizedCount are cancelled deliveries. */
+    finalizedCancelledCount?: number;
     incompleteCount: number;
     totalTrips: number;
     totalStops: number;
@@ -57,6 +59,8 @@ export function FinancialBreakdownModal({
 }: FinancialBreakdownModalProps) {
   const headingId = useId();
   const [hoveredSliceId, setHoveredSliceId] = useState<string | null>(null);
+  // Cancelled deliveries count in the totals; say how many so the numbers read right.
+  const cancelledNote = kpiBreakdown.finalizedCancelledCount ? ` (${kpiBreakdown.finalizedCancelledCount} cancelled)` : "";
   const [showAllClients, setShowAllClients] = useState(false);
   const [clientSearchQuery, setClientSearchQuery] = useState("");
 
@@ -416,7 +420,7 @@ export function FinancialBreakdownModal({
                         color: "var(--color-text-muted)",
                       }}
                     >
-                      {kpiBreakdown.finalizedCount} Verified Trips
+                      {kpiBreakdown.finalizedCount} Counted Trips{cancelledNote}
                     </span>
                   </div>
 
@@ -631,7 +635,7 @@ export function FinancialBreakdownModal({
                     <CompactMoney amount={summary.rateTotal} />
                   </strong>
                   <span style={{ fontSize: "10.5px", color: "var(--color-text-secondary)" }}>
-                    Agreed billing · {kpiBreakdown.finalizedCount} {kpiBreakdown.finalizedCount === 1 ? "trip" : "trips"}
+                    Agreed billing · {kpiBreakdown.finalizedCount} {kpiBreakdown.finalizedCount === 1 ? "trip" : "trips"}{cancelledNote}
                   </span>
                 </div>
 
@@ -670,7 +674,7 @@ export function FinancialBreakdownModal({
                   </strong>
                   <span style={{ fontSize: "10.5px", color: "var(--color-text-secondary)" }}>
                     {kpiBreakdown.totalTrips > 0
-                      ? `${((kpiBreakdown.finalizedCount / kpiBreakdown.totalTrips) * 100).toFixed(1)}% completed`
+                      ? `${((kpiBreakdown.finalizedCount / kpiBreakdown.totalTrips) * 100).toFixed(1)}% counted${cancelledNote}`
                       : "Completed records"}
                   </span>
                 </div>
@@ -1210,8 +1214,8 @@ export function FinancialBreakdownModal({
                       alignItems: "center",
                     }}
                   >
-                    <span>Completed Trip Volume</span>
-                    <strong style={{ color: "var(--color-text-primary)" }}>{kpiBreakdown.finalizedCount} trips</strong>
+                    <span>Counted Trip Volume</span>
+                    <strong style={{ color: "var(--color-text-primary)" }}>{kpiBreakdown.finalizedCount} trips{cancelledNote}</strong>
                   </div>
                 </div>
               </div>

@@ -16,7 +16,7 @@ import {
 import type { CompanyExpense } from "../finance/company-expense-domain.ts";
 
 export type DashboardTotals = {
-  /** Finalized delivery revenue (cancelled and incomplete deliveries excluded). */
+  /** Finalized delivery revenue (incomplete deliveries excluded; cancelled ones with known amounts included). */
   deliveryRevenue: number;
   /** Expenses of finalized deliveries. */
   deliveryExpenses: number;
@@ -30,12 +30,14 @@ export type DashboardTotals = {
   totalExpenses: number;
   companyNetProfit: number;
   companyProfitMargin: number | null;
-  /** Recorded deliveries in the period: every delivery that is not cancelled (FR-062). */
+  /** Recorded deliveries in the period, cancelled ones included (owner decision 2026-12-04). */
   totalTrips: number;
   completedCount: number;
   incompleteCount: number;
   cancelledCount: number;
   finalizedCount: number;
+  /** How many of finalizedCount are cancelled deliveries. */
+  finalizedCancelledCount: number;
   totalStops: number;
 };
 
@@ -72,11 +74,12 @@ export function calculateDashboardTotals(
     totalExpenses,
     companyNetProfit,
     companyProfitMargin: totalRevenue > 0 ? (companyNetProfit / totalRevenue) * 100 : null,
-    totalTrips: active.length,
+    totalTrips: deliveries.length,
     completedCount: active.length - incompleteCount,
     incompleteCount,
     cancelledCount: deliveries.length - active.length,
     finalizedCount: finalized.length,
+    finalizedCancelledCount: finalized.filter(isDeliveryCancelled).length,
     totalStops: active.reduce((sum, item) => sum + item.dropoffs.length, 0),
   };
 }
@@ -85,6 +88,8 @@ export type TopClientSummary = {
   name: string;
   revenue: number;
   tripCount: number;
+  /** How many of tripCount are cancelled deliveries. */
+  cancelledTripCount: number;
   isTied: boolean;
   tiedCount: number;
   allNames: string;
@@ -98,7 +103,7 @@ export type TopClientSummary = {
 export function calculateTopClient(
   deliveries: readonly DeliveryTripRecord[],
 ): TopClientSummary {
-  const clientRevenueMap = new Map<string, { totalRevenue: number; tripCount: number }>();
+  const clientRevenueMap = new Map<string, { totalRevenue: number; tripCount: number; cancelledTripCount: number }>();
 
   for (const trip of deliveries) {
     if (
@@ -107,9 +112,10 @@ export function calculateTopClient(
       trip.deliveryRate > 0
     ) {
       const clientName = trip.clientName?.trim() || "Unknown Client";
-      const existing = clientRevenueMap.get(clientName) ?? { totalRevenue: 0, tripCount: 0 };
+      const existing = clientRevenueMap.get(clientName) ?? { totalRevenue: 0, tripCount: 0, cancelledTripCount: 0 };
       existing.totalRevenue += trip.deliveryRate;
       existing.tripCount += 1;
+      if (isDeliveryCancelled(trip)) existing.cancelledTripCount += 1;
       clientRevenueMap.set(clientName, existing);
     }
   }
@@ -119,6 +125,7 @@ export function calculateTopClient(
       name: "None",
       revenue: 0,
       tripCount: 0,
+      cancelledTripCount: 0,
       isTied: false,
       tiedCount: 0,
       allNames: "None",
@@ -141,6 +148,7 @@ export function calculateTopClient(
       name: topClients[0].name,
       revenue: topClients[0].totalRevenue,
       tripCount: topClients[0].tripCount,
+      cancelledTripCount: topClients[0].cancelledTripCount,
       isTied: false,
       tiedCount: 1,
       allNames: topClients[0].name,
@@ -157,6 +165,7 @@ export function calculateTopClient(
     name: displayNames,
     revenue: maxRevenue,
     tripCount: totalTrips,
+    cancelledTripCount: topClients.reduce((sum, c) => sum + c.cancelledTripCount, 0),
     isTied: true,
     tiedCount: topClients.length,
     allNames: names.join(", "),
@@ -294,6 +303,8 @@ export type FinancialTimeSeriesPoint = {
   expenses: number;
   profit: number;
   tripCount: number;
+  /** How many of tripCount are cancelled deliveries. */
+  cancelledTripCount: number;
 };
 
 function dateKey(date: Date): string {
@@ -330,7 +341,7 @@ export function buildFinancialTimeSeries(
 ): FinancialTimeSeriesPoint[] {
   const deliveryAggregates = new Map<
     string,
-    { revenue: number; deliveryExpenses: number; tripCount: number }
+    { revenue: number; deliveryExpenses: number; tripCount: number; cancelledTripCount: number }
   >();
 
   deliveries.forEach((trip) => {
@@ -339,10 +350,12 @@ export function buildFinancialTimeSeries(
         revenue: 0,
         deliveryExpenses: 0,
         tripCount: 0,
+        cancelledTripCount: 0,
       };
       existing.revenue += trip.deliveryRate ?? 0;
       existing.deliveryExpenses += trip.totalExpenses ?? 0;
       existing.tripCount += 1;
+      if (isDeliveryCancelled(trip)) existing.cancelledTripCount += 1;
       deliveryAggregates.set(trip.deliveryDate, existing);
     }
   });
@@ -368,6 +381,7 @@ export function buildFinancialTimeSeries(
       revenue: 0,
       deliveryExpenses: 0,
       tripCount: 0,
+      cancelledTripCount: 0,
     };
     const compInc = companyIncomeAggregates.get(date) ?? 0;
     const compExp = companyExpenseAggregates.get(date) ?? 0;
@@ -381,6 +395,7 @@ export function buildFinancialTimeSeries(
       expenses: totalExp,
       profit: totalRev - totalExp,
       tripCount: deliv.tripCount,
+      cancelledTripCount: deliv.cancelledTripCount,
     };
   };
 
@@ -399,6 +414,7 @@ export function buildFinancialTimeSeries(
     expenses: points.reduce((sum, point) => sum + point.expenses, 0),
     profit: points.reduce((sum, point) => sum + point.profit, 0),
     tripCount: points.reduce((sum, point) => sum + point.tripCount, 0),
+    cancelledTripCount: points.reduce((sum, point) => sum + point.cancelledTripCount, 0),
   });
 
   if (range.startDate && range.endDate) {

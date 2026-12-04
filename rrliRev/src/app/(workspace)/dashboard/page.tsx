@@ -293,6 +293,7 @@ export default function DashboardPage() {
             truck_id: t.plateNumber,
             plate_number: t.plateNumber,
             deliveries: t.completedTrips,
+            cancelled_deliveries: t.cancelledTrips,
             revenue: t.totalEarnings,
             expenses: t.totalExpenses,
             net_income: t.netProfit,

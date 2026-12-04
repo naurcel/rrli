@@ -175,8 +175,9 @@ test("a cancelled delivery stays listed and counts in every total (owner decisio
 
   const dashboard = calculateDashboardTotals(withCancelled, companyEntries);
   assert.deepEqual([dashboard.totalRevenue, dashboard.totalExpenses, dashboard.companyNetProfit], [37000, 24000, 13000]);
-  assert.equal(dashboard.totalTrips, 5, "The trip count still leaves cancelled deliveries out");
+  assert.equal(dashboard.totalTrips, 6, "The trip count includes the cancelled delivery");
   assert.equal(dashboard.cancelledCount, 1);
+  assert.equal(dashboard.finalizedCancelledCount, 1, "The cancelled delivery is counted, and shown as cancelled");
 
   const ledger = processReport(withCancelled, DEFAULT_TRIP_LEDGER_TEMPLATE, company);
   assert.equal(ledger.rows.length, 6, "The cancelled delivery is still visible in the Trip Ledger");

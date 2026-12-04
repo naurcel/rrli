@@ -20,6 +20,8 @@ export type PersistedTruckSummary = {
   truck_id: string;
   plate_number: string;
   deliveries: number;
+  /** How many of deliveries are cancelled (computed client-side; absent in server summaries). */
+  cancelled_deliveries?: number;
   revenue: number;
   expenses: number;
   net_income: number;

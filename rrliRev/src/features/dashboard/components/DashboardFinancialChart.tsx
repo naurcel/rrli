@@ -935,7 +935,7 @@ export function DashboardFinancialChart({
                     style={{ fontSize: "8.5px", fill: "var(--color-text-muted)" }}
                   >
                     {metric === "revenue"
-                      ? `${selectedPoint.tripCount} completed ${selectedPoint.tripCount === 1 ? "trip" : "trips"}`
+                      ? `${selectedPoint.tripCount} ${selectedPoint.tripCount === 1 ? "trip" : "trips"}${selectedPoint.cancelledTripCount ? ` (${selectedPoint.cancelledTripCount} cancelled)` : ""}`
                       : metric === "expenses"
                         ? `${formatPeso(selectedPoint.deliveryExpenses)} delivery · ${formatPeso(selectedPoint.companyExpenses)} company`
                         : `${selectedPoint.profit >= 0 ? "Net Profit" : "Net Loss"} · ${selectedPoint.revenue > 0 ? formatPercent((selectedPoint.profit / selectedPoint.revenue) * 100) + " margin" : "0 revenue"}`}

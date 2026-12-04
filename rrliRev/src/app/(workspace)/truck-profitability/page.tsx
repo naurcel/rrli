@@ -57,6 +57,7 @@ import {
 import { parsePersonnelNames } from "@/components/delivery-crew-section";
 import {
   getTripTotalDropoffs,
+  isDeliveryCancelled,
   isDeliveryFinanciallyComplete,
   summarizeTruckProfitability,
 } from "@/features/deliveries/delivery-domain";
@@ -725,6 +726,7 @@ export default function TruckProfitabilityPage() {
           plateNumber: truck.plateNumber,
           truckType: truck.truckType,
           completedTrips: Math.max(existing.completedTrips, truckTrips.length),
+          cancelledTrips: truckTrips.filter(isDeliveryCancelled).length,
           totalStoresServed: Math.max(existing.totalStoresServed, dropoffsCount),
           storageCapability: capability,
           pendingEarnings,
@@ -740,6 +742,7 @@ export default function TruckProfitabilityPage() {
         truckType: truck.truckType,
         storageCapability: capability,
         completedTrips: truckTrips.length,
+        cancelledTrips: truckTrips.filter(isDeliveryCancelled).length,
         totalEarnings: finalizedEarnings,
         pendingEarnings,
         totalExpenses: finalizedExpenses,
@@ -933,6 +936,16 @@ export default function TruckProfitabilityPage() {
     const counts = new Map<string, number>();
     for (const trip of dateFilteredTrips) {
       const clean = trip.plateNumber.replace(/\s+/g, "").toUpperCase();
+      counts.set(clean, (counts.get(clean) ?? 0) + 1);
+    }
+    return counts;
+  }, [dateFilteredTrips]);
+
+  const subconCancelledCountByPlate = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const trip of dateFilteredTrips) {
+      if (!isDeliveryCancelled(trip)) continue;
+      const clean = trip.plateNumber.replace(/s+/g, "").toUpperCase();
       counts.set(clean, (counts.get(clean) ?? 0) + 1);
     }
     return counts;
@@ -1835,6 +1848,7 @@ export default function TruckProfitabilityPage() {
                             </div>
                             <span className={`fleet-trips-text ${ownedTruckSort === "deliveries" ? "highlight-metric" : ""}`}>
                               {truck.completedTrips} trip{truck.completedTrips === 1 ? "" : "s"}
+{truck.cancelledTrips ? ` (${truck.cancelledTrips} cancelled)` : ""}
                             </span>
                           </div>
                           <dl>
@@ -2057,6 +2071,7 @@ export default function TruckProfitabilityPage() {
                             <td>
                               <span className="fleet-trips-text">
                                 {truck.completedTrips} trip{truck.completedTrips === 1 ? "" : "s"}
+{truck.cancelledTrips ? ` (${truck.cancelledTrips} cancelled)` : ""}
                               </span>
                             </td>
                             <td>
@@ -2283,6 +2298,7 @@ export default function TruckProfitabilityPage() {
                   paginatedSubcontractedTrucks.map((truck) => {
                   const capability = getTruckStorageCapability(truck.plateNumber, truck.storageCapability);
                   const tripCount = subconTripCountByPlate.get(truck.plateNumber.replace(/\s+/g, "").toUpperCase()) ?? 0;
+                  const cancelledTripCount = subconCancelledCountByPlate.get(truck.plateNumber.replace(/\s+/g, "").toUpperCase()) ?? 0;
                   const isRowSelected = selectedSubconPlates.has(truck.plateNumber);
 
                   return (
@@ -2321,7 +2337,7 @@ export default function TruckProfitabilityPage() {
                       </td>
                       <td className="subcon-secondary-cell"><span className="truck-table-spec">{truck.truckType}</span></td>
                       <td className="subcon-secondary-cell">{capability}</td>
-                      <td className="subcon-secondary-cell" style={{ fontVariantNumeric: "tabular-nums" }}>{tripCount}</td>
+                      <td className="subcon-secondary-cell" style={{ fontVariantNumeric: "tabular-nums" }}>{tripCount}{cancelledTripCount ? ` (${cancelledTripCount} cancelled)` : ""}</td>
                       <td className="subcon-secondary-cell">{truck.driverName || truck.contactPerson || "—"}</td>
                       <td className="subcon-secondary-cell">{truck.helperName || "—"}</td>
                       {canAdd && (

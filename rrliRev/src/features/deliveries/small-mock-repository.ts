@@ -343,8 +343,8 @@ export function getSmallMockProfitabilitySummary(input: {
 }
 
 /**
- * Period profitability from delivery records: finalized deliveries only (incomplete and
- * cancelled ones never count). Used for preview data and for live records when the
+ * Period profitability from delivery records: finalized deliveries only (incomplete ones never
+ * count; cancelled ones with known amounts do). Used for preview data and for live records when the
  * database summary function is not installed.
  */
 export function summarizeDeliveryProfitability(
